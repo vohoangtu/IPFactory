@@ -514,11 +514,14 @@ pub fn run_process_actors_soa(
     }
 
     let new_tech_levels_matrix = tech_engine.process_step(
+        world_seed,
+        tick,
         count,
         &traits_matrix,
         &actor_tech_levels,
         &belief_alignments,
-        &social_graph
+        &social_graph,
+        &ids,
     );
     let tech_count = if count > 0 { new_tech_levels_matrix.len() / count } else { 0 };
 
