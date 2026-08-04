@@ -82,7 +82,7 @@ impl SimulationEngine for EngineService {
         request: Request<ObserveRequest>,
     ) -> Result<Response<ObserveResponse>, Status> {
         let req = request.into_inner();
-        match engine::run_observe(req.universe_id, req.zone_index, req.intensity, &req.state_input).await {
+        match engine::run_observe(req.universe_id, req.zone_index, req.intensity, &req.state_input, req.world_config).await {
             Ok(result) => {
                 let snapshot = UniverseSnapshot {
                     universe_id: req.universe_id,

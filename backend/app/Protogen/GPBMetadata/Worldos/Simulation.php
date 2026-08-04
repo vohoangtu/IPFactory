@@ -16,14 +16,15 @@ class Simulation
         }
         $pool->internalAddGeneratedFile(
             '
-ó6
-worldos/simulation.protoworldos.simulation"a
+«7
+worldos/simulation.protoworldos.simulation"˜
 ObserveRequest
 universe_id (
 
 zone_index (
 	intensity (
-state_input ("l
+state_input (5
+world_config (2.worldos.simulation.WorldConfig"l
 ObserveResponse
 
 ok (

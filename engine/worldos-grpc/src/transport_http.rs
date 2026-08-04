@@ -71,14 +71,12 @@ pub struct AdvanceHttpResponse {
     pub snapshot: Option<AdvanceHttpSnapshot>,
 }
 
-async fn advance_http(Json(body): Json<AdvanceHttpRequest>) -> Json<AdvanceHttpResponse> {
-    let state_bytes = body
-        .state_input
-        .as_ref()
-        .map(|v| serde_json::to_vec(v).unwrap_or_default())
-        .unwrap_or_default();
-
-    let world_meta = body.world_config.map(|wc| {
+/// M4 fix: single conversion from the HTTP JSON `world_config` shape to the gRPC
+/// `WorldConfig` DTO, shared by `/advance`, `/batch-advance` (per item) and `/observe` —
+/// so the three HTTP endpoints derive a universe's seed identically instead of each
+/// hand-rolling (or, for `/observe`, simply omitting) this conversion.
+fn http_world_config_to_grpc(wc: Option<AdvanceHttpWorldConfig>) -> Option<WorldConfig> {
+    wc.map(|wc| {
         let g = wc.genome.unwrap_or_default();
         WorldConfig {
             world_id: wc.world_id,
@@ -93,7 +91,17 @@ async fn advance_http(Json(body): Json<AdvanceHttpRequest>) -> Json<AdvanceHttpR
                 complexity_bonus: g.complexity_bonus,
             }),
         }
-    });
+    })
+}
+
+async fn advance_http(Json(body): Json<AdvanceHttpRequest>) -> Json<AdvanceHttpResponse> {
+    let state_bytes = body
+        .state_input
+        .as_ref()
+        .map(|v| serde_json::to_vec(v).unwrap_or_default())
+        .unwrap_or_default();
+
+    let world_meta = http_world_config_to_grpc(body.world_config);
 
     match engine::run_advance(body.universe_id, body.ticks, &state_bytes, world_meta).await {
         Ok(result) => {
@@ -131,14 +139,20 @@ pub struct ObserveHttpRequest {
     pub zone_index: u32,
     pub intensity: f64,
     pub state_input: String,
+    // P0 fix M4: was missing entirely, so /observe always fell back to the default seed
+    // (world_id 0 + universe_id) regardless of the universe's real assigned seed.
+    #[serde(default)]
+    pub world_config: Option<AdvanceHttpWorldConfig>,
 }
 
 async fn observe_http(Json(body): Json<ObserveHttpRequest>) -> Json<AdvanceHttpResponse> {
+    let world_meta = http_world_config_to_grpc(body.world_config);
     match engine::run_observe(
         body.universe_id,
         body.zone_index,
         body.intensity,
         body.state_input.as_bytes(),
+        world_meta,
     ).await {
         Ok(result) => {
             Json(AdvanceHttpResponse {
@@ -225,22 +239,7 @@ async fn batch_advance_http(Json(body): Json<BatchAdvanceHttpRequest>) -> Json<B
             .map(|v| serde_json::to_vec(v).unwrap_or_default())
             .unwrap_or_default();
 
-        let world_meta = req.world_config.map(|wc| {
-            let g = wc.genome.unwrap_or_default();
-            WorldConfig {
-                world_id: wc.world_id,
-                origin: wc.origin,
-                axiom_json: wc.axiom.map(|v| v.to_string()).unwrap_or_else(|| "{}".to_string()),
-                world_seed_json: wc.world_seed.map(|v| v.to_string()).unwrap_or_else(|| "{}".to_string()),
-                genome: Some(KernelGenome {
-                    diffusion_rate: g.diffusion_rate,
-                    entropy_coefficient: g.entropy_coefficient,
-                    mutation_rate: g.mutation_rate,
-                    attractor_gravity: g.attractor_gravity,
-                    complexity_bonus: g.complexity_bonus,
-                }),
-            }
-        });
+        let world_meta = http_world_config_to_grpc(req.world_config);
 
         match engine::run_advance(req.universe_id, req.ticks, &state_bytes, world_meta).await {
             Ok(result) => {

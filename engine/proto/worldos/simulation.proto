@@ -27,6 +27,10 @@ message ObserveRequest {
   uint32 zone_index = 2;
   double intensity = 3; // 1.0 = Full observation (Force collapse)
   bytes state_input = 4;
+  // P0 fix M4: without this, Observe always derived a different (default) seed than
+  // Advance/BatchAdvance for the same universe. Optional — omitting it keeps the old
+  // fallback (world_id 0 + universe_id), same as before this field existed.
+  WorldConfig world_config = 5;
 }
 
 message ObserveResponse {

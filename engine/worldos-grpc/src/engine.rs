@@ -53,6 +53,43 @@ pub fn deserialize_state(state_input: &[u8]) -> Result<UniverseState, String> {
     }
 }
 
+/// M4 fix: single place that builds the domain `WorldConfig` from the gRPC/HTTP
+/// `WorldConfig` DTO, reused by `run_advance` and `run_observe` — so a universe with a
+/// real assigned seed derives the SAME `seed_u64` regardless of which endpoint touches
+/// it. Before this fix, `run_observe` always built `WorldConfig::default()` (world_id 0,
+/// world_seed None) no matter what was passed to it, while `run_advance` used the
+/// caller's real config — so `advance` and `observe` on the same universe drew from
+/// different RNG streams. `None` (no config sent) still falls back identically on both
+/// paths, matching the pre-fix fallback behaviour exactly.
+fn build_world_config(world_meta: Option<GrpcWorldConfig>) -> WorldConfig {
+    match world_meta {
+        Some(meta) => WorldConfig {
+            world_id: meta.world_id,
+            origin: meta.origin,
+            axiom: serde_json::from_str(&meta.axiom_json).ok(),
+            world_seed: serde_json::from_str(&meta.world_seed_json).ok(),
+            genome: meta.genome.map(|g| KernelGenome {
+                diffusion_rate: g.diffusion_rate,
+                entropy_coefficient: g.entropy_coefficient,
+                mutation_rate: g.mutation_rate,
+                attractor_gravity: g.attractor_gravity,
+                complexity_bonus: g.complexity_bonus,
+            }),
+            behavior_graph: None,
+            sharding_config: None,
+        },
+        None => WorldConfig {
+            world_id: 0,
+            axiom: None,
+            world_seed: None,
+            origin: "generic".to_string(),
+            genome: None,
+            behavior_graph: None,
+            sharding_config: None,
+        },
+    }
+}
+
 pub async fn run_advance(
     universe_id: u64,
     ticks: u64,
@@ -71,33 +108,7 @@ pub async fn run_advance(
         state.tick = saved_tick;
     }
 
-    let world = if let Some(meta) = world_meta {
-        WorldConfig {
-            world_id: meta.world_id,
-            origin: meta.origin,
-            axiom: serde_json::from_str(&meta.axiom_json).ok(),
-            world_seed: serde_json::from_str(&meta.world_seed_json).ok(),
-            genome: meta.genome.map(|g| KernelGenome {
-                diffusion_rate: g.diffusion_rate,
-                entropy_coefficient: g.entropy_coefficient,
-                mutation_rate: g.mutation_rate,
-                attractor_gravity: g.attractor_gravity,
-                complexity_bonus: g.complexity_bonus,
-            }),
-            behavior_graph: None,
-            sharding_config: None,
-        }
-    } else {
-        WorldConfig {
-            world_id: 0,
-            axiom: None,
-            world_seed: None,
-            origin: "generic".to_string(),
-            genome: None,
-            behavior_graph: None,
-            sharding_config: None,
-        }
-    };
+    let world = build_world_config(world_meta);
 
     for _ in 0..ticks {
         let macro_idx = state.build_macro_index();
@@ -165,6 +176,7 @@ pub async fn run_observe(
     zone_index: u32,
     intensity: f64,
     state_input: &[u8],
+    world_meta: Option<GrpcWorldConfig>,
 ) -> Result<ObserveResult, String> {
     let mut state: UniverseState = if state_input.is_empty() {
         UniverseState::with_one_zone(universe_id, 100.0)
@@ -182,7 +194,9 @@ pub async fn run_observe(
         zone.state.entropy = (zone.state.entropy + intensity * 0.05).min(1.0);
     }
 
-    let world = WorldConfig::default();
+    // M4 fix: derive the seed the same way `run_advance` does instead of always
+    // defaulting — see `build_world_config`.
+    let world = build_world_config(world_meta);
     let macro_idx = state.build_macro_index();
     let _events = tick_with_cascade(&mut state, &world, 4, Some(&macro_idx));
 
@@ -1080,6 +1094,39 @@ mod tests {
         );
         assert!(res.ok);
         assert!(res.outputs.is_empty());
+    }
+
+    /// HỒI QUY M4: `run_observe` phải suy ra seed từ `world_meta` được truyền vào, giống
+    /// hệt cách `run_advance` làm qua `build_world_config` dùng chung — không được luôn
+    /// luôn coi như "không có config" (`WorldConfig::default()`).
+    ///
+    /// Trước fix, `run_observe` không nhận tham số `world_meta` — chữ ký hàm còn không
+    /// cho phép truyền seed vào. `WorldConfig::default().seed_u64(1)` (dòng dưới) tái hiện
+    /// CHÍNH XÁC những gì `run_observe` cũ luôn trả về bất kể ứng dụng muốn seed nào —
+    /// luôn là `world_id(0) + universe_id`, không bao giờ là seed thật của universe.
+    #[test]
+    fn test_build_world_config_threads_seed_like_run_advance() {
+        let old_run_observe_behavior = WorldConfig::default().seed_u64(1);
+        assert_eq!(old_run_observe_behavior, 1, "fallback cũ phải là world_id(0)+universe_id");
+
+        let meta = GrpcWorldConfig {
+            world_id: 5,
+            origin: "test".to_string(),
+            axiom_json: "{}".to_string(),
+            world_seed_json: "42".to_string(),
+            genome: None,
+        };
+        let world = build_world_config(Some(meta));
+        assert_eq!(
+            world.seed_u64(1),
+            42,
+            "world_meta có seed=42 được truyền vào nhưng build_world_config không dùng nó \
+             — quay lại y hệt bug M4 (run_observe luôn seed 0+universe_id)"
+        );
+
+        // Không gửi world_meta (None) vẫn phải rơi về ĐÚNG fallback cũ — không đổi hành vi
+        // khi caller không có gì để gửi (hai đường advance/observe vẫn nhất quán).
+        assert_eq!(build_world_config(None).seed_u64(1), old_run_observe_behavior);
     }
 
     #[test]

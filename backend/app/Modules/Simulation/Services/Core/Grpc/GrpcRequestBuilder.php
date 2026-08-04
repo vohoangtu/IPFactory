@@ -32,24 +32,43 @@ class GrpcRequestBuilder
         $request->setStateInput(json_encode($stateInput));
 
         if ($worldConfig) {
-            $config = new WorldConfig();
-            $config->setWorldId($worldConfig['world_id'] ?? 0);
-            $config->setOrigin($worldConfig['origin'] ?? '');
-            $config->setAxiomJson(json_encode($worldConfig['axioms'] ?? []));
-
-            if (isset($worldConfig['genome'])) {
-                $genome = new KernelGenome();
-                $genome->setDiffusionRate($worldConfig['genome']['diffusion_rate'] ?? 0.1);
-                $genome->setEntropyCoefficient($worldConfig['genome']['entropy_coefficient'] ?? 1.0);
-                $genome->setMutationRate($worldConfig['genome']['mutation_rate'] ?? 0.01);
-                $genome->setAttractorGravity($worldConfig['genome']['attractor_gravity'] ?? 1.0);
-                $genome->setComplexityBonus($worldConfig['genome']['complexity_bonus'] ?? 0.5);
-                $config->setGenome($genome);
-            }
-            $request->setWorldConfig($config);
+            $request->setWorldConfig($this->buildWorldConfigMessage($worldConfig));
         }
 
         return $request;
+    }
+
+    /**
+     * Builds the shared WorldConfig protobuf message from the array shape produced by
+     * EngineDriver::prepareWorldConfig(). Used by both buildAdvanceRequest() and
+     * buildBatchAdvanceRequest() so a universe derives the same seed on every path
+     * (P0 fix M1/M4 — the seed must reach worldos-core::WorldConfig::seed_u64() on every
+     * gRPC call that touches a universe, not just the single-advance path).
+     */
+    private function buildWorldConfigMessage(array $worldConfig): WorldConfig
+    {
+        $config = new WorldConfig();
+        $config->setWorldId($worldConfig['world_id'] ?? 0);
+        $config->setOrigin($worldConfig['origin'] ?? '');
+        $config->setAxiomJson(json_encode($worldConfig['axioms'] ?? []));
+
+        // P0 fix M1: this was never called, so every seeded draw in the kernel silently
+        // fell back to world_id + universe_id (worldos-core::WorldConfig::seed_u64).
+        if (isset($worldConfig['world_seed'])) {
+            $config->setWorldSeedJson(json_encode($worldConfig['world_seed']));
+        }
+
+        if (isset($worldConfig['genome'])) {
+            $genome = new KernelGenome();
+            $genome->setDiffusionRate($worldConfig['genome']['diffusion_rate'] ?? 0.1);
+            $genome->setEntropyCoefficient($worldConfig['genome']['entropy_coefficient'] ?? 1.0);
+            $genome->setMutationRate($worldConfig['genome']['mutation_rate'] ?? 0.01);
+            $genome->setAttractorGravity($worldConfig['genome']['attractor_gravity'] ?? 1.0);
+            $genome->setComplexityBonus($worldConfig['genome']['complexity_bonus'] ?? 0.5);
+            $config->setGenome($genome);
+        }
+
+        return $config;
     }
 
     public function buildMergeRequest(string $stateA, string $stateB): MergeRequest
@@ -70,6 +89,14 @@ class GrpcRequestBuilder
             $inner->setUniverseId($req['universe_id']);
             $inner->setTicks($req['ticks']);
             $inner->setStateInput(json_encode($req['state_input'] ?? []));
+
+            // P0 fix M4: world_config was silently dropped here, so advancing a universe
+            // through batchAdvance derived a different seed than advancing it tick by
+            // tick via buildAdvanceRequest() — defeating replay for that universe.
+            if (!empty($req['world_config'])) {
+                $inner->setWorldConfig($this->buildWorldConfigMessage($req['world_config']));
+            }
+
             $protoRequests[] = $inner;
         }
         $batchRequest->setRequests($protoRequests);
