@@ -1357,6 +1357,127 @@ unrelated to simulation dynamics."
 
 ---
 
+## Task 8: Sửa hai bất nhất trong EcologicalEngine (chuyển từ P0)
+
+**Files:**
+- Modify: `engine/worldos-core/src/ecological_engine.rs:15-68` (thân `update`)
+- Modify: `engine/worldos-core/src/ecological_engine.rs` (gỡ 2 thuộc tính `#[ignore]`)
+- Modify: `engine/worldos-core/tests/golden_master.rs` (re-baseline)
+
+**Interfaces:**
+- Consumes: `EcologicalEngine::instability_threshold`, `ZoneState`, `Biome`, `CascadePhase`
+- Produces: không có API mới
+
+**Xuất xứ:** P0 Task 0 làm bộ test của `worldos-core` biên dịch được lần đầu, và lộ ra
+hai test **luôn fail**. Cả hai mã hoá đúng ý định thiết kế; chính production code sai.
+Sửa chúng đổi động lực học nên bị hoãn khỏi P0 và cách ly bằng `#[ignore]` kèm lý do.
+
+| Test bị `#[ignore]` | Bất nhất |
+|---|---|
+| `test_engine_threshold_prevents_early_shift` | `instability_threshold` là tham số cấu hình, nhưng chuyển Forest→Steppe hard-code `resource_stress > 0.8`, hoàn toàn bỏ qua nó. Đặt threshold = 0.99 vẫn không chặn được chuyển biome. |
+| `test_desert_with_no_biomass_stays_desert` | Nhánh kích hoạt sụp đổ chỉ xét `resource_stress`, `entropy`, `material_stress` — không xét còn sinh khối hay không. Sa mạc `biomass = 0` vẫn phát sự kiện "Ecological Collapse Triggered!". |
+
+- [ ] **Step 1: Xác nhận hai test đang bị cách ly và vẫn fail**
+
+```bash
+incus exec ipfactory -- bash -lc 'cd /work/engine && . /root/.cargo/env && cargo test -p worldos-core ecological -- --ignored 2>&1 | tail -20'
+```
+
+Expected: cả hai chạy và FAIL — `dead desert should not shift` và `left: Steppe, right: Forest`.
+Đây là mốc: chúng phải chuyển sang PASS sau Step 3.
+
+- [ ] **Step 2: Gỡ `#[ignore]` để chúng vào lại suite**
+
+Xoá hai thuộc tính `#[ignore = "P3: ..."]` trên `test_engine_threshold_prevents_early_shift`
+và `test_desert_with_no_biomass_stays_desert`. **Không** đổi thân test — chúng là đặc tả.
+
+```bash
+incus exec ipfactory -- bash -lc 'cd /work/engine && . /root/.cargo/env && cargo test -p worldos-core ecological 2>&1 | tail -20'
+```
+
+Expected: 2 test FAIL. Đây là bước "đỏ" của TDD.
+
+- [ ] **Step 3: Sửa `EcologicalEngine::update`**
+
+Trong `engine/worldos-core/src/ecological_engine.rs`, sửa hai chỗ.
+
+**a.** Chuyển biome phải chịu sự chi phối của `instability_threshold`. Thay:
+
+```rust
+        if zone.biome == Biome::Forest && zone.eco_fields.resource_stress > 0.8 && zone.eco_fields.biomass < 0.3 {
+```
+
+bằng:
+
+```rust
+        // Ngưỡng chuyển biome phải bám vào tham số cấu hình của engine, không hard-code.
+        // Trước đây `instability_threshold` chỉ chi phối nhánh sụp đổ, nên đặt nó lên
+        // 0.99 vẫn không ngăn được Forest → Steppe.
+        let shift_threshold = self.instability_threshold.min(0.8);
+        if zone.biome == Biome::Forest
+            && zone.eco_fields.resource_stress > shift_threshold
+            && zone.eco_fields.biomass < 0.3
+        {
+```
+
+và tương tự cho nhánh Steppe → Desert, thay `> 0.9` bằng:
+
+```rust
+        let desert_threshold = self.instability_threshold.max(0.9).min(0.9).max(shift_threshold);
+        if zone.biome == Biome::Steppe && zone.eco_fields.resource_stress > desert_threshold {
+```
+
+Nếu biểu thức trên khó đọc, dùng dạng tường minh — điều kiện bắt buộc chỉ là:
+`instability_threshold` cao hơn phải làm chuyển biome **khó xảy ra hơn**, và với
+`instability_threshold = 0.7` (giá trị dùng trong `local_update.rs`) hành vi phải
+giữ nguyên như trước để không làm vỡ các test sinh thái khác.
+
+**b.** Không phát sự kiện sụp đổ cho vùng đã không còn sinh khối. Thay:
+
+```rust
+        if zone.eco_fields.resource_stress > self.instability_threshold && zone.cascade_phase != CascadePhase::Collapse {
+```
+
+bằng:
+
+```rust
+        // Vùng đã cạn sinh khối thì không còn gì để "sụp đổ" — phát sự kiện ở đây chỉ
+        // tạo nhiễu cho tầng tường thuật.
+        const MIN_BIOMASS_TO_COLLAPSE: f64 = 0.01;
+        if zone.eco_fields.resource_stress > self.instability_threshold
+            && zone.eco_fields.biomass > MIN_BIOMASS_TO_COLLAPSE
+            && zone.cascade_phase != CascadePhase::Collapse
+        {
+```
+
+- [ ] **Step 4: Chạy test để xác nhận pass**
+
+```bash
+incus exec ipfactory -- bash -lc 'cd /work/engine && . /root/.cargo/env && cargo test --workspace 2>&1 | tail -25'
+```
+
+Expected: **0 failed, 0 ignored**. Hai test vừa gỡ cách ly phải PASS, và mọi test sinh
+thái cũ (`test_biome_shift`, `test_healthy_forest_stays_forest`) vẫn PASS.
+
+Golden master FAIL → cập nhật `EXPECTED_HASH`, ghi lý do, chạy lại tới xanh.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add engine/worldos-core/src/ecological_engine.rs engine/worldos-core/tests/golden_master.rs
+git commit -m "fix(engine): honour instability_threshold and require biomass to collapse
+
+Two tests quarantined during P0 encoded correct intent against wrong
+behaviour: the Forest->Steppe transition hardcoded 0.8 and ignored the
+engine's configurable instability_threshold entirely, and the collapse
+trigger fired on an already-barren desert with zero biomass.
+
+Golden master rebaselined: biome transitions and ecological collapse events
+now occur under different conditions."
+```
+
+---
+
 ## Nghiệm thu P3
 
 ```bash
