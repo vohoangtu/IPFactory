@@ -220,6 +220,7 @@ message ProcessActorsSoaRequest {
     repeated float belief_alignments = 23; // Matrix [ActorCount * BeliefCount]
     repeated TechnologyDefinition tech_definitions = 24;
     repeated float actor_tech_levels = 25; // Matrix [ActorCount * TechCount]
+    uint64 world_seed = 26;  // Seed tất định; 0 = chưa gán (engine sẽ dùng 0 làm seed).
 }
 
 message WorldLegend {

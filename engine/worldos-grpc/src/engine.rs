@@ -422,6 +422,9 @@ fn assemble_actor_outputs(
 
 pub fn run_process_actors_soa(
     tick: u64,
+    // Step 1 (plumbing only): threaded through but not yet consumed. Task 5 Step 2
+    // wires this into compute_trait_outputs / Breed / tech_engine.process_step.
+    _world_seed: u64,
     ids: Vec<u64>,
     zone_ids: Vec<u32>,
     hunger: Vec<f32>,
@@ -1043,7 +1046,7 @@ mod tests {
     #[test]
     fn test_run_process_actors_soa_empty() {
         let res = run_process_actors_soa(
-            0, vec![], vec![], vec![], vec![], vec![], vec![],
+            0, 0, vec![], vec![], vec![], vec![], vec![], vec![],
             vec![], vec![], vec![], vec![], vec![], vec![],
             vec![], vec![], vec![], vec![], vec![], vec![], false,
             vec![], vec![], vec![], vec![], vec![],

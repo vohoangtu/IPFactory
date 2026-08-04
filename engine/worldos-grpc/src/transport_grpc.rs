@@ -172,6 +172,7 @@ impl SimulationEngine for EngineService {
         let req = request.into_inner();
         let response = engine::run_process_actors_soa(
             req.tick as u64,
+            req.world_seed,
             req.ids.iter().map(|&x| x as u64).collect(),
             req.zone_ids.iter().map(|&x| x as u32).collect(),
             req.hunger,

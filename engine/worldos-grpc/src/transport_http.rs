@@ -381,6 +381,8 @@ async fn evaluate_rules_http(Json(body): Json<EvaluateRulesHttpRequest>) -> Json
 #[derive(Debug, Deserialize)]
 pub struct ProcessActorsSoaHttpRequest {
     pub tick: u64,
+    #[serde(default)]
+    pub world_seed: u64,
     pub ids: Vec<u64>,
     pub zone_ids: Vec<u32>,
     pub hunger: Vec<f32>,
@@ -424,7 +426,7 @@ pub struct ProcessActorsSoaHttpResponse {
 
 async fn process_actors_soa_http(Json(body): Json<ProcessActorsSoaHttpRequest>) -> Json<ProcessActorsSoaHttpResponse> {
     let res = engine::run_process_actors_soa(
-        body.tick, body.ids, body.zone_ids, body.hunger, body.energy,
+        body.tick, body.world_seed, body.ids, body.zone_ids, body.hunger, body.energy,
         body.fear, body.trauma, body.heroic_types, body.lineage_ids, body.memes,
         body.traits_matrix, body.behavior_states, vec![], body.actor_archetypes,
         vec![], vec![], vec![], body.faction_ids, body.faction_loyalty,
