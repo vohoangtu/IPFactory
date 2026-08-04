@@ -33,5 +33,12 @@ pub fn run_all_systems(
     post_process::run(state);
 
     // 5. Raw Generation (History, VIPs, Artifacts)
-    history_tracker::run(state);
+    // TODO(Task 2): thay bằng world.seed_u64(state.universe_id) khi WorldConfig::seed_u64
+    // tồn tại; biểu thức dưới đây được sao y từ cascade.rs::tick_with_cascade để hai nơi
+    // cùng dùng một logic cho tới khi Task 2 gộp chúng vào một hàm.
+    let world_seed = match &world.world_seed {
+        Some(serde_json::Value::Number(n)) => n.as_u64().unwrap_or(0),
+        _ => world.world_id.wrapping_add(state.universe_id),
+    };
+    history_tracker::run(state, world_seed);
 }

@@ -40,6 +40,13 @@ pub const STREAM_ACTOR_TECH_DISCOVERY: u64 = 8;
 pub const STREAM_BREED_MUTATION: u64 = 9;
 /// Dành cho P1: dẫn tham số genome theo từng vùng.
 pub const STREAM_ZONE_PARAM: u64 = 10;
+pub const STREAM_HISTORY_COLLAPSE: u64 = 11;
+pub const STREAM_HISTORY_GOLDEN_AGE: u64 = 12;
+pub const STREAM_CELEBRITY_THINKER: u64 = 13;
+pub const STREAM_CELEBRITY_RULER: u64 = 14;
+pub const STREAM_ARTIFACT: u64 = 15;
+/// Sinh ID cho thực thể mới (danh nhân, cổ vật).
+pub const STREAM_ENTITY_ID: u64 = 16;
 
 /// Giá trị 64-bit tất định từ bốn toạ độ.
 #[inline]
