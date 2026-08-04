@@ -297,7 +297,7 @@ pub fn tick_with_cascade(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::{UniverseState, WorldConfig};
+    use crate::types::{UniverseState, WorldConfig, ZoneState, ZoneStateSerial};
 
     fn world_config() -> WorldConfig {
         WorldConfig { 
@@ -406,21 +406,81 @@ mod tests {
         );
     }
 
-    /// HỒI QUY phát hiện #4: xúc xắc hazard không được là dãy có bước cố định.
+    /// HỒI QUY nhiều-zone (thay cho `test_hazard_rolls_are_not_an_arithmetic_progression`,
+    /// đã xoá vì không gọi `tick_with_cascade` và trùng
+    /// `rng::tests::test_consecutive_deltas_are_not_constant`).
+    ///
+    /// Công thức cũ `roll_i(t) = (((seed+t)*31 + i) * GOLD mod 2^64) mod 1e4 / 1e4` cộng
+    /// đúng `i*GOLD` trước khi nhân — cùng một hằng số mỗi tick, cho MỌI zone. Hệ quả:
+    /// `roll_1(t) - roll_0(t)` gần như đông cứng suốt các t. Zone gần ngưỡng collapse vì
+    /// vậy trôi cùng pha với nhau thay vì tách biệt.
+    ///
+    /// ⚠️ Phép kiểm "có tồn tại một t mà hiệu khác giá trị đầu" KHÔNG phân biệt được hai
+    /// công thức: vì `10000` không chia hết `2^64`, hiệu (đã rút gọn mod 10000) của công
+    /// thức cũ vẫn lật qua lại giữa ĐÚNG HAI giá trị (0.1515 và 0.3131 tại seed=2026, do
+    /// phép cộng có tràn số mod 2^64 hay không) — "any variation" vẫn PASS trên bản cũ.
+    /// Đo bằng SỐ GIÁ TRỊ PHÂN BIỆT của hiệu qua nhiều tick mới phân biệt được: bản cũ
+    /// cho đúng 2 giá trị phân biệt trên 64 mẫu (range 0.1616); bản mới cho 64/64 giá trị
+    /// phân biệt (range 0.9686). Đã kiểm chứng thực nghiệm với công thức cũ chép lại y hệt.
     #[test]
-    fn test_hazard_rolls_are_not_an_arithmetic_progression() {
+    fn test_hazard_roll_offset_between_zones_varies_over_time() {
         use crate::rng::{rng_unit, STREAM_CASCADE_HAZARD};
-        let rolls: Vec<f64> = (0..32u64)
-            .map(|t| rng_unit(2026, t, 0, STREAM_CASCADE_HAZARD))
+
+        let seed = 2026u64;
+        let diffs: Vec<f64> = (0..64u64)
+            .map(|t| {
+                let a = rng_unit(seed, t, 0, STREAM_CASCADE_HAZARD);
+                let b = rng_unit(seed, t, 1, STREAM_CASCADE_HAZARD);
+                ((a - b) + 1.0) % 1.0
+            })
             .collect();
-        let deltas: Vec<f64> = rolls
-            .windows(2)
-            .map(|w| (w[1] - w[0] + 1.0) % 1.0)
-            .collect();
-        let first = deltas[0];
+
+        let mut rounded: Vec<i64> = diffs.iter().map(|v| (v * 1e6).round() as i64).collect();
+        rounded.sort();
+        rounded.dedup();
+
         assert!(
-            deltas.iter().any(|d| (d - first).abs() > 1e-6),
-            "bước giữa các lần tung đều bằng {} — vẫn là dãy Weyl", first
+            rounded.len() > 10,
+            "hiệu roll giữa hai zone chỉ nhận {} giá trị phân biệt trên {} tick (diffs={:?}) \
+             — hai zone có thể vẫn khoá pha kiểu công thức cũ",
+            rounded.len(), diffs.len(), diffs
+        );
+    }
+
+    /// FORWARD GUARD (không phải hồi quy): xác nhận áp lực từ một zone Collapse thực sự
+    /// lan sang zone láng giềng. Cả công thức RNG cũ lẫn mới đều chạy qua đúng nhánh
+    /// lan truyền này (nó không phụ thuộc xúc xắc hazard của láng giềng), nên test này
+    /// không phân biệt được hai bản — nó chỉ canh hành vi nhiều-zone không bị vỡ trong
+    /// tương lai.
+    #[test]
+    fn test_collapse_pressure_propagates_to_neighbor_zone() {
+        let world = seeded_world(2026);
+        let mut state = UniverseState::new(1);
+        for i in 0..2u32 {
+            let z = ZoneState::new(100.0);
+            state.zones.push(ZoneStateSerial { id: i, state: z, neighbors: vec![] });
+        }
+        state.zones[0].neighbors = vec![1];
+        state.zones[1].neighbors = vec![0];
+
+        let neighbor_entropy_before = state.zones[1].state.entropy;
+        let neighbor_trauma_before = state.zones[1].state.trauma;
+
+        let mut propagated = false;
+        for _ in 0..200 {
+            set_high_pressure(&mut state, 0);
+            let _ev = tick_with_cascade(&mut state, &world, 20, None);
+            if state.zones[1].state.entropy > neighbor_entropy_before
+                || state.zones[1].state.trauma > neighbor_trauma_before
+            {
+                propagated = true;
+                break;
+            }
+        }
+
+        assert!(
+            propagated,
+            "áp lực từ zone 0 (high pressure) không lan sang zone 1 (láng giềng) sau 200 tick"
         );
     }
 
