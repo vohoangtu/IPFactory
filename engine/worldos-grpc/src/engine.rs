@@ -9,7 +9,9 @@ use crate::{
 use crate::worldos::simulation::{AgentScar, NewActor};
 use rayon::prelude::*;
 use rand::SeedableRng;
-use rand::Rng;
+use worldos_core::rng::{
+    rng_signed, STREAM_ACTOR_ENERGY_DRIFT, STREAM_ACTOR_HUNGER_DRIFT, STREAM_BREED_MUTATION,
+};
 
 /// Result struct for `run_advance` and `run_merge`.
 #[derive(Debug, Clone)]
@@ -292,8 +294,10 @@ fn prepare_actor_inputs(
 }
 
 /// Compute scars and trait mutations based on final actor state.
+#[allow(clippy::too_many_arguments)]
 fn compute_trait_outputs(
     tick: u64,
+    world_seed: u64,
     inputs: &ActorInputs,
     h_delta: f32,
     _e_delta: f32,
@@ -303,7 +307,8 @@ fn compute_trait_outputs(
     fear_mult: f32,
     _is_observed: bool,
 ) -> (Vec<AgentScar>, Vec<f32>, bool, f32, f32, f32) {
-    let drift: f32 = (rand::random::<f32>() - 0.5) * 0.01;
+    let drift: f32 =
+        rng_signed(world_seed, tick, inputs.id, STREAM_ACTOR_HUNGER_DRIFT) as f32 * 0.005;
     let final_hunger = (inputs.h_val + h_delta + drift).clamp(0.0, 1.0);
     let final_trauma = (inputs.t_val + t_delta).clamp(0.0, 1.0);
     let saga_fear = (inputs.f_val + fear_surge + drift) * fear_mult;
@@ -420,11 +425,10 @@ fn assemble_actor_outputs(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn run_process_actors_soa(
     tick: u64,
-    // Step 1 (plumbing only): threaded through but not yet consumed. Task 5 Step 2
-    // wires this into compute_trait_outputs / Breed / tech_engine.process_step.
-    _world_seed: u64,
+    world_seed: u64,
     ids: Vec<u64>,
     zone_ids: Vec<u32>,
     hunger: Vec<f32>,
@@ -603,7 +607,6 @@ pub fn run_process_actors_soa(
                     if inputs.e_val > 0.8 && inputs.h_val < 0.2 {
                         e_delta -= 0.6;
                         let mut child_traits = inputs.actor_traits.clone();
-                        let mut rng = rand::rngs::StdRng::seed_from_u64(tick ^ inputs.id);
                         for (idx, t) in child_traits.iter_mut().enumerate() {
                             let mut range = match idx {
                                 5 | 6 => 0.04,
@@ -613,7 +616,16 @@ pub fn run_process_actors_soa(
                             if is_observed {
                                 range /= 2.0;
                             }
-                            let mutation = (rng.gen::<f32>() - 0.5) * range;
+                            // entity trộn actor_id với chỉ số trait để 17 chiều
+                            // không đột biến cùng hướng.
+                            let entity = inputs
+                                .id
+                                .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                                .wrapping_add(idx as u64);
+                            let mutation = rng_signed(
+                                world_seed, tick, entity, STREAM_BREED_MUTATION,
+                            ) as f32
+                                * (range / 2.0);
                             *t = (*t + mutation).clamp(0.0, 1.0);
                         }
                         actor_spawned.push(NewActor {
@@ -637,16 +649,19 @@ pub fn run_process_actors_soa(
                 t_delta += inputs.f_val * 0.1 * (0.5 + inputs.actor_traits[11]);
             }
 
-            let (scars, mutated_traits, traits_mutated, final_hunger, final_trauma, saga_fear) = compute_trait_outputs(
-                tick, &inputs, h_delta, e_delta, t_delta, resource_delta, fear_surge, fear_mult, is_observed,
-            );
+            let (scars, mutated_traits, traits_mutated, final_hunger, final_trauma, saga_fear) =
+                compute_trait_outputs(
+                    tick, world_seed, &inputs, h_delta, e_delta, t_delta, resource_delta,
+                    fear_surge, fear_mult, is_observed,
+                );
 
             let actor_new_beliefs = compute_belief_outputs(
                 i, count, &belief_engine, &traits_matrix, &belief_alignments,
             );
 
             let output = assemble_actor_outputs(
-                i, &inputs, new_b_state, final_hunger, e_delta, (rand::random::<f32>() - 0.5) * 0.01,
+                i, &inputs, new_b_state, final_hunger, e_delta,
+                rng_signed(world_seed, tick, inputs.id, STREAM_ACTOR_ENERGY_DRIFT) as f32 * 0.005,
                 energy_bonus, final_trauma, resource_delta, &mutated_traits, traits_mutated,
                 inputs.current_faction, current_loyalty, actor_new_beliefs,
                 tech_count, &new_tech_levels_matrix, saga_fear,
@@ -1068,5 +1083,55 @@ mod tests {
             global_fields_json: "[]".to_string(),
         };
         assert_eq!(r.tick, 7);
+    }
+
+    /// Bộ tham số tối thiểu cho một actor, dùng chung cho các test tái lập.
+    fn one_actor_args(world_seed: u64) -> (u64, u64, Vec<u64>, Vec<u32>, Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
+        (
+            10,                       // tick
+            world_seed,
+            vec![1],                  // ids
+            vec![0],                  // zone_ids
+            vec![0.5],                // hunger
+            vec![0.5],                // energy
+            vec![0.5],                // fear
+            vec![0.5],                // trauma
+            vec![0.5; 17],            // traits_matrix
+        )
+    }
+
+    fn run_one(world_seed: u64) -> ProcessActorsSoaResponse {
+        let (tick, seed, ids, zone_ids, hunger, energy, fear, trauma, traits) =
+            one_actor_args(world_seed);
+        run_process_actors_soa(
+            tick, seed, ids, zone_ids, hunger, energy, fear, trauma,
+            vec![0], vec![0], vec![0], traits, vec![0],
+            vec![], vec!["Commoner".to_string()], vec![], vec![], vec![],
+            vec![-1], vec![0.5], false, vec![], vec![], vec![], vec![], vec![],
+        )
+    }
+
+    /// Bất biến trung tâm của P0 ở tầng actor: cùng seed → cùng kết quả.
+    #[test]
+    fn test_actor_processing_is_reproducible() {
+        let a = run_one(4242);
+        let b = run_one(4242);
+        assert_eq!(a.outputs.len(), b.outputs.len());
+        for (x, y) in a.outputs.iter().zip(b.outputs.iter()) {
+            assert_eq!(x.new_hunger, y.new_hunger, "hunger không tái lập");
+            assert_eq!(x.new_energy, y.new_energy, "energy không tái lập");
+            assert_eq!(x.new_trauma, y.new_trauma, "trauma không tái lập");
+        }
+    }
+
+    /// Seed khác phải cho drift khác.
+    #[test]
+    fn test_actor_processing_depends_on_seed() {
+        let a = run_one(1);
+        let b = run_one(2);
+        let differs = a.outputs.iter().zip(b.outputs.iter()).any(|(x, y)| {
+            x.new_hunger != y.new_hunger || x.new_energy != y.new_energy
+        });
+        assert!(differs, "đổi seed không đổi kết quả — seed chưa được dùng");
     }
 }
