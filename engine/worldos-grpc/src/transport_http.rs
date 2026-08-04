@@ -354,6 +354,8 @@ pub struct EvaluateRulesHttpRequest {
     pub state: serde_json::Value,
     #[serde(default)]
     pub rules_dsl: Option<String>,
+    #[serde(default)]
+    pub world_seed: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -366,7 +368,7 @@ pub struct EvaluateRulesHttpResponse {
 async fn evaluate_rules_http(Json(body): Json<EvaluateRulesHttpRequest>) -> Json<EvaluateRulesHttpResponse> {
     let state_json = body.state.to_string();
     let dsl = body.rules_dsl.unwrap_or_default();
-    let (ok, error, outputs_json) = engine::run_evaluate_rules(&state_json, &dsl);
+    let (ok, error, outputs_json) = engine::run_evaluate_rules(&state_json, &dsl, body.world_seed);
     Json(EvaluateRulesHttpResponse {
         ok,
         error_message: error,

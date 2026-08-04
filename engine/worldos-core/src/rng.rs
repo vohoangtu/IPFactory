@@ -48,6 +48,10 @@ pub const STREAM_ARTIFACT: u64 = 15;
 /// Sinh ID cho thực thể mới (danh nhân, cổ vật).
 pub const STREAM_ENTITY_ID: u64 = 16;
 // 17..20 dành cho các stream thiên tai (Task 5) theo kế hoạch gốc.
+pub const STREAM_CALAMITY_PANDEMIC: u64 = 17;
+pub const STREAM_CALAMITY_WAR: u64 = 18;
+pub const STREAM_CALAMITY_ECO: u64 = 19;
+pub const STREAM_CALAMITY_TECH: u64 = 20;
 /// Khối lượng cổ vật — phải độc lập với cổng xác suất sinh cổ vật.
 pub const STREAM_ARTIFACT_MASS: u64 = 21;
 

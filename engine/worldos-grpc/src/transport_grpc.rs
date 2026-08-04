@@ -157,7 +157,8 @@ impl SimulationEngine for EngineService {
         request: Request<EvaluateRulesRequest>,
     ) -> Result<Response<EvaluateRulesResponse>, Status> {
         let req = request.into_inner();
-        let (ok, error_message, outputs_json) = engine::run_evaluate_rules(&req.state_json, &req.rules_dsl);
+        let (ok, error_message, outputs_json) =
+            engine::run_evaluate_rules(&req.state_json, &req.rules_dsl, req.world_seed);
         Ok(Response::new(EvaluateRulesResponse {
             ok,
             error_message,

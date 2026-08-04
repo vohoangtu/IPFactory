@@ -1,5 +1,8 @@
 use crate::worldos::simulation::EmergentCalamity;
-use rand::Rng;
+use worldos_core::rng::{
+    rng_bernoulli, STREAM_CALAMITY_ECO, STREAM_CALAMITY_PANDEMIC, STREAM_CALAMITY_TECH,
+    STREAM_CALAMITY_WAR,
+};
 
 pub struct CalamityEngine {
     pub pandemic_threshold: f32,
@@ -18,8 +21,10 @@ impl CalamityEngine {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn assess_risks(
         &self,
+        world_seed: u64,
         tick: u64,
         global_entropy: f32,
         max_urban_density: f32,
@@ -28,7 +33,6 @@ impl CalamityEngine {
         peak_tech_level: f32,
     ) -> Vec<EmergentCalamity> {
         let mut calamities = Vec::new();
-        let mut rng = rand::thread_rng();
 
         // Avoid triggering calamites too often (e.g., only check every 100 ticks)
         if tick % 100 != 0 {
@@ -39,7 +43,9 @@ impl CalamityEngine {
         let war_risk = (1.0 - min_cohesion) * (1.0 + peak_tech_level);
         let eco_risk = max_extraction_rate * (1.0 + global_entropy);
 
-        if density_risk > self.pandemic_threshold && rng.gen_bool(self.base_trigger_chance) {
+        if density_risk > self.pandemic_threshold
+            && rng_bernoulli(world_seed, tick, 0, STREAM_CALAMITY_PANDEMIC, self.base_trigger_chance)
+        {
             calamities.push(EmergentCalamity {
                 r#type: "PANDEMIC".to_string(),
                 epicenter_zone_id: 1, // Simplified for now
@@ -49,7 +55,9 @@ impl CalamityEngine {
             });
         }
 
-        if war_risk > self.war_threshold && rng.gen_bool(self.base_trigger_chance) {
+        if war_risk > self.war_threshold
+            && rng_bernoulli(world_seed, tick, 0, STREAM_CALAMITY_WAR, self.base_trigger_chance)
+        {
             calamities.push(EmergentCalamity {
                 r#type: "TOTAL_WAR".to_string(),
                 epicenter_zone_id: 1,
@@ -59,7 +67,9 @@ impl CalamityEngine {
             });
         }
 
-        if eco_risk > self.ecological_collapse_threshold && rng.gen_bool(self.base_trigger_chance) {
+        if eco_risk > self.ecological_collapse_threshold
+            && rng_bernoulli(world_seed, tick, 0, STREAM_CALAMITY_ECO, self.base_trigger_chance)
+        {
             calamities.push(EmergentCalamity {
                 r#type: "ECOLOGICAL_COLLAPSE".to_string(),
                 epicenter_zone_id: 1,
@@ -70,7 +80,10 @@ impl CalamityEngine {
         }
 
         // The ultimate filter
-        if global_entropy > 0.95 && peak_tech_level > 0.9 && rng.gen_bool(self.base_trigger_chance * 2.0) {
+        if global_entropy > 0.95
+            && peak_tech_level > 0.9
+            && rng_bernoulli(world_seed, tick, 0, STREAM_CALAMITY_TECH, self.base_trigger_chance * 2.0)
+        {
             calamities.push(EmergentCalamity {
                 r#type: "SYSTEM_OVERLOAD".to_string(),
                 epicenter_zone_id: 0,

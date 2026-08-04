@@ -131,6 +131,7 @@ message RegimeTransition {
 message EvaluateRulesRequest {
     string state_json = 1;
     string rules_dsl = 2;
+    uint64 world_seed = 3;  // Seed tất định; 0 = chưa gán (engine sẽ dùng 0 làm seed).
 }
 
 message EvaluateRulesResponse {

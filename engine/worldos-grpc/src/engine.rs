@@ -219,9 +219,9 @@ pub async fn run_observe(
 // Vectorized Simulation Logic (ported from FFI)
 // ═══════════════════════════════════════════════════════
 
-pub fn run_evaluate_rules(state_json: &str, dsl: &str) -> (bool, String, String) {
+pub fn run_evaluate_rules(state_json: &str, dsl: &str, world_seed: u64) -> (bool, String, String) {
     let state: serde_json::Value = serde_json::from_str(state_json).unwrap_or(serde_json::Value::Null);
-    let mut rng = rand::rngs::StdRng::from_entropy();
+    let mut rng = rand::rngs::StdRng::seed_from_u64(world_seed);
     match worldos_rules::evaluate_rules(dsl, &state, Some(&mut rng)) {
         Ok(outputs) => {
             let out_json = serde_json::to_string(&outputs).unwrap_or("{}".to_string());
@@ -714,6 +714,7 @@ pub fn run_process_actors_soa(
 
     let calamity_engine = crate::calamity::CalamityEngine::new();
     let calamities = calamity_engine.assess_risks(
+        world_seed,
         tick,
         civ_metrics.global_entropy,
         max_urban_density,
