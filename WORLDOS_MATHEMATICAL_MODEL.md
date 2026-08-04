@@ -699,20 +699,44 @@ Bước cố định `+0.2331` với wrap. Đây là dãy **low-discrepancy** (k
 i.i.d. Hệ quả: các vùng có `Π` gần ngưỡng sẽ chuyển pha theo **nhịp đồng bộ** thay vì
 độc lập — tạo ra cộng hưởng giả tạo giữa các zone.
 
-### 8.5 Tầng actor thì ngược lại: ngẫu nhiên thật, phá vỡ tái lập
+### 8.5 Ngẫu nhiên thật, phá vỡ tái lập — kể cả trong kernel
 
-Trong khi kernel vùng tất định (có test `test_tick_determinism`, `test_snapshot_reproducibility`),
-đường xử lý actor dùng `rand::random::<f32>()` không seed ở ba chỗ:
-`compute_trait_outputs` (drift), `assemble_actor_outputs` (drift), `TechnologyEngine::process_step`
-(phát hiện công nghệ).
+> **Đính chính (2026-08-04).** Bản đầu của mục này viết "kernel vùng tất định, chỉ tầng
+> actor dùng `rand::random` ở ba chỗ". **Sai.** Kết luận đó dựa trên một lần grep chỉ tìm
+> `rand::random`, bỏ sót `thread_rng` và `from_entropy`. Quét đầy đủ
+> (`rand::|thread_rng|SystemTime|Instant::now|gen_bool|gen_range|gen::<`) cho ra **sáu**
+> vị trí, trong đó có một nằm ngay trong kernel vùng.
 
-⟹ **Toàn hệ thống không tái lập được từ seed khi có actor.** Hai lần chạy cùng
-input cho kết quả khác nhau. Điều này mâu thuẫn trực tiếp với thiết kế `world_seed`
-và làm mọi phân tích Lyapunov / attractor ở §9 mất ý nghĩa thống kê (không phân biệt
-được phân kỳ do động lực học với phân kỳ do RNG).
+| Vị trí | Cơ chế | Số lần rút |
+|---|---|---|
+| `worldos-core/src/systems/history_tracker.rs` | `rand::thread_rng()` | 10 |
+| `worldos-grpc/src/calamity.rs` | `rand::thread_rng()` | 4 |
+| `worldos-grpc/src/engine.rs:222` (`run_evaluate_rules`) | `StdRng::from_entropy()` | rules DSL |
+| `worldos-grpc/src/engine.rs:306` (`compute_trait_outputs`) | `rand::random::<f32>()` | 1 |
+| `worldos-grpc/src/engine.rs:646` (`assemble_actor_outputs`) | `rand::random::<f32>()` | 1 |
+| `worldos-grpc/src/technology.rs:49` | `rand::random::<f32>()` | 1/actor/tech/tick |
 
-Riêng `Breed` thì lại dùng `StdRng::seed_from_u64(tick ^ id)` — tất định. Ba chế độ
-ngẫu nhiên khác nhau cùng tồn tại trong một tick.
+`history_tracker::run` là bước 5 của `run_all_systems`, tức **bên trong** vòng tick của
+kernel. Nó quyết định có phát sinh sự kiện lịch sử, danh nhân, cổ vật hay không —
+`gen_bool(0.1)` cho sụp đổ, `gen_bool(0.05)` cho hoàng kim, `gen_bool(0.02)` cho danh
+nhân, `gen_bool(0.01)` cho cổ vật — cộng `gen::<u64>()` cho ID và `gen_range` cho khối
+lượng cổ vật.
+
+⟹ **Kernel vùng KHÔNG tất định.** Hai vũ trụ cùng seed, cùng trạng thái đầu, chạy cùng
+số tick sẽ cho lịch sử khác nhau.
+
+Vì sao test `test_tick_determinism` vẫn xanh: nó chỉ so `global_entropy`, `sci` và
+`embodied_knowledge` — ba đại lượng mà `history_tracker` không đụng tới. Chỉ
+`test_snapshot_reproducibility` so toàn bộ state đã serialize, và nó fail **không đều**
+(quan sát được ~1/10 lần chạy) vì các biến cố kia có xác suất thấp. Một test hồi quy
+chỉ đỏ 10% số lần thì trên thực tế là một test im lặng.
+
+Riêng `Breed` (`engine.rs:603`) dùng `StdRng::seed_from_u64(tick ^ id)` — tất định,
+nhưng **không trộn `world_seed`**, nên hai vũ trụ khác seed cho đột biến con giống hệt.
+Bốn chế độ ngẫu nhiên khác nhau cùng tồn tại trong một tick.
+
+Hệ quả: mọi phân tích Lyapunov / attractor ở §9 mất ý nghĩa thống kê — không phân biệt
+được phân kỳ do động lực học với phân kỳ do RNG.
 
 ---
 
@@ -828,7 +852,7 @@ chọn thiết kế nhất quán với chủ đề, nhưng nó có nghĩa mọi 
 | 2 | Phát hiện công nghệ đúng 500 tick/lần, phương sai 0 | Không phải quá trình ngẫu nhiên |
 | 3 | Black swan đúng 10 304 tick/lần | "Sự kiện hiếm không dự đoán được" hoàn toàn dự đoán được |
 | 4 | Xúc xắc hazard là dãy Weyl tự tương quan | Chuyển pha các zone cộng hưởng giả |
-| 5 | `rand::random` không seed ở tầng actor | Toàn hệ mất tính tái lập; phân tích Lyapunov vô nghĩa |
+| 5 | Sáu nguồn ngẫu nhiên không seed, gồm `thread_rng` **ngay trong kernel** (`history_tracker`) và `from_entropy` ở rules DSL | Toàn hệ mất tính tái lập; phân tích Lyapunov vô nghĩa. `test_snapshot_reproducibility` đỏ ~1/10 lần chạy |
 | 6 | `PotentialFieldEngine` không có số hạng nguồn | 5 trường áp lực → 0 sau ~230 tick |
 | 7 | `EmotionFieldEngine` không có nguồn, chỉ decay | Trường cảm xúc → 0 sau ~100 tick |
 | 8 | Lây lan niềm tin bị vô hiệu (`actor_count = 1`) | Cosine similarity + peer averaging là mã chết |

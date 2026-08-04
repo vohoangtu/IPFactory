@@ -406,20 +406,43 @@ mod tests {
         assert!(!all_same, "hiệu liên tiếp là hằng số — vẫn còn hash tuyến tính");
     }
 
-    /// HỒI QUY cho phát hiện #1: các zone tại cùng tick phải độc lập.
-    /// Công thức cũ chỉ cộng zone_id nên mọi zone lệch pha 0.0001 — gần như đồng bộ.
+    /// HỒI QUY cho phát hiện #1: các zone tại cùng tick phải trải rộng, không đồng pha.
+    ///
+    /// Công thức cũ `(31*(w+t) + z) mod 10^4 / 10^4` khiến zone z và z+1 lệch nhau
+    /// ĐÚNG 0.0001, nên 64 zone chỉ trải trên 0.0063 — gần như đồng bộ hoàn toàn.
+    ///
+    /// Đo bằng hai đại lượng tổng hợp (spread và chênh lệch trung bình giữa zone kề)
+    /// chứ KHÔNG dùng khoảng cách nhỏ nhất giữa mọi cặp: với 8 mẫu đều, xác suất tồn
+    /// tại một cặp cách nhau < 0.01 là ~44% ngay cả với RNG hoàn hảo — đó là test
+    /// mong manh, không phải test.
+    ///
+    /// Ngưỡng đã kiểm chứng số trên 3600 cặp (seed, tick):
+    /// RNG mới cho spread tệ nhất 0.825 và chênh lệch kề tệ nhất 0.198;
+    /// hash cũ cho 0.0063 và 0.0001. Biên phân biệt ~100x và ~2000x.
     #[test]
-    fn test_zones_are_decorrelated_at_same_tick() {
-        let vals: Vec<f64> = (0..8u64).map(|z| rng_unit(1, 100, z, 1)).collect();
-        for i in 0..vals.len() {
-            for j in (i + 1)..vals.len() {
-                assert!(
-                    (vals[i] - vals[j]).abs() > 0.01,
-                    "zone {} và {} gần như trùng: {} vs {}",
-                    i, j, vals[i], vals[j]
-                );
-            }
-        }
+    fn test_zones_are_spread_out_at_same_tick() {
+        const ZONES: u64 = 64;
+        let vals: Vec<f64> = (0..ZONES).map(|z| rng_unit(1, 100, z, 1)).collect();
+
+        let max = vals.iter().cloned().fold(f64::MIN, f64::max);
+        let min = vals.iter().cloned().fold(f64::MAX, f64::min);
+        let spread = max - min;
+        assert!(
+            spread > 0.5,
+            "64 zone chỉ trải trên {} — hash cũ cho 0.0063, tức vẫn đồng pha",
+            spread
+        );
+
+        let mean_adjacent: f64 = vals
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .sum::<f64>()
+            / (ZONES - 1) as f64;
+        assert!(
+            mean_adjacent > 0.10,
+            "chênh lệch trung bình giữa hai zone kề là {} — hash cũ cho đúng 0.0001",
+            mean_adjacent
+        );
     }
 
     /// Các stream khác nhau phải không tương quan.
@@ -582,6 +605,205 @@ git commit -m "feat(engine): add counter-based deterministic RNG module
 splitmix64-based rng(seed, tick, entity, stream). Parallel-safe with rayon
 since it holds no internal state. Includes regression tests for the sawtooth
 drift and constant-gap rare-event defects."
+```
+
+---
+
+## Task 9: `history_tracker` — nguồn phi tất định trong lõi kernel
+
+> **Thứ tự thực thi: ngay sau Task 1, và BẮT BUỘC trước Task 7.** Task 7 chốt hash golden
+> master; chừng nào `history_tracker` còn `thread_rng` thì hash đó không tồn tại ổn định.
+
+**Files:**
+- Modify: `engine/worldos-core/src/rng.rs` (thêm hằng stream)
+- Modify: `engine/worldos-core/src/systems/history_tracker.rs` (toàn bộ)
+- Modify: `engine/worldos-core/src/systems/mod.rs` (truyền seed vào lời gọi)
+
+**Interfaces:**
+- Consumes: `crate::rng::{rng, rng_bernoulli}`, `WorldConfig::seed_u64` (Task 2 — nếu Task 2
+  chưa xong, đọc seed trực tiếp bằng cùng biểu thức match trong `cascade.rs`)
+- Produces:
+  - `history_tracker::run(state: &mut UniverseState, world_seed: u64)` — thêm tham số thứ hai
+  - hằng stream mới: `STREAM_HISTORY_COLLAPSE = 11`, `STREAM_HISTORY_GOLDEN_AGE = 12`,
+    `STREAM_CELEBRITY_THINKER = 13`, `STREAM_CELEBRITY_RULER = 14`, `STREAM_ARTIFACT = 15`,
+    `STREAM_ENTITY_ID = 16`
+
+**Vì sao task này tồn tại.** Phát hiện trong lúc thực thi P0, không có trong bản plan gốc.
+`history_tracker::run` là bước 5 của `run_all_systems` — **bên trong** vòng tick của kernel —
+và nó dùng `rand::thread_rng()` với 10 lần rút. Hệ quả đo được: `test_snapshot_reproducibility`
+đỏ khoảng **1 trên 10 lần chạy**, với khác biệt duy nhất là `pending_history_events` khi có
+khi không.
+
+`test_tick_determinism` vẫn xanh vì nó chỉ so `global_entropy`, `sci`, `embodied_knowledge` —
+ba đại lượng `history_tracker` không đụng tới.
+
+- [ ] **Step 1: Tái hiện tính phi tất định**
+
+```bash
+incus exec ipfactory -- bash -lc 'cd /work/engine && . /root/.cargo/env && for i in $(seq 1 30); do cargo test -p worldos-core --lib test_snapshot_reproducibility 2>&1 | grep "^test result"; done | sort | uniq -c'
+```
+
+Expected: hỗn hợp `ok` và `FAILED` — khoảng 1/10 là FAILED. Ghi lại tỷ lệ quan sát được.
+
+Nếu 30 lần đều `ok`, tăng lên 100 lần. Nếu vẫn đều xanh, DỪNG và báo — nghĩa là giả thiết
+của tôi sai và cần điều tra lại trước khi sửa.
+
+- [ ] **Step 2: Thêm hằng stream**
+
+Trong `engine/worldos-core/src/rng.rs`, thêm vào khối `STREAM_*` đã có:
+
+```rust
+pub const STREAM_HISTORY_COLLAPSE: u64 = 11;
+pub const STREAM_HISTORY_GOLDEN_AGE: u64 = 12;
+pub const STREAM_CELEBRITY_THINKER: u64 = 13;
+pub const STREAM_CELEBRITY_RULER: u64 = 14;
+pub const STREAM_ARTIFACT: u64 = 15;
+/// Sinh ID cho thực thể mới (danh nhân, cổ vật).
+pub const STREAM_ENTITY_ID: u64 = 16;
+```
+
+- [ ] **Step 3: Viết lại `history_tracker.rs`**
+
+Thay `use rand::Rng;` bằng import từ module rng, đổi chữ ký `run`, và thay từng lần rút.
+Giữ nguyên mọi ngưỡng và mọi xác suất — task này **chỉ** đổi nguồn ngẫu nhiên:
+
+```rust
+use crate::rng::{
+    rng, rng_bernoulli, STREAM_ARTIFACT, STREAM_CELEBRITY_RULER, STREAM_CELEBRITY_THINKER,
+    STREAM_ENTITY_ID, STREAM_HISTORY_COLLAPSE, STREAM_HISTORY_GOLDEN_AGE,
+};
+use crate::types::*;
+
+/// Evaluates state to emit spontaneous Raw Items
+/// E.g. Epoch Shifts, new Celebrities, new Artifacts based on zone pressures and thresholds.
+///
+/// Mọi lần rút đều tất định theo `(world_seed, tick, zone_id, stream)`. Trước đây hàm này
+/// dùng `rand::thread_rng()`, khiến kernel không tái lập được: hai vũ trụ cùng seed cho
+/// lịch sử khác nhau, và `test_snapshot_reproducibility` đỏ ~1/10 lần chạy.
+pub fn run(state: &mut UniverseState, world_seed: u64) {
+    let tick = state.tick;
+
+    // Clear out old pendings (they should be consumed by callers each tick)
+    state.pending_history_events.clear();
+    state.pending_celebrities.clear();
+    state.pending_artifacts.clear();
+
+    for zone_serial in &state.zones {
+        let z = &zone_serial.state;
+        let zid = zone_serial.id;
+        let entity = zid as u64;
+
+        // 1. Check for History Events
+        if z.trauma > 0.9 && rng_bernoulli(world_seed, tick, entity, STREAM_HISTORY_COLLAPSE, 0.1) {
+            state.pending_history_events.push(HistoricalEventRaw {
+                tick,
+                zone_id: zid,
+                event_type: "collapse".to_string(),
+                impact_score: z.trauma as f64,
+                trigger_data: serde_json::json!({"trauma": z.trauma}),
+            });
+        }
+
+        if z.knowledge_frontier > 0.8
+            && rng_bernoulli(world_seed, tick, entity, STREAM_HISTORY_GOLDEN_AGE, 0.05)
+        {
+            state.pending_history_events.push(HistoricalEventRaw {
+                tick,
+                zone_id: zid,
+                event_type: "golden_age".to_string(),
+                impact_score: z.knowledge_frontier as f64,
+                trigger_data: serde_json::json!({"knowledge": z.knowledge_frontier}),
+            });
+        }
+
+        // 2. Discover Celebrities
+        if z.cultural.innovation_openness > 0.85
+            && rng_bernoulli(world_seed, tick, entity, STREAM_CELEBRITY_THINKER, 0.02)
+        {
+            state.pending_celebrities.push(CelebrityRaw {
+                id: rng(world_seed, tick, entity, STREAM_ENTITY_ID),
+                zone_id: zid,
+                fame: 0.8,
+                vocation: "Architect of Thought".to_string(),
+                origin_tick: tick,
+            });
+        }
+        if z.civ_fields.power > 0.8
+            && rng_bernoulli(world_seed, tick, entity, STREAM_CELEBRITY_RULER, 0.02)
+        {
+            state.pending_celebrities.push(CelebrityRaw {
+                // entity lệch để hai danh nhân cùng tick cùng zone không trùng ID
+                id: rng(world_seed, tick, entity ^ 0xC0FFEE, STREAM_ENTITY_ID),
+                zone_id: zid,
+                fame: 0.9,
+                vocation: "Supreme Ruler".to_string(),
+                origin_tick: tick,
+            });
+        }
+
+        // 3. Discover Artifacts
+        if z.free_energy > 50.0
+            && z.embodied_knowledge > 0.7
+            && rng_bernoulli(world_seed, tick, entity, STREAM_ARTIFACT, 0.01)
+        {
+            let mass_u = crate::rng::rng_unit(world_seed, tick, entity, STREAM_ARTIFACT);
+            state.pending_artifacts.push(ArtifactRaw {
+                id: rng(world_seed, tick, entity ^ 0xBEEF, STREAM_ENTITY_ID),
+                zone_id: zid,
+                // giữ nguyên dải cũ rng.gen_range(1.0..5.0)
+                mass: 1.0 + mass_u * 4.0,
+                knowledge_encoded: z.embodied_knowledge as f64,
+                origin_tick: tick,
+            });
+        }
+    }
+}
+```
+
+Trong `engine/worldos-core/src/systems/mod.rs`, đổi lời gọi ở bước 5:
+
+```rust
+    // 5. Raw Generation (History, VIPs, Artifacts)
+    history_tracker::run(state, world.seed_u64(state.universe_id));
+```
+
+Nếu Task 2 (`seed_u64`) chưa hoàn thành, dùng tạm biểu thức match giống `cascade.rs` và ghi
+rõ trong báo cáo để Task 2 dọn lại sau.
+
+- [ ] **Step 4: Chạy test để xác nhận pass**
+
+```bash
+incus exec ipfactory -- bash -lc 'cd /work/engine && . /root/.cargo/env && for i in $(seq 1 50); do cargo test -p worldos-core --lib test_snapshot_reproducibility 2>&1 | grep "^test result"; done | sort | uniq -c'
+```
+
+Expected: **50/50 `ok`**. Một lần FAILED cũng là chưa xong.
+
+Rồi chạy toàn bộ workspace 20 lần để chắc không còn nguồn phi tất định nào khác trong kernel:
+
+```bash
+incus exec ipfactory -- bash -lc 'cd /work/engine && . /root/.cargo/env && for i in $(seq 1 20); do cargo test --workspace 2>&1 | grep -c "test result: FAILED"; done | sort | uniq -c'
+```
+
+Expected: 20 lần đều là `0`.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add engine/worldos-core/src/rng.rs engine/worldos-core/src/systems/history_tracker.rs engine/worldos-core/src/systems/mod.rs
+git commit -m "fix(engine): remove thread_rng from the kernel history tracker
+
+history_tracker::run is step 5 of run_all_systems, i.e. inside the kernel
+tick, and drew from rand::thread_rng() ten times. Two universes with the
+same seed produced different histories, and test_snapshot_reproducibility
+failed roughly one run in ten with pending_history_events as the only
+difference.
+
+test_tick_determinism stayed green throughout because it only compares
+global_entropy, sci and embodied_knowledge, none of which this system
+touches.
+
+All thresholds and probabilities are unchanged; only the source of
+randomness moved to rng(seed, tick, zone_id, stream)."
 ```
 
 ---
@@ -1106,6 +1328,28 @@ streams, and zone identity is z.id rather than the loop index."
 - Modify: `engine/worldos-grpc/src/technology.rs:14-70`
 - Modify: `engine/worldos-grpc/src/transport_grpc.rs:168-200`
 - Modify: `engine/worldos-grpc/src/transport_http.rs:425-445`
+- Modify: `engine/worldos-grpc/src/calamity.rs:1-80` — **bổ sung sau khi soạn plan**
+- Modify: `engine/worldos-grpc/src/engine.rs:220-230` (`run_evaluate_rules`) — **bổ sung sau khi soạn plan**
+
+> **Hai chỗ bổ sung.** Quét đầy đủ trong lúc thực thi (`rand::|thread_rng|from_entropy|gen_bool|gen_range`)
+> cho thấy bản plan gốc chỉ phủ 3 trên 6 nguồn phi tất định. Ngoài ba `rand::random` đã
+> liệt kê, còn:
+>
+> - `calamity.rs:31` — `rand::thread_rng()` với 4 lần `gen_bool`. `assess_risks` đã nhận
+>   sẵn `tick`, chỉ cần thêm `world_seed: u64` làm tham số ĐẦU TIÊN và thay từng
+>   `rng.gen_bool(p)` bằng `rng_bernoulli(world_seed, tick, <entity>, <stream>, p)` với
+>   stream riêng cho mỗi loại thảm hoạ (`STREAM_CALAMITY_PANDEMIC = 17`,
+>   `STREAM_CALAMITY_WAR = 18`, `STREAM_CALAMITY_ECO = 19`, `STREAM_CALAMITY_TECH = 20`).
+>   Lời gọi ở `engine.rs:695` truyền `world_seed` xuống. Giữ nguyên mọi ngưỡng.
+> - `engine.rs:222` — `StdRng::from_entropy()` cấp cho rules DSL. Đổi chữ ký thành
+>   `run_evaluate_rules(state_json: &str, dsl: &str, world_seed: u64)` và dùng
+>   `StdRng::seed_from_u64(world_seed)`. Cập nhật lời gọi ở `transport_grpc.rs` và
+>   `transport_http.rs`; thêm trường `world_seed` vào message `EvaluateRulesRequest` trong
+>   proto (số hiệu field tiếp theo còn trống của message đó) và truyền từ Laravel như
+>   Task 6 làm với `ProcessActorsSoaRequest`.
+>
+> Nguồn thứ tư đã bỏ sót — `history_tracker.rs` trong kernel — được xử lý riêng ở **Task 9**
+> vì nó không thuộc crate này.
 
 **Interfaces:**
 - Consumes: `worldos_core::rng::{rng_signed, rng_bernoulli, STREAM_ACTOR_HUNGER_DRIFT, STREAM_ACTOR_ENERGY_DRIFT, STREAM_ACTOR_TECH_DISCOVERY, STREAM_BREED_MUTATION}`
