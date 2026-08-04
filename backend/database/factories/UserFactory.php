@@ -12,6 +12,18 @@ use Illuminate\Support\Str;
 class UserFactory extends Factory
 {
     /**
+     * The model this factory builds.
+     *
+     * Laravel's default resolution maps Database\\Factories\\UserFactory to
+     * App\\User, which does not exist here — the model lives in a module
+     * namespace. Without this the factory throws and every Feature test that
+     * needs an authenticated user fails.
+     *
+     * @var class-string<\App\Modules\WorldOS\Models\User>
+     */
+    protected $model = \App\Modules\WorldOS\Models\User::class;
+
+    /**
      * The current password being used by the factory.
      */
     protected static ?string $password;
