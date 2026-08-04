@@ -1138,4 +1138,96 @@ mod tests {
         });
         assert!(differs, "đổi seed không đổi kết quả — seed chưa được dùng");
     }
+
+    /// Đồ thị hành vi tối thiểu để ép action_type = "Breed": node 0 ("Idle") luôn
+    /// chuyển sang node 1 ("Breed") vì điều kiện "energy > 0.0" luôn đúng với fixture.
+    fn breed_behavior_graphs() -> Vec<crate::worldos::simulation::BehaviorGraph> {
+        use crate::worldos::simulation::{BehaviorGraph, BehaviorNode, BehaviorTransition};
+        vec![BehaviorGraph {
+            archetype: "Commoner".to_string(),
+            nodes: vec![
+                BehaviorNode { id: 0, name: "Idle".to_string(), action_type: "Idle".to_string() },
+                BehaviorNode { id: 1, name: "Breeding".to_string(), action_type: "Breed".to_string() },
+            ],
+            transitions: vec![BehaviorTransition {
+                from_node_id: 0,
+                to_node_id: 1,
+                condition: "energy > 0.0".to_string(),
+                weight: 1.0,
+            }],
+        }]
+    }
+
+    /// energy=0.9 (> 0.8) và hunger=0.1 (< 0.2) mở cổng "Breed" trong run_process_actors_soa.
+    fn run_breed(world_seed: u64) -> ProcessActorsSoaResponse {
+        run_process_actors_soa(
+            10, world_seed,
+            vec![1], vec![0],
+            vec![0.1], vec![0.9], vec![0.5], vec![0.5],
+            vec![0], vec![0], vec![0],
+            vec![0.5; 17],
+            vec![0],
+            breed_behavior_graphs(),
+            vec!["Commoner".to_string()],
+            vec![], vec![], vec![],
+            vec![-1], vec![0.5], false,
+            vec![], vec![], vec![], vec![], vec![],
+        )
+    }
+
+    /// Bug hàng đầu của P0: `StdRng::seed_from_u64(tick ^ inputs.id)` bỏ qua world_seed
+    /// hoàn toàn — hai vũ trụ khác seed sinh ra con lai giống hệt nhau. Sau khi sửa,
+    /// cùng seed phải tái lập chính xác trait_vector của actor sinh ra.
+    #[test]
+    fn test_breed_mutation_is_reproducible() {
+        let a = run_breed(4242);
+        let b = run_breed(4242);
+        assert_eq!(a.spawned_actors.len(), 1, "cổng Breed không mở — fixture không còn hợp lệ");
+        assert_eq!(b.spawned_actors.len(), 1, "cổng Breed không mở — fixture không còn hợp lệ");
+        assert_eq!(
+            a.spawned_actors[0].trait_vector, b.spawned_actors[0].trait_vector,
+            "cùng seed nhưng trait_vector của con lai khác nhau"
+        );
+    }
+
+    /// Mặt tích cực của cùng bất biến: đổi world_seed phải đổi trait_vector của con lai.
+    #[test]
+    fn test_breed_mutation_depends_on_seed() {
+        let a = run_breed(1);
+        let b = run_breed(2);
+        assert_eq!(a.spawned_actors.len(), 1, "cổng Breed không mở — fixture không còn hợp lệ");
+        assert_eq!(b.spawned_actors.len(), 1, "cổng Breed không mở — fixture không còn hợp lệ");
+        assert_ne!(
+            a.spawned_actors[0].trait_vector, b.spawned_actors[0].trait_vector,
+            "đổi world_seed không đổi trait_vector của con lai — đây chính là bug \
+             seed_from_u64(tick ^ id) mà Task 5 phải sửa"
+        );
+    }
+
+    /// RuleVm::evaluate rút RNG cho hai việc: hàm `random()` trong DSL, và cổng
+    /// `rng.gen::<f64>() < chance_val` quyết định một rule có "nổ" hay không (xem
+    /// worldos-rules/src/eval.rs:261-264). Rule dưới đây dùng `chance 0.5` để bắt đúng
+    /// cổng đó — luôn thoả điều kiện `when`, nên việc nổ hay không hoàn toàn do RNG.
+    const CHANCE_RULE_DSL: &str = "rule test_fire\n  when\n    entropy > 0.0\n  chance 0.5\n  then\n    emit_event TEST_FIRE\n";
+    const CHANCE_RULE_STATE: &str = r#"{"entropy": 0.6, "tick": 1}"#;
+
+    /// seed=2 cho rule nổ (khảo sát 30 seed: ~19/30 nổ, khớp chance=0.5 với mẫu nhỏ).
+    #[test]
+    fn test_evaluate_rules_is_reproducible() {
+        let (ok_a, _, out_a) = run_evaluate_rules(CHANCE_RULE_STATE, CHANCE_RULE_DSL, 2);
+        let (ok_b, _, out_b) = run_evaluate_rules(CHANCE_RULE_STATE, CHANCE_RULE_DSL, 2);
+        assert!(ok_a && ok_b, "DSL không parse được — fixture sai");
+        assert!(out_a.contains("TEST_FIRE"), "seed=2 không làm rule nổ — fixture không còn hợp lệ, test sẽ vô nghĩa");
+        assert_eq!(out_a, out_b, "cùng seed nhưng rule chance cho kết quả khác nhau");
+    }
+
+    /// seed=0 không nổ, seed=2 nổ (khảo sát 30 seed ở trên) — khẳng định outputs
+    /// thực sự phụ thuộc world_seed, không phải trùng hợp giữa hai lần gọi giống nhau.
+    #[test]
+    fn test_evaluate_rules_depends_on_seed() {
+        let (ok_a, _, out_a) = run_evaluate_rules(CHANCE_RULE_STATE, CHANCE_RULE_DSL, 0);
+        let (ok_b, _, out_b) = run_evaluate_rules(CHANCE_RULE_STATE, CHANCE_RULE_DSL, 2);
+        assert!(ok_a && ok_b, "DSL không parse được — fixture sai");
+        assert_ne!(out_a, out_b, "đổi world_seed không đổi kết quả rule chance — seed chưa được dùng");
+    }
 }

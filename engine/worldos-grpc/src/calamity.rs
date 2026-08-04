@@ -126,3 +126,41 @@ impl CalamityEngine {
         (trauma_delta.clamp(0.0, 1.0), hunger_delta.clamp(0.0, 1.0))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Đầu vào đẩy cả 4 loại rủi ro vượt ngưỡng (bao gồm cả bộ lọc SYSTEM_OVERLOAD)
+    /// tại tick=100 (bội số của 100, nếu không assess_risks trả về rỗng ngay).
+    /// Không đổi ngưỡng — chỉ chọn input đủ cao để cổng luôn mở, phần còn lại do
+    /// rng_bernoulli(base_trigger_chance) quyết định có nổ hay không.
+    fn maxed_risk_inputs() -> (f32, f32, f32, f32, f32) {
+        // (global_entropy, max_urban_density, max_extraction_rate, min_cohesion, peak_tech_level)
+        (1.0, 1.0, 1.0, 0.0, 1.0)
+    }
+
+    /// seed=2 cho đúng 1 thảm hoạ (PANDEMIC) — xác nhận bằng khảo sát 200 seed
+    /// (47/200 ~ 23.5% seed cho ít nhất 1 thảm hoạ với input này), không phải suy đoán.
+    #[test]
+    fn test_assess_risks_is_reproducible() {
+        let engine = CalamityEngine::new();
+        let (entropy, density, extraction, cohesion, tech) = maxed_risk_inputs();
+        let a = engine.assess_risks(2, 100, entropy, density, extraction, cohesion, tech);
+        let b = engine.assess_risks(2, 100, entropy, density, extraction, cohesion, tech);
+        assert!(!a.is_empty(), "seed=2 không sinh thảm hoạ nào — fixture không còn hợp lệ, test sẽ vô nghĩa");
+        assert_eq!(a, b, "cùng seed nhưng calamities khác nhau");
+    }
+
+    /// seed=2 → PANDEMIC, seed=8 → TOTAL_WAR (cả hai đều nổ đúng 1 thảm hoạ, nhưng khác
+    /// loại) — xác nhận qua khảo sát 200 seed ở trên, không suy đoán.
+    #[test]
+    fn test_assess_risks_depends_on_seed() {
+        let engine = CalamityEngine::new();
+        let (entropy, density, extraction, cohesion, tech) = maxed_risk_inputs();
+        let a = engine.assess_risks(2, 100, entropy, density, extraction, cohesion, tech);
+        let b = engine.assess_risks(8, 100, entropy, density, extraction, cohesion, tech);
+        assert!(!a.is_empty() && !b.is_empty(), "một trong hai seed không sinh thảm hoạ — fixture không còn hợp lệ");
+        assert_ne!(a, b, "đổi seed không đổi calamities — seed chưa được dùng");
+    }
+}
