@@ -17,7 +17,7 @@ class StubSimulationEngineClient implements SimulationEngineClientInterface
         $currentTick = $state['tick'] ?? 0;
         $entropy = $state['global_entropy'] ?? $state['entropy'] ?? 0.1;
         $stability = $state['stability_index'] ?? 1.0;
-        
+
         return [
             'ok' => true,
             'snapshot' => [
@@ -98,6 +98,7 @@ class StubSimulationEngineClient implements SimulationEngineClientInterface
 
     public function processActorsSoa(
         int $tick,
+        int $worldSeed,
         array $ids,
         array $zoneIds,
         array $hunger,

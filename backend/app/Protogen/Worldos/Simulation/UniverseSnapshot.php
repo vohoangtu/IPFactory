@@ -45,6 +45,10 @@ class UniverseSnapshot extends \Google\Protobuf\Internal\Message
      * Generated from protobuf field <code>double instability_gradient = 8;</code>
      */
     protected $instability_gradient = 0.0;
+    /**
+     * Generated from protobuf field <code>string global_fields_json = 9;</code>
+     */
+    protected $global_fields_json = '';
 
     /**
      * Constructor.
@@ -60,6 +64,7 @@ class UniverseSnapshot extends \Google\Protobuf\Internal\Message
      *     @type string $metrics_json
      *     @type float $sci
      *     @type float $instability_gradient
+     *     @type string $global_fields_json
      * }
      */
     public function __construct($data = NULL) {
@@ -239,6 +244,28 @@ class UniverseSnapshot extends \Google\Protobuf\Internal\Message
     {
         GPBUtil::checkDouble($var);
         $this->instability_gradient = $var;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>string global_fields_json = 9;</code>
+     * @return string
+     */
+    public function getGlobalFieldsJson()
+    {
+        return $this->global_fields_json;
+    }
+
+    /**
+     * Generated from protobuf field <code>string global_fields_json = 9;</code>
+     * @param string $var
+     * @return $this
+     */
+    public function setGlobalFieldsJson($var)
+    {
+        GPBUtil::checkString($var, True);
+        $this->global_fields_json = $var;
 
         return $this;
     }

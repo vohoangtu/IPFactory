@@ -14,21 +14,61 @@ use Google\Protobuf\Internal\GPBUtil;
 class ActorSoaOutput extends \Google\Protobuf\Internal\Message
 {
     /**
-     * Generated from protobuf field <code>uint32 action_id = 1;</code>
+     * Generated from protobuf field <code>uint64 actor_id = 1;</code>
+     */
+    protected $actor_id = 0;
+    /**
+     * Generated from protobuf field <code>uint32 action_id = 2;</code>
      */
     protected $action_id = 0;
     /**
-     * Generated from protobuf field <code>float new_hunger = 2;</code>
+     * Generated from protobuf field <code>float new_hunger = 3;</code>
      */
     protected $new_hunger = 0.0;
     /**
-     * Generated from protobuf field <code>float new_energy = 3;</code>
+     * Generated from protobuf field <code>float new_energy = 4;</code>
      */
     protected $new_energy = 0.0;
     /**
-     * Generated from protobuf field <code>float new_trauma = 4;</code>
+     * Generated from protobuf field <code>float new_trauma = 5;</code>
      */
     protected $new_trauma = 0.0;
+    /**
+     * Generated from protobuf field <code>float resource_delta = 6;</code>
+     */
+    protected $resource_delta = 0.0;
+    /**
+     * Generated from protobuf field <code>repeated float new_traits = 7;</code>
+     */
+    private $new_traits;
+    /**
+     * Generated from protobuf field <code>repeated int32 new_faction_ids = 8;</code>
+     */
+    private $new_faction_ids;
+    /**
+     * Generated from protobuf field <code>repeated float new_faction_loyalty = 9;</code>
+     */
+    private $new_faction_loyalty;
+    /**
+     * Generated from protobuf field <code>repeated float new_belief_alignments = 10;</code>
+     */
+    private $new_belief_alignments;
+    /**
+     * Generated from protobuf field <code>repeated float new_tech_levels = 11;</code>
+     */
+    private $new_tech_levels;
+    /**
+     * Decision intent (e.g. "FEAR_ESCAPE", "HUNGER_HUNT")
+     *
+     * Generated from protobuf field <code>string intent_slug = 12;</code>
+     */
+    protected $intent_slug = '';
+    /**
+     * Detailed SoA snapshot
+     *
+     * Generated from protobuf field <code>string mental_state_json = 13;</code>
+     */
+    protected $mental_state_json = '';
 
     /**
      * Constructor.
@@ -36,10 +76,21 @@ class ActorSoaOutput extends \Google\Protobuf\Internal\Message
      * @param array $data {
      *     Optional. Data for populating the Message object.
      *
+     *     @type int|string $actor_id
      *     @type int $action_id
      *     @type float $new_hunger
      *     @type float $new_energy
      *     @type float $new_trauma
+     *     @type float $resource_delta
+     *     @type array<float>|\Google\Protobuf\Internal\RepeatedField $new_traits
+     *     @type array<int>|\Google\Protobuf\Internal\RepeatedField $new_faction_ids
+     *     @type array<float>|\Google\Protobuf\Internal\RepeatedField $new_faction_loyalty
+     *     @type array<float>|\Google\Protobuf\Internal\RepeatedField $new_belief_alignments
+     *     @type array<float>|\Google\Protobuf\Internal\RepeatedField $new_tech_levels
+     *     @type string $intent_slug
+     *           Decision intent (e.g. "FEAR_ESCAPE", "HUNGER_HUNT")
+     *     @type string $mental_state_json
+     *           Detailed SoA snapshot
      * }
      */
     public function __construct($data = NULL) {
@@ -48,7 +99,29 @@ class ActorSoaOutput extends \Google\Protobuf\Internal\Message
     }
 
     /**
-     * Generated from protobuf field <code>uint32 action_id = 1;</code>
+     * Generated from protobuf field <code>uint64 actor_id = 1;</code>
+     * @return int|string
+     */
+    public function getActorId()
+    {
+        return $this->actor_id;
+    }
+
+    /**
+     * Generated from protobuf field <code>uint64 actor_id = 1;</code>
+     * @param int|string $var
+     * @return $this
+     */
+    public function setActorId($var)
+    {
+        GPBUtil::checkUint64($var);
+        $this->actor_id = $var;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>uint32 action_id = 2;</code>
      * @return int
      */
     public function getActionId()
@@ -57,7 +130,7 @@ class ActorSoaOutput extends \Google\Protobuf\Internal\Message
     }
 
     /**
-     * Generated from protobuf field <code>uint32 action_id = 1;</code>
+     * Generated from protobuf field <code>uint32 action_id = 2;</code>
      * @param int $var
      * @return $this
      */
@@ -70,7 +143,7 @@ class ActorSoaOutput extends \Google\Protobuf\Internal\Message
     }
 
     /**
-     * Generated from protobuf field <code>float new_hunger = 2;</code>
+     * Generated from protobuf field <code>float new_hunger = 3;</code>
      * @return float
      */
     public function getNewHunger()
@@ -79,7 +152,7 @@ class ActorSoaOutput extends \Google\Protobuf\Internal\Message
     }
 
     /**
-     * Generated from protobuf field <code>float new_hunger = 2;</code>
+     * Generated from protobuf field <code>float new_hunger = 3;</code>
      * @param float $var
      * @return $this
      */
@@ -92,7 +165,7 @@ class ActorSoaOutput extends \Google\Protobuf\Internal\Message
     }
 
     /**
-     * Generated from protobuf field <code>float new_energy = 3;</code>
+     * Generated from protobuf field <code>float new_energy = 4;</code>
      * @return float
      */
     public function getNewEnergy()
@@ -101,7 +174,7 @@ class ActorSoaOutput extends \Google\Protobuf\Internal\Message
     }
 
     /**
-     * Generated from protobuf field <code>float new_energy = 3;</code>
+     * Generated from protobuf field <code>float new_energy = 4;</code>
      * @param float $var
      * @return $this
      */
@@ -114,7 +187,7 @@ class ActorSoaOutput extends \Google\Protobuf\Internal\Message
     }
 
     /**
-     * Generated from protobuf field <code>float new_trauma = 4;</code>
+     * Generated from protobuf field <code>float new_trauma = 5;</code>
      * @return float
      */
     public function getNewTrauma()
@@ -123,7 +196,7 @@ class ActorSoaOutput extends \Google\Protobuf\Internal\Message
     }
 
     /**
-     * Generated from protobuf field <code>float new_trauma = 4;</code>
+     * Generated from protobuf field <code>float new_trauma = 5;</code>
      * @param float $var
      * @return $this
      */
@@ -131,6 +204,190 @@ class ActorSoaOutput extends \Google\Protobuf\Internal\Message
     {
         GPBUtil::checkFloat($var);
         $this->new_trauma = $var;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>float resource_delta = 6;</code>
+     * @return float
+     */
+    public function getResourceDelta()
+    {
+        return $this->resource_delta;
+    }
+
+    /**
+     * Generated from protobuf field <code>float resource_delta = 6;</code>
+     * @param float $var
+     * @return $this
+     */
+    public function setResourceDelta($var)
+    {
+        GPBUtil::checkFloat($var);
+        $this->resource_delta = $var;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated float new_traits = 7;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getNewTraits()
+    {
+        return $this->new_traits;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated float new_traits = 7;</code>
+     * @param array<float>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setNewTraits($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::FLOAT);
+        $this->new_traits = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated int32 new_faction_ids = 8;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getNewFactionIds()
+    {
+        return $this->new_faction_ids;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated int32 new_faction_ids = 8;</code>
+     * @param array<int>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setNewFactionIds($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::INT32);
+        $this->new_faction_ids = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated float new_faction_loyalty = 9;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getNewFactionLoyalty()
+    {
+        return $this->new_faction_loyalty;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated float new_faction_loyalty = 9;</code>
+     * @param array<float>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setNewFactionLoyalty($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::FLOAT);
+        $this->new_faction_loyalty = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated float new_belief_alignments = 10;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getNewBeliefAlignments()
+    {
+        return $this->new_belief_alignments;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated float new_belief_alignments = 10;</code>
+     * @param array<float>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setNewBeliefAlignments($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::FLOAT);
+        $this->new_belief_alignments = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated float new_tech_levels = 11;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getNewTechLevels()
+    {
+        return $this->new_tech_levels;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated float new_tech_levels = 11;</code>
+     * @param array<float>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setNewTechLevels($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::FLOAT);
+        $this->new_tech_levels = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Decision intent (e.g. "FEAR_ESCAPE", "HUNGER_HUNT")
+     *
+     * Generated from protobuf field <code>string intent_slug = 12;</code>
+     * @return string
+     */
+    public function getIntentSlug()
+    {
+        return $this->intent_slug;
+    }
+
+    /**
+     * Decision intent (e.g. "FEAR_ESCAPE", "HUNGER_HUNT")
+     *
+     * Generated from protobuf field <code>string intent_slug = 12;</code>
+     * @param string $var
+     * @return $this
+     */
+    public function setIntentSlug($var)
+    {
+        GPBUtil::checkString($var, True);
+        $this->intent_slug = $var;
+
+        return $this;
+    }
+
+    /**
+     * Detailed SoA snapshot
+     *
+     * Generated from protobuf field <code>string mental_state_json = 13;</code>
+     * @return string
+     */
+    public function getMentalStateJson()
+    {
+        return $this->mental_state_json;
+    }
+
+    /**
+     * Detailed SoA snapshot
+     *
+     * Generated from protobuf field <code>string mental_state_json = 13;</code>
+     * @param string $var
+     * @return $this
+     */
+    public function setMentalStateJson($var)
+    {
+        GPBUtil::checkString($var, True);
+        $this->mental_state_json = $var;
 
         return $this;
     }

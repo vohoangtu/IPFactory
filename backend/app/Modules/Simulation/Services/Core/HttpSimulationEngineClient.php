@@ -15,7 +15,8 @@ class HttpSimulationEngineClient implements SimulationEngineClientInterface
 {
     public function __construct(
         protected string $baseUrl
-    ) {}
+    ) {
+    }
 
     public function advance(int $universeId, int $ticks, array $stateInput = [], ?array $worldConfig = null): array
     {
@@ -216,6 +217,7 @@ class HttpSimulationEngineClient implements SimulationEngineClientInterface
 
     public function processActorsSoa(
         int $tick,
+        int $worldSeed,
         array $ids,
         array $zoneIds,
         array $hunger,
@@ -244,6 +246,7 @@ class HttpSimulationEngineClient implements SimulationEngineClientInterface
         $url = rtrim($this->baseUrl, '/').'/process-actors-soa';
         $payload = [
             'tick'               => $tick,
+            'world_seed'         => $worldSeed,
             'ids'                => $ids,
             'zone_ids'           => $zoneIds,
             'hunger'             => $hunger,

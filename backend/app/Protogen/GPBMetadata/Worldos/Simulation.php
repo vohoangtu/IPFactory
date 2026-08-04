@@ -16,30 +16,26 @@ class Simulation
         }
         $pool->internalAddGeneratedFile(
             '
-³!
+ó6
 worldos/simulation.protoworldos.simulation"a
 ObserveRequest
 universe_id (
 
-zone_index (
-
+zone_index (
 	intensity (
 state_input ("l
 ObserveResponse
 
 ok (
-
-error_message (	6
+error_message (	6
 snapshot (2$.worldos.simulation.UniverseSnapshot"0
 MergeRequest
 state_a (
 state_b ("j
-
-MergeResponse
+MergeResponse
 
 ok (
-
-error_message (	6
+error_message (	6
 snapshot (2$.worldos.simulation.UniverseSnapshot"€
 AdvanceRequest
 universe_id (
@@ -56,16 +52,14 @@ axiom_json (	
 KernelGenome
 diffusion_rate (
 entropy_coefficient (
-
-mutation_rate (
+mutation_rate (
 attractor_gravity (
 complexity_bonus ("l
 AdvanceResponse
 
 ok (
-
-error_message (	6
-snapshot (2$.worldos.simulation.UniverseSnapshot"»
+error_message (	6
+snapshot (2$.worldos.simulation.UniverseSnapshot"×
 UniverseSnapshot
 universe_id (
 tick (
@@ -74,7 +68,8 @@ error_message (	6
 stability_index (
 metrics_json (	
 sci (
-instability_gradient ("K
+instability_gradient (
+global_fields_json	 (	"K
 BatchAdvanceRequest4
 requests (2".worldos.simulation.AdvanceRequest"N
 BatchAdvanceResponse6
@@ -98,54 +93,176 @@ is_bounded (
 RegimeTransition
 	from_tick (
 to_tick (
-distance ("=
+distance ("Q
 EvaluateRulesRequest
 
 state_json (	
-	rules_dsl (	"P
+	rules_dsl (	
+
+world_seed ("P
 EvaluateRulesResponse
 
 ok (
+error_message (	
+outputs_json (	"=
+BehaviorNode
 
-error_message (	
-outputs_json (	"¾
+id (
+name (	
+action_type (	"a
+BehaviorTransition
+from_node_id (
+
+to_node_id (
+	condition (	
+weight ("
+BehaviorGraph
+	archetype (	/
+nodes (2 .worldos.simulation.BehaviorNode;
+transitions (2&.worldos.simulation.BehaviorTransition"B
+
+SocialEdge
+	source_id (
+	target_id (
+weight (";
+Edict
+name (	
+modifier_type (	
+value ("H
+FactionRelation
+	faction_a (
+	faction_b (
+tension ("Q
+BeliefDefinition
+
+id (
+name (	
+type (	
+trait_weights ("j
+TechnologyDefinition
+
+id (	
+name (	
+code (	
+requirements (	
+effects_json (	"§
 ProcessActorsSoaRequest
-tick (
-ids (
-zone_ids (
-
+tick (
+ids (
+zone_ids (
 hunger (
 energy (
 fear (
 trauma (
-heroic_types (
-
-lineage_ids	 (
+heroic_types (
+lineage_ids	 (
 memes
- ("_
-ActorSoaOutput
-	action_id (
-
+ (
+traits_matrix (
+behavior_states (:
+behavior_graphs (2!.worldos.simulation.BehaviorGraph4
+social_graph (2.worldos.simulation.SocialEdge)
+edicts (2.worldos.simulation.Edict3
+active_sagas (2.worldos.simulation.WorldSaga
 
-new_hunger (
+archetypes (	
+faction_ids (
+faction_loyalty (
+is_observed (>
+faction_relations (2#.worldos.simulation.FactionRelation@
+belief_definitions (2$.worldos.simulation.BeliefDefinition
+belief_alignments (B
+tech_definitions (2(.worldos.simulation.TechnologyDefinition
+actor_tech_levels (
 
-new_energy (
+world_seed ("¥
+WorldLegend
 
-new_trauma ("r
+id (
+category (	
+title (	
+description (	
+
+tick_start (
+tick_end (
+
+importance (
+involved_actor_ids ("f
+	WorldSaga
+
+id (
+name (	
+theme (	0
+legends (2.worldos.simulation.WorldLegend"™
+	AgentScar
+tick (
+actor_id (
+category (	
+description (	
+raw_payload_json (	
+caused_by_id (
+metadata_json (	"W
+NewActor
+	parent_id (
+zone_id (
+	archetype (	
+trait_vector ("»
+ActorSoaOutput
+actor_id (
+	action_id (
+
+new_hunger (
+
+new_energy (
+
+new_trauma (
+resource_delta (
+
+new_traits (
+new_faction_ids (
+new_faction_loyalty	 (
+new_belief_alignments
+ (
+new_tech_levels (
+intent_slug (	
+mental_state_json (	"§
+ZoneMetrics
+zone_id (
+
+avg_hunger (
+
+avg_energy (
+avg_fear (
+
+avg_trauma ( 
+total_resource_extracted (
+social_cohesion ("y
+EmergentCalamity
+type (	
+epicenter_zone_id (
+	intensity (
+description (	
+trigger_tick ("y
+CivilizationMetrics
+global_entropy (3
+
+zone_stats (2.worldos.simulation.ZoneMetrics
+urban_density ("×
 ProcessActorsSoaResponse
 
 ok (
+error_message (	3
+outputs (2".worldos.simulation.ActorSoaOutput,
+scars (2.worldos.simulation.AgentScar4
+spawned_actors (2.worldos.simulation.NewActorE
+civilization_metrics (2\'.worldos.simulation.CivilizationMetrics8
 
-error_message (	3
-outputs (2".worldos.simulation.ActorSoaOutput"¡
+calamities (2$.worldos.simulation.EmergentCalamity"¡
 ProcessFieldsV7Request
 fields (
-neighbor_counts (
-
-neighbor_offsets (
-
-	neighbors (
-
+neighbor_counts (
+neighbor_offsets (
+	neighbors (
 diffusion_rate (
 preservation_rate (")
 ProcessFieldsV7Response
@@ -169,8 +286,7 @@ efficiency (
 "CalculateVocationAlignmentResponse
 	alignment ("2
 GetCombinedGravityRequest
-
-rulesets_json (	"-
+rulesets_json (	"-
 GetCombinedGravityResponse
 gravity (2¡	
 SimulationEngineR
@@ -179,8 +295,7 @@ rulesets_json (	"-
 Observe".worldos.simulation.ObserveRequest#.worldos.simulation.ObserveResponsea
 BatchAdvance\'.worldos.simulation.BatchAdvanceRequest(.worldos.simulation.BatchAdvanceResponser
 AnalyzeTrajectory-.worldos.simulation.TrajectoryAnalysisRequest..worldos.simulation.TrajectoryAnalysisResponsed
-
-EvaluateRules(.worldos.simulation.EvaluateRulesRequest).worldos.simulation.EvaluateRulesResponsem
+EvaluateRules(.worldos.simulation.EvaluateRulesRequest).worldos.simulation.EvaluateRulesResponsem
 ProcessActorsSoa+.worldos.simulation.ProcessActorsSoaRequest,.worldos.simulation.ProcessActorsSoaResponsej
 ProcessFieldsV7*.worldos.simulation.ProcessFieldsV7Request+.worldos.simulation.ProcessFieldsV7Response|
 ComputeMetabolismGrid0.worldos.simulation.ComputeMetabolismGridRequest1.worldos.simulation.ComputeMetabolismGridResponse‹

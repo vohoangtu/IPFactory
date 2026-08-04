@@ -54,11 +54,12 @@ interface SimulationEngineClientInterface
     /**
      * Vectorized Actor Processing (SoA - Structure of Arrays).
      * Replaces FfiActorEngine::processActorsSoa.
-     * 
+     *
      * @return array{ok: bool, outputs: array, scars: array, spawned_actors: array, error_message?: string}
      */
     public function processActorsSoa(
         int $tick,
+        int $worldSeed,
         array $ids,
         array $zoneIds,
         array $hunger,
@@ -90,11 +91,11 @@ interface SimulationEngineClientInterface
      * Replaces FfiActorEngine::processFieldsV7.
      */
     public function processFieldsV7(
-        array $fields, 
-        array $neighborCounts, 
+        array $fields,
+        array $neighborCounts,
         array $neighborOffsets,
-        array $neighbors, 
-        float $diffusionRate, 
+        array $neighbors,
+        float $diffusionRate,
         float $preservationRate
     ): array;
 
@@ -103,10 +104,10 @@ interface SimulationEngineClientInterface
      * Replaces FfiRuleEngine::computeMetabolismGrid.
      */
     public function computeMetabolismGrid(
-        array $populations, 
-        array $biomasses, 
-        array $industries, 
-        float $efficiency, 
+        array $populations,
+        array $biomasses,
+        array $industries,
+        float $efficiency,
         float $baseEnergy
     ): array;
 

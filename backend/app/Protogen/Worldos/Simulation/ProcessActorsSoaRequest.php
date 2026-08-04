@@ -9,20 +9,23 @@ use Google\Protobuf\Internal\RepeatedField;
 use Google\Protobuf\Internal\GPBUtil;
 
 /**
+ **
+ * Request for batch actor processing (SoA style)
+ *
  * Generated from protobuf message <code>worldos.simulation.ProcessActorsSoaRequest</code>
  */
 class ProcessActorsSoaRequest extends \Google\Protobuf\Internal\Message
 {
     /**
-     * Generated from protobuf field <code>uint64 tick = 1;</code>
+     * Generated from protobuf field <code>int32 tick = 1;</code>
      */
     protected $tick = 0;
     /**
-     * Generated from protobuf field <code>repeated uint64 ids = 2;</code>
+     * Generated from protobuf field <code>repeated int32 ids = 2;</code>
      */
     private $ids;
     /**
-     * Generated from protobuf field <code>repeated uint32 zone_ids = 3;</code>
+     * Generated from protobuf field <code>repeated int32 zone_ids = 3;</code>
      */
     private $zone_ids;
     /**
@@ -42,17 +45,93 @@ class ProcessActorsSoaRequest extends \Google\Protobuf\Internal\Message
      */
     private $trauma;
     /**
-     * Generated from protobuf field <code>repeated uint32 heroic_types = 8;</code>
+     * Generated from protobuf field <code>repeated int32 heroic_types = 8;</code>
      */
     private $heroic_types;
     /**
-     * Generated from protobuf field <code>repeated uint64 lineage_ids = 9;</code>
+     * Generated from protobuf field <code>repeated int32 lineage_ids = 9;</code>
      */
     private $lineage_ids;
     /**
-     * Generated from protobuf field <code>repeated uint64 memes = 10;</code>
+     * Generated from protobuf field <code>repeated int32 memes = 10;</code>
      */
     private $memes;
+    /**
+     * 17D traits per actor
+     *
+     * Generated from protobuf field <code>repeated float traits_matrix = 11;</code>
+     */
+    private $traits_matrix;
+    /**
+     * Current node ID in graph
+     *
+     * Generated from protobuf field <code>repeated int32 behavior_states = 12;</code>
+     */
+    private $behavior_states;
+    /**
+     * Set of graphs to evaluate
+     *
+     * Generated from protobuf field <code>repeated .worldos.simulation.BehaviorGraph behavior_graphs = 13;</code>
+     */
+    private $behavior_graphs;
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.SocialEdge social_graph = 14;</code>
+     */
+    private $social_graph;
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.Edict edicts = 15;</code>
+     */
+    private $edicts;
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.WorldSaga active_sagas = 16;</code>
+     */
+    private $active_sagas;
+    /**
+     * Generated from protobuf field <code>repeated string archetypes = 17;</code>
+     */
+    private $archetypes;
+    /**
+     * Generated from protobuf field <code>repeated int32 faction_ids = 18;</code>
+     */
+    private $faction_ids;
+    /**
+     * Generated from protobuf field <code>repeated float faction_loyalty = 19;</code>
+     */
+    private $faction_loyalty;
+    /**
+     * Generated from protobuf field <code>bool is_observed = 20;</code>
+     */
+    protected $is_observed = false;
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.FactionRelation faction_relations = 21;</code>
+     */
+    private $faction_relations;
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.BeliefDefinition belief_definitions = 22;</code>
+     */
+    private $belief_definitions;
+    /**
+     * Matrix [ActorCount * BeliefCount]
+     *
+     * Generated from protobuf field <code>repeated float belief_alignments = 23;</code>
+     */
+    private $belief_alignments;
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.TechnologyDefinition tech_definitions = 24;</code>
+     */
+    private $tech_definitions;
+    /**
+     * Matrix [ActorCount * TechCount]
+     *
+     * Generated from protobuf field <code>repeated float actor_tech_levels = 25;</code>
+     */
+    private $actor_tech_levels;
+    /**
+     * Seed tất định; 0 = chưa gán (engine sẽ dùng 0 làm seed).
+     *
+     * Generated from protobuf field <code>uint64 world_seed = 26;</code>
+     */
+    protected $world_seed = 0;
 
     /**
      * Constructor.
@@ -60,16 +139,38 @@ class ProcessActorsSoaRequest extends \Google\Protobuf\Internal\Message
      * @param array $data {
      *     Optional. Data for populating the Message object.
      *
-     *     @type int|string $tick
-     *     @type array<int>|array<string>|\Google\Protobuf\Internal\RepeatedField $ids
+     *     @type int $tick
+     *     @type array<int>|\Google\Protobuf\Internal\RepeatedField $ids
      *     @type array<int>|\Google\Protobuf\Internal\RepeatedField $zone_ids
      *     @type array<float>|\Google\Protobuf\Internal\RepeatedField $hunger
      *     @type array<float>|\Google\Protobuf\Internal\RepeatedField $energy
      *     @type array<float>|\Google\Protobuf\Internal\RepeatedField $fear
      *     @type array<float>|\Google\Protobuf\Internal\RepeatedField $trauma
      *     @type array<int>|\Google\Protobuf\Internal\RepeatedField $heroic_types
-     *     @type array<int>|array<string>|\Google\Protobuf\Internal\RepeatedField $lineage_ids
-     *     @type array<int>|array<string>|\Google\Protobuf\Internal\RepeatedField $memes
+     *     @type array<int>|\Google\Protobuf\Internal\RepeatedField $lineage_ids
+     *     @type array<int>|\Google\Protobuf\Internal\RepeatedField $memes
+     *     @type array<float>|\Google\Protobuf\Internal\RepeatedField $traits_matrix
+     *           17D traits per actor
+     *     @type array<int>|\Google\Protobuf\Internal\RepeatedField $behavior_states
+     *           Current node ID in graph
+     *     @type array<\Worldos\Simulation\BehaviorGraph>|\Google\Protobuf\Internal\RepeatedField $behavior_graphs
+     *           Set of graphs to evaluate
+     *     @type array<\Worldos\Simulation\SocialEdge>|\Google\Protobuf\Internal\RepeatedField $social_graph
+     *     @type array<\Worldos\Simulation\Edict>|\Google\Protobuf\Internal\RepeatedField $edicts
+     *     @type array<\Worldos\Simulation\WorldSaga>|\Google\Protobuf\Internal\RepeatedField $active_sagas
+     *     @type array<string>|\Google\Protobuf\Internal\RepeatedField $archetypes
+     *     @type array<int>|\Google\Protobuf\Internal\RepeatedField $faction_ids
+     *     @type array<float>|\Google\Protobuf\Internal\RepeatedField $faction_loyalty
+     *     @type bool $is_observed
+     *     @type array<\Worldos\Simulation\FactionRelation>|\Google\Protobuf\Internal\RepeatedField $faction_relations
+     *     @type array<\Worldos\Simulation\BeliefDefinition>|\Google\Protobuf\Internal\RepeatedField $belief_definitions
+     *     @type array<float>|\Google\Protobuf\Internal\RepeatedField $belief_alignments
+     *           Matrix [ActorCount * BeliefCount]
+     *     @type array<\Worldos\Simulation\TechnologyDefinition>|\Google\Protobuf\Internal\RepeatedField $tech_definitions
+     *     @type array<float>|\Google\Protobuf\Internal\RepeatedField $actor_tech_levels
+     *           Matrix [ActorCount * TechCount]
+     *     @type int|string $world_seed
+     *           Seed tất định; 0 = chưa gán (engine sẽ dùng 0 làm seed).
      * }
      */
     public function __construct($data = NULL) {
@@ -78,8 +179,8 @@ class ProcessActorsSoaRequest extends \Google\Protobuf\Internal\Message
     }
 
     /**
-     * Generated from protobuf field <code>uint64 tick = 1;</code>
-     * @return int|string
+     * Generated from protobuf field <code>int32 tick = 1;</code>
+     * @return int
      */
     public function getTick()
     {
@@ -87,20 +188,20 @@ class ProcessActorsSoaRequest extends \Google\Protobuf\Internal\Message
     }
 
     /**
-     * Generated from protobuf field <code>uint64 tick = 1;</code>
-     * @param int|string $var
+     * Generated from protobuf field <code>int32 tick = 1;</code>
+     * @param int $var
      * @return $this
      */
     public function setTick($var)
     {
-        GPBUtil::checkUint64($var);
+        GPBUtil::checkInt32($var);
         $this->tick = $var;
 
         return $this;
     }
 
     /**
-     * Generated from protobuf field <code>repeated uint64 ids = 2;</code>
+     * Generated from protobuf field <code>repeated int32 ids = 2;</code>
      * @return \Google\Protobuf\Internal\RepeatedField
      */
     public function getIds()
@@ -109,20 +210,20 @@ class ProcessActorsSoaRequest extends \Google\Protobuf\Internal\Message
     }
 
     /**
-     * Generated from protobuf field <code>repeated uint64 ids = 2;</code>
-     * @param array<int>|array<string>|\Google\Protobuf\Internal\RepeatedField $var
+     * Generated from protobuf field <code>repeated int32 ids = 2;</code>
+     * @param array<int>|\Google\Protobuf\Internal\RepeatedField $var
      * @return $this
      */
     public function setIds($var)
     {
-        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::UINT64);
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::INT32);
         $this->ids = $arr;
 
         return $this;
     }
 
     /**
-     * Generated from protobuf field <code>repeated uint32 zone_ids = 3;</code>
+     * Generated from protobuf field <code>repeated int32 zone_ids = 3;</code>
      * @return \Google\Protobuf\Internal\RepeatedField
      */
     public function getZoneIds()
@@ -131,13 +232,13 @@ class ProcessActorsSoaRequest extends \Google\Protobuf\Internal\Message
     }
 
     /**
-     * Generated from protobuf field <code>repeated uint32 zone_ids = 3;</code>
+     * Generated from protobuf field <code>repeated int32 zone_ids = 3;</code>
      * @param array<int>|\Google\Protobuf\Internal\RepeatedField $var
      * @return $this
      */
     public function setZoneIds($var)
     {
-        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::UINT32);
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::INT32);
         $this->zone_ids = $arr;
 
         return $this;
@@ -232,7 +333,7 @@ class ProcessActorsSoaRequest extends \Google\Protobuf\Internal\Message
     }
 
     /**
-     * Generated from protobuf field <code>repeated uint32 heroic_types = 8;</code>
+     * Generated from protobuf field <code>repeated int32 heroic_types = 8;</code>
      * @return \Google\Protobuf\Internal\RepeatedField
      */
     public function getHeroicTypes()
@@ -241,20 +342,20 @@ class ProcessActorsSoaRequest extends \Google\Protobuf\Internal\Message
     }
 
     /**
-     * Generated from protobuf field <code>repeated uint32 heroic_types = 8;</code>
+     * Generated from protobuf field <code>repeated int32 heroic_types = 8;</code>
      * @param array<int>|\Google\Protobuf\Internal\RepeatedField $var
      * @return $this
      */
     public function setHeroicTypes($var)
     {
-        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::UINT32);
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::INT32);
         $this->heroic_types = $arr;
 
         return $this;
     }
 
     /**
-     * Generated from protobuf field <code>repeated uint64 lineage_ids = 9;</code>
+     * Generated from protobuf field <code>repeated int32 lineage_ids = 9;</code>
      * @return \Google\Protobuf\Internal\RepeatedField
      */
     public function getLineageIds()
@@ -263,20 +364,20 @@ class ProcessActorsSoaRequest extends \Google\Protobuf\Internal\Message
     }
 
     /**
-     * Generated from protobuf field <code>repeated uint64 lineage_ids = 9;</code>
-     * @param array<int>|array<string>|\Google\Protobuf\Internal\RepeatedField $var
+     * Generated from protobuf field <code>repeated int32 lineage_ids = 9;</code>
+     * @param array<int>|\Google\Protobuf\Internal\RepeatedField $var
      * @return $this
      */
     public function setLineageIds($var)
     {
-        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::UINT64);
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::INT32);
         $this->lineage_ids = $arr;
 
         return $this;
     }
 
     /**
-     * Generated from protobuf field <code>repeated uint64 memes = 10;</code>
+     * Generated from protobuf field <code>repeated int32 memes = 10;</code>
      * @return \Google\Protobuf\Internal\RepeatedField
      */
     public function getMemes()
@@ -285,14 +386,390 @@ class ProcessActorsSoaRequest extends \Google\Protobuf\Internal\Message
     }
 
     /**
-     * Generated from protobuf field <code>repeated uint64 memes = 10;</code>
-     * @param array<int>|array<string>|\Google\Protobuf\Internal\RepeatedField $var
+     * Generated from protobuf field <code>repeated int32 memes = 10;</code>
+     * @param array<int>|\Google\Protobuf\Internal\RepeatedField $var
      * @return $this
      */
     public function setMemes($var)
     {
-        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::UINT64);
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::INT32);
         $this->memes = $arr;
+
+        return $this;
+    }
+
+    /**
+     * 17D traits per actor
+     *
+     * Generated from protobuf field <code>repeated float traits_matrix = 11;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getTraitsMatrix()
+    {
+        return $this->traits_matrix;
+    }
+
+    /**
+     * 17D traits per actor
+     *
+     * Generated from protobuf field <code>repeated float traits_matrix = 11;</code>
+     * @param array<float>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setTraitsMatrix($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::FLOAT);
+        $this->traits_matrix = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Current node ID in graph
+     *
+     * Generated from protobuf field <code>repeated int32 behavior_states = 12;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getBehaviorStates()
+    {
+        return $this->behavior_states;
+    }
+
+    /**
+     * Current node ID in graph
+     *
+     * Generated from protobuf field <code>repeated int32 behavior_states = 12;</code>
+     * @param array<int>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setBehaviorStates($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::INT32);
+        $this->behavior_states = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Set of graphs to evaluate
+     *
+     * Generated from protobuf field <code>repeated .worldos.simulation.BehaviorGraph behavior_graphs = 13;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getBehaviorGraphs()
+    {
+        return $this->behavior_graphs;
+    }
+
+    /**
+     * Set of graphs to evaluate
+     *
+     * Generated from protobuf field <code>repeated .worldos.simulation.BehaviorGraph behavior_graphs = 13;</code>
+     * @param array<\Worldos\Simulation\BehaviorGraph>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setBehaviorGraphs($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::MESSAGE, \Worldos\Simulation\BehaviorGraph::class);
+        $this->behavior_graphs = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.SocialEdge social_graph = 14;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getSocialGraph()
+    {
+        return $this->social_graph;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.SocialEdge social_graph = 14;</code>
+     * @param array<\Worldos\Simulation\SocialEdge>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setSocialGraph($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::MESSAGE, \Worldos\Simulation\SocialEdge::class);
+        $this->social_graph = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.Edict edicts = 15;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getEdicts()
+    {
+        return $this->edicts;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.Edict edicts = 15;</code>
+     * @param array<\Worldos\Simulation\Edict>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setEdicts($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::MESSAGE, \Worldos\Simulation\Edict::class);
+        $this->edicts = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.WorldSaga active_sagas = 16;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getActiveSagas()
+    {
+        return $this->active_sagas;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.WorldSaga active_sagas = 16;</code>
+     * @param array<\Worldos\Simulation\WorldSaga>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setActiveSagas($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::MESSAGE, \Worldos\Simulation\WorldSaga::class);
+        $this->active_sagas = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated string archetypes = 17;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getArchetypes()
+    {
+        return $this->archetypes;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated string archetypes = 17;</code>
+     * @param array<string>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setArchetypes($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::STRING);
+        $this->archetypes = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated int32 faction_ids = 18;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getFactionIds()
+    {
+        return $this->faction_ids;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated int32 faction_ids = 18;</code>
+     * @param array<int>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setFactionIds($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::INT32);
+        $this->faction_ids = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated float faction_loyalty = 19;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getFactionLoyalty()
+    {
+        return $this->faction_loyalty;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated float faction_loyalty = 19;</code>
+     * @param array<float>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setFactionLoyalty($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::FLOAT);
+        $this->faction_loyalty = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>bool is_observed = 20;</code>
+     * @return bool
+     */
+    public function getIsObserved()
+    {
+        return $this->is_observed;
+    }
+
+    /**
+     * Generated from protobuf field <code>bool is_observed = 20;</code>
+     * @param bool $var
+     * @return $this
+     */
+    public function setIsObserved($var)
+    {
+        GPBUtil::checkBool($var);
+        $this->is_observed = $var;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.FactionRelation faction_relations = 21;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getFactionRelations()
+    {
+        return $this->faction_relations;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.FactionRelation faction_relations = 21;</code>
+     * @param array<\Worldos\Simulation\FactionRelation>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setFactionRelations($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::MESSAGE, \Worldos\Simulation\FactionRelation::class);
+        $this->faction_relations = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.BeliefDefinition belief_definitions = 22;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getBeliefDefinitions()
+    {
+        return $this->belief_definitions;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.BeliefDefinition belief_definitions = 22;</code>
+     * @param array<\Worldos\Simulation\BeliefDefinition>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setBeliefDefinitions($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::MESSAGE, \Worldos\Simulation\BeliefDefinition::class);
+        $this->belief_definitions = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Matrix [ActorCount * BeliefCount]
+     *
+     * Generated from protobuf field <code>repeated float belief_alignments = 23;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getBeliefAlignments()
+    {
+        return $this->belief_alignments;
+    }
+
+    /**
+     * Matrix [ActorCount * BeliefCount]
+     *
+     * Generated from protobuf field <code>repeated float belief_alignments = 23;</code>
+     * @param array<float>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setBeliefAlignments($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::FLOAT);
+        $this->belief_alignments = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.TechnologyDefinition tech_definitions = 24;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getTechDefinitions()
+    {
+        return $this->tech_definitions;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.TechnologyDefinition tech_definitions = 24;</code>
+     * @param array<\Worldos\Simulation\TechnologyDefinition>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setTechDefinitions($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::MESSAGE, \Worldos\Simulation\TechnologyDefinition::class);
+        $this->tech_definitions = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Matrix [ActorCount * TechCount]
+     *
+     * Generated from protobuf field <code>repeated float actor_tech_levels = 25;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getActorTechLevels()
+    {
+        return $this->actor_tech_levels;
+    }
+
+    /**
+     * Matrix [ActorCount * TechCount]
+     *
+     * Generated from protobuf field <code>repeated float actor_tech_levels = 25;</code>
+     * @param array<float>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setActorTechLevels($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::FLOAT);
+        $this->actor_tech_levels = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Seed tất định; 0 = chưa gán (engine sẽ dùng 0 làm seed).
+     *
+     * Generated from protobuf field <code>uint64 world_seed = 26;</code>
+     * @return int|string
+     */
+    public function getWorldSeed()
+    {
+        return $this->world_seed;
+    }
+
+    /**
+     * Seed tất định; 0 = chưa gán (engine sẽ dùng 0 làm seed).
+     *
+     * Generated from protobuf field <code>uint64 world_seed = 26;</code>
+     * @param int|string $var
+     * @return $this
+     */
+    public function setWorldSeed($var)
+    {
+        GPBUtil::checkUint64($var);
+        $this->world_seed = $var;
 
         return $this;
     }

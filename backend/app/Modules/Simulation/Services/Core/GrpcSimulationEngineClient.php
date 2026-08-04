@@ -86,6 +86,7 @@ class GrpcSimulationEngineClient implements SimulationEngineClientInterface
 
     public function processActorsSoa(
         int $tick,
+        int $worldSeed,
         array $ids,
         array $zoneIds,
         array $hunger,
@@ -113,6 +114,7 @@ class GrpcSimulationEngineClient implements SimulationEngineClientInterface
     ): array {
         $request = $this->requestBuilder->buildProcessActorsSoaRequest(
             $tick,
+            $worldSeed,
             $ids,
             $zoneIds,
             $hunger,

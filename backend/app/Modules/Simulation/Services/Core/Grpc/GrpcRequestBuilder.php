@@ -104,6 +104,7 @@ class GrpcRequestBuilder
 
     public function buildProcessActorsSoaRequest(
         int $tick,
+        int $worldSeed,
         array $ids,
         array $zoneIds,
         array $hunger,
@@ -131,6 +132,7 @@ class GrpcRequestBuilder
     ): ProcessActorsSoaRequest {
         $request = new \Worldos\Simulation\ProcessActorsSoaRequest();
         $request->setTick($tick);
+        $request->setWorldSeed($worldSeed);
         $request->setIds($ids);
         $request->setZoneIds($zoneIds);
         $request->setHunger($hunger);

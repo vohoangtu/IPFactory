@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Tests\Feature\Simulation;
 
 use App\Contracts\SimulationEngineClientInterface;
+use App\Modules\Simulation\Actions\AdvanceSimulationAction;
 use App\Modules\World\Models\Multiverse;
 use App\Modules\World\Models\Universe;
 use App\Modules\World\Models\World;
-use App\Modules\Simulation\Actions\AdvanceSimulationAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
@@ -145,12 +145,13 @@ class StressValidationTest extends TestCase
     {
         $uid = $this->universe->id;
 
-        $mockEngine = new class($uid) implements SimulationEngineClientInterface {
+        $mockEngine = new class ($uid) implements SimulationEngineClientInterface {
             private int $callCount = 0;
 
             public function __construct(
                 private readonly int $uid,
-            ) {}
+            ) {
+            }
 
             public function advance(int $universeId, int $ticks, array $stateInput = [], ?array $worldConfig = null): array
             {
@@ -199,29 +200,53 @@ class StressValidationTest extends TestCase
             }
 
             public function processActorsSoa(
-                int $tick, array $ids, array $zoneIds, array $hunger, array $energy,
-                array $fear, array $trauma, array $heroicTypes, array $lineageIds,
-                array $memes, array $traitsMatrix, array $behaviorStates = [],
-                array $behaviorGraphs = [], array $archetypes = [], array $socialGraph = [],
-                array $edicts = [], array $factionIds = [], array $factionLoyalty = [],
-                bool $isObserved = false, array $narrativeContext = [],
-                array $factionRelations = [], array $beliefDefinitions = [],
-                array $beliefAlignments = [], array $techDefinitions = [],
+                int $tick,
+                int $worldSeed,
+                array $ids,
+                array $zoneIds,
+                array $hunger,
+                array $energy,
+                array $fear,
+                array $trauma,
+                array $heroicTypes,
+                array $lineageIds,
+                array $memes,
+                array $traitsMatrix,
+                array $behaviorStates = [],
+                array $behaviorGraphs = [],
+                array $archetypes = [],
+                array $socialGraph = [],
+                array $edicts = [],
+                array $factionIds = [],
+                array $factionLoyalty = [],
+                bool $isObserved = false,
+                array $narrativeContext = [],
+                array $factionRelations = [],
+                array $beliefDefinitions = [],
+                array $beliefAlignments = [],
+                array $techDefinitions = [],
                 array $actorTechLevels = []
             ): array {
                 return ['ok' => true, 'outputs' => [], 'scars' => [], 'spawned_actors' => [], 'error_message' => ''];
             }
 
             public function processFieldsV7(
-                array $fields, array $neighborCounts, array $neighborOffsets,
-                array $neighbors, float $diffusionRate, float $preservationRate
+                array $fields,
+                array $neighborCounts,
+                array $neighborOffsets,
+                array $neighbors,
+                float $diffusionRate,
+                float $preservationRate
             ): array {
                 return ['ok' => true, 'fields' => $fields];
             }
 
             public function computeMetabolismGrid(
-                array $populations, array $biomasses, array $industries,
-                float $efficiency, float $baseEnergy
+                array $populations,
+                array $biomasses,
+                array $industries,
+                float $efficiency,
+                float $baseEnergy
             ): array {
                 return ['ok' => true, 'grid' => []];
             }
