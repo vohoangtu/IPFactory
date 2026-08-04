@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod rng;
 pub mod sharding;
 pub mod culture_engine;
 pub mod behavior_graph;
