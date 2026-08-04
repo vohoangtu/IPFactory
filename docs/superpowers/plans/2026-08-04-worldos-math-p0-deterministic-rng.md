@@ -21,8 +21,19 @@ Laravel xuống tới cả đường chạy actor SoA vốn đang thiếu.
 Kế thừa toàn bộ mục "Global Constraints" của `2026-08-04-worldos-math-roadmap.md`.
 Nhắc lại những điều dễ vi phạm nhất trong plan này:
 
-- **KHÔNG** chạy `cargo` trên host. Dùng `DC exec engine cargo ...`
-  (`DC` = `docker compose -f deployment/docker-compose.prod.yml`)
+- **KHÔNG** chạy `cargo` trên host. Máy này **không có Docker**; môi trường thực thi là
+  container Incus tên `ipfactory`, repo mount tại `/work`. Lệnh chuẩn:
+
+  ```bash
+  # Rust
+  incus exec ipfactory -- bash -lc 'cd /work/engine && . /root/.cargo/env && cargo test --workspace'
+  # PHP
+  incus exec ipfactory -- bash -lc 'cd /work/backend && php artisan test'
+  ```
+
+  Mọi chỗ trong plan viết `DC exec engine cargo ...` đọc là lệnh Rust ở trên;
+  `DC exec backend php ...` đọc là lệnh PHP ở trên. Toolchain trong container:
+  Rust stable, protoc 3.21.12, PHP 8.3.6, Composer 2.10.2.
 - Trait index luôn dùng hằng trong `engine/worldos-core/src/agent.rs`
 - Test Rust đặt inline trong `#[cfg(test)] mod tests` cuối file
 - PHP: `declare(strict_types=1)`, PSR-12
@@ -67,6 +78,233 @@ Nhắc lại những điều dễ vi phạm nhất trong plan này:
 - `backend/app/Modules/Simulation/Core/Runtime/Stages/VectorizedActorStage.php:74`
 
 **Không chạm:** frontend (P0 không đổi bất kỳ trường nào frontend đọc).
+
+---
+
+## Task 0: Sửa 18 lỗi biên dịch trong test code (điều kiện tiên quyết)
+
+**Files:**
+- Modify: `engine/worldos-core/src/emotion_field.rs:40-141` (khối `#[cfg(test)]`)
+- Modify: `engine/worldos-core/src/behavior_graph.rs:150-260` (khối `#[cfg(test)]`)
+- Modify: `engine/worldos-core/src/ecological_engine.rs:124-141` (khối `#[cfg(test)]`)
+
+**Interfaces:**
+- Consumes: `crate::types::{EmotionField, ActorTable, BehaviorContext, Biome}` (giữ nguyên, KHÔNG đổi)
+- Produces: không có API mới — chỉ sửa test cho khớp API hiện có
+
+**Vì sao task này tồn tại:** `cargo build --workspace` sạch, nhưng `cargo test --workspace`
+**thất bại với 18 lỗi biên dịch**, toàn bộ nằm trong `#[cfg(test)]`. Tức là bộ test chưa
+từng chạy được ở trạng thái hiện tại. Không sửa thì mọi task sau của P0 không phân biệt
+được "test mới của tôi fail đúng như thiết kế" với "cả crate không biên dịch".
+
+Danh sách lỗi thực tế (chạy `cargo test --workspace --message-format=short`):
+
+| File | Dòng | Mã lỗi | Nội dung |
+|---|---|---|---|
+| `emotion_field.rs` | 45 | E0560, E0308 ×2 | `EmotionField` không có field `stress`; truyền `f64` vào field `f32` |
+| `emotion_field.rs` | 77, 110, 139 | E0609 ×3 | `no field stress on EmotionField` |
+| `emotion_field.rs` | 122 | E0599, E0422 | không có method `apply_impulse`; không có kiểu `EmotionImpulse` |
+| `behavior_graph.rs` | 153, 157, 164, 168 | E0308 ×4 | `expected u16, found usize` |
+| `behavior_graph.rs` | 175, 206, 224, 237, 257 | E0596 ×5 | `cannot borrow engine as mutable` |
+| `ecological_engine.rs` | 140 | E0599 | `Biome::__unused` không tồn tại |
+
+**QUYẾT ĐỊNH ĐÃ CHỐT — sửa test cho khớp code, KHÔNG sửa code cho khớp test.**
+
+`types::EmotionField` hiện có đúng bốn field `fear, anger, hope, trust`, tất cả kiểu `f32`.
+Test đang tham chiếu một API chưa từng tồn tại (`stress`, `apply_impulse`, `EmotionImpulse`) —
+tàn dư của một thiết kế bị bỏ dở. Thêm chiều `stress` sẽ lan sang `BehaviorContext`,
+serialization của `UniverseState`, và cả P1 Task 3. `EmotionFieldEngine::add_impulse`
+đã cung cấp đúng năng lực bơm xung mà test muốn.
+
+⚠️ **KHÔNG được sửa `engine/worldos-core/src/types.rs` trong task này.** Nếu thấy mình
+đang thêm field vào `EmotionField`, dừng lại — đó là hướng sai.
+
+- [ ] **Step 1: Xác nhận trạng thái hỏng ban đầu**
+
+```bash
+incus exec ipfactory -- bash -lc 'cd /work/engine && . /root/.cargo/env && cargo test --workspace 2>&1 | tail -5'
+```
+
+Expected: `error: could not compile 'worldos-core' (lib test) due to 18 previous errors`
+
+Ghi lại con số 18 — đây là mốc để đối chiếu ở Step 4.
+
+- [ ] **Step 2: Sửa `emotion_field.rs`**
+
+Thay **toàn bộ** khối `#[cfg(test)] mod tests` bằng bản viết lại khớp API thật
+(`fear/anger/hope/trust`, `f32`, bơm xung qua `EmotionFieldEngine::add_impulse`):
+
+```rust
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn field(fear: f32, anger: f32, hope: f32, trust: f32) -> EmotionField {
+        EmotionField { fear, anger, hope, trust }
+    }
+
+    fn context_with(fields: Vec<EmotionField>) -> BehaviorContext {
+        BehaviorContext { emotion_fields: fields, ..Default::default() }
+    }
+
+    #[test]
+    fn test_emotion_decay() {
+        let mut context = context_with(vec![field(0.5, 0.0, 0.0, 0.0)]);
+        let engine = EmotionFieldEngine::new(0.1);
+
+        engine.update(&mut context, &ActorTable::default());
+
+        assert!((context.emotion_fields[0].fear - 0.4).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_all_emotions_decay() {
+        let mut context = context_with(vec![field(0.5, 0.4, 0.6, 0.8)]);
+        let engine = EmotionFieldEngine::new(0.1);
+
+        engine.update(&mut context, &ActorTable::default());
+
+        let f = &context.emotion_fields[0];
+        assert!((f.fear - 0.4).abs() < 1e-6, "fear should decay");
+        assert!((f.anger - 0.3).abs() < 1e-6, "anger should decay");
+        assert!((f.hope - 0.5).abs() < 1e-6, "hope should decay");
+        assert!((f.trust - 0.7).abs() < 1e-6, "trust should decay");
+    }
+
+    #[test]
+    fn test_multiple_fields_decay_independently() {
+        let mut context = context_with(vec![
+            field(0.9, 0.1, 0.5, 0.1),
+            field(0.2, 0.9, 0.8, 0.9),
+        ]);
+        let engine = EmotionFieldEngine::new(0.2);
+
+        engine.update(&mut context, &ActorTable::default());
+
+        assert!((context.emotion_fields[0].fear - 0.7).abs() < 1e-6, "field 0 fear decay");
+        assert!((context.emotion_fields[1].trust - 0.7).abs() < 1e-6, "field 1 trust decay");
+    }
+
+    #[test]
+    fn test_decay_never_goes_below_zero() {
+        let mut context = context_with(vec![field(0.05, 0.0, 0.0, 0.0)]);
+        let engine = EmotionFieldEngine::new(0.2);
+
+        engine.update(&mut context, &ActorTable::default());
+
+        let f = &context.emotion_fields[0];
+        assert!(f.fear >= 0.0, "fear should not go negative");
+        assert!(f.anger >= 0.0, "anger should not go negative");
+        assert!(f.hope >= 0.0, "hope should not go negative");
+        assert!(f.trust >= 0.0, "trust should not go negative");
+    }
+
+    #[test]
+    fn test_impulse_adds_to_field() {
+        let mut context = context_with(vec![field(0.3, 0.3, 0.3, 0.3)]);
+        let engine = EmotionFieldEngine::new(0.0); // không phân rã tự nhiên
+
+        engine.add_impulse(&mut context, 0, field(0.5, 0.0, 0.0, 0.2));
+
+        let f = &context.emotion_fields[0];
+        assert!(f.fear > 0.7, "fear should increase from impulse, got {}", f.fear);
+        assert!(f.trust > 0.4, "trust should increase from impulse, got {}", f.trust);
+    }
+
+    #[test]
+    fn test_impulse_is_clamped_to_one() {
+        let mut context = context_with(vec![field(0.9, 0.0, 0.0, 0.0)]);
+        let engine = EmotionFieldEngine::new(0.0);
+
+        engine.add_impulse(&mut context, 0, field(0.5, 0.0, 0.0, 0.0));
+
+        assert!(context.emotion_fields[0].fear <= 1.0, "impulse must clamp at 1.0");
+    }
+
+    #[test]
+    fn test_impulse_on_unknown_zone_is_ignored() {
+        let mut context = context_with(vec![field(0.3, 0.0, 0.0, 0.0)]);
+        let engine = EmotionFieldEngine::new(0.0);
+
+        engine.add_impulse(&mut context, 99, field(1.0, 0.0, 0.0, 0.0));
+
+        assert!((context.emotion_fields[0].fear - 0.3).abs() < 1e-6, "zone khác không bị ảnh hưởng");
+    }
+
+    #[test]
+    fn test_default_field_is_zeroed() {
+        let f = EmotionField::default();
+        assert_eq!(f.fear, 0.0);
+        assert_eq!(f.anger, 0.0);
+        assert_eq!(f.hope, 0.0);
+        assert_eq!(f.trust, 0.0);
+    }
+}
+```
+
+- [ ] **Step 3: Sửa `behavior_graph.rs` và `ecological_engine.rs`**
+
+`behavior_graph.rs` — hai loại sửa cơ học, giữ nguyên ý định của từng test:
+
+1. Mọi `let engine = BehaviorGraphEngine::new(...)` mà sau đó gọi `engine.evaluate(...)`
+   phải thành `let mut engine = ...` (5 chỗ: dòng ~175, 206, 224, 237, 257).
+2. Bốn chỗ `expected u16, found usize` (dòng ~153, 157, 164, 168): đây là các giá trị
+   `id` / `target` của `BehaviorNode` và `Transition`, vốn là `u16`. Sửa literal cho
+   đúng kiểu — ví dụ `id: 0` → `id: 0u16`, `target: 1` → `target: 1u16`. **Không** ép
+   kiểu bằng `as u16` trên biến chỉ số; nếu literal đang là `0`/`1` thì chỉ cần hậu tố.
+
+Mở file đọc ngữ cảnh từng dòng trước khi sửa — đừng sửa mù theo số dòng.
+
+`ecological_engine.rs` dòng ~140 — khẳng định vô nghĩa tham chiếu biến thể không tồn tại:
+
+```rust
+        assert!(!matches!(zone.biome, Biome::__unused));
+```
+
+Test này (`test_tundra_warming_shifts_to_tundra`) chỉ muốn nói "không panic". Thay bằng
+khẳng định có thực chất trên `Biome` thật:
+
+```rust
+        // Tundra dưới áp lực cực đại có thể chuyển hoặc giữ nguyên; điều bắt buộc là
+        // biome vẫn là một giá trị hợp lệ và resource_stress vẫn bị chặn.
+        assert!(matches!(
+            zone.biome,
+            Biome::Barren | Biome::Tundra | Biome::Forest | Biome::Steppe | Biome::Desert | Biome::Ocean
+        ));
+        assert!((0.0..=1.0).contains(&zone.eco_fields.resource_stress));
+```
+
+- [ ] **Step 4: Chạy test để xác nhận toàn bộ suite biên dịch và xanh**
+
+```bash
+incus exec ipfactory -- bash -lc 'cd /work/engine && . /root/.cargo/env && cargo test --workspace 2>&1 | tail -25'
+```
+
+Expected: **0 lỗi biên dịch**, và mọi test PASS. Nếu có test nào FAIL (khác với lỗi
+biên dịch), ghi lại tên test và nội dung fail vào báo cáo — **không** xoá test để cho
+qua, và **không** sửa code sản phẩm để test xanh. Đó sẽ là phát hiện cần báo lên.
+
+Ghi lại tổng số test đã chạy — con số này là mốc để so ở các task sau.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add engine/worldos-core/src/emotion_field.rs engine/worldos-core/src/behavior_graph.rs engine/worldos-core/src/ecological_engine.rs
+git commit -m "fix(engine): repair 18 compile errors in worldos-core test code
+
+cargo build was clean but cargo test could not compile: emotion_field tests
+referenced a stress field, an apply_impulse method and an EmotionImpulse type
+that never existed; behavior_graph tests were missing mut bindings and passed
+usize where u16 was expected; ecological_engine asserted on a nonexistent
+Biome::__unused variant.
+
+Tests are rewritten against the real API rather than the API being grown to
+match abandoned tests: EmotionField carries fear/anger/hope/trust as f32, and
+EmotionFieldEngine::add_impulse already provides the impulse capability.
+
+This unblocks every later task, which needs cargo test to distinguish an
+intended red test from a crate that does not compile."
+```
 
 ---
 
