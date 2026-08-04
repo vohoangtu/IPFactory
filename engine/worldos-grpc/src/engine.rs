@@ -10,7 +10,8 @@ use crate::worldos::simulation::{AgentScar, NewActor};
 use rayon::prelude::*;
 use rand::SeedableRng;
 use worldos_core::rng::{
-    rng_signed, STREAM_ACTOR_ENERGY_DRIFT, STREAM_ACTOR_HUNGER_DRIFT, STREAM_BREED_MUTATION,
+    rng, rng_signed, STREAM_ACTOR_ENERGY_DRIFT, STREAM_ACTOR_HUNGER_DRIFT, STREAM_BREED_MUTATION,
+    STREAM_RULES_DSL,
 };
 
 /// Result struct for `run_advance` and `run_merge`.
@@ -221,7 +222,14 @@ pub async fn run_observe(
 
 pub fn run_evaluate_rules(state_json: &str, dsl: &str, world_seed: u64) -> (bool, String, String) {
     let state: serde_json::Value = serde_json::from_str(state_json).unwrap_or(serde_json::Value::Null);
-    let mut rng = rand::rngs::StdRng::seed_from_u64(world_seed);
+    // M3 fix: trộn `tick` vào seed trước khi seed StdRng. RuleVmService gọi hàm này một
+    // lần mỗi tick; seed StdRng thẳng từ world_seed (không có tick) khiến MỌI tick rút ra
+    // đúng một chuỗi RNG y hệt — cổng `chance` của một luật nổ (hoặc không nổ) CỐ ĐỊNH
+    // mãi mãi thay vì dao động quanh tỉ lệ đã khai báo. `tick` được đọc từ chính state đầu
+    // vào (RuleVmService::buildRawStateFromManifold luôn set field "tick").
+    let tick = state.get("tick").and_then(|t| t.as_u64()).unwrap_or(0);
+    let mixed_seed = rng(world_seed, tick, 0, STREAM_RULES_DSL);
+    let mut rng = rand::rngs::StdRng::seed_from_u64(mixed_seed);
     match worldos_rules::evaluate_rules(dsl, &state, Some(&mut rng)) {
         Ok(outputs) => {
             let out_json = serde_json::to_string(&outputs).unwrap_or("{}".to_string());
@@ -1211,23 +1219,70 @@ mod tests {
     const CHANCE_RULE_DSL: &str = "rule test_fire\n  when\n    entropy > 0.0\n  chance 0.5\n  then\n    emit_event TEST_FIRE\n";
     const CHANCE_RULE_STATE: &str = r#"{"entropy": 0.6, "tick": 1}"#;
 
-    /// seed=2 cho rule nổ (khảo sát 30 seed: ~19/30 nổ, khớp chance=0.5 với mẫu nhỏ).
+    /// seed=1 cho rule nổ (khảo sát 40 seed sau fix M3: 23/40 nổ, khớp chance=0.5 với mẫu
+    /// nhỏ — xem báo cáo cho log khảo sát đầy đủ).
+    ///
+    /// LƯU Ý: giá trị seed cụ thể ở đây và ở `test_evaluate_rules_depends_on_seed` đã được
+    /// khảo sát LẠI sau khi M3 đổi cách seed StdRng (trộn `tick` vào — xem
+    /// `run_evaluate_rules`). Trước M3, seed=2 nổ và seed=0 không nổ ở CHANCE_RULE_STATE
+    /// (tick=1); sau M3, seed=2 KHÔNG nổ nữa vì chuỗi RNG cho (seed, tick=1) đã đổi hoàn
+    /// toàn. Đây không phải "chỉnh expected value cho khớp output" — RNG dùng để tạo ra
+    /// output đã đổi có chủ đích (M3), nên bằng chứng thực nghiệm gắn với RNG cũ phải khảo
+    /// sát lại, giống hệt cách golden master được re-pin.
     #[test]
     fn test_evaluate_rules_is_reproducible() {
-        let (ok_a, _, out_a) = run_evaluate_rules(CHANCE_RULE_STATE, CHANCE_RULE_DSL, 2);
-        let (ok_b, _, out_b) = run_evaluate_rules(CHANCE_RULE_STATE, CHANCE_RULE_DSL, 2);
+        let (ok_a, _, out_a) = run_evaluate_rules(CHANCE_RULE_STATE, CHANCE_RULE_DSL, 1);
+        let (ok_b, _, out_b) = run_evaluate_rules(CHANCE_RULE_STATE, CHANCE_RULE_DSL, 1);
         assert!(ok_a && ok_b, "DSL không parse được — fixture sai");
-        assert!(out_a.contains("TEST_FIRE"), "seed=2 không làm rule nổ — fixture không còn hợp lệ, test sẽ vô nghĩa");
+        assert!(out_a.contains("TEST_FIRE"), "seed=1 không làm rule nổ — fixture không còn hợp lệ, test sẽ vô nghĩa");
         assert_eq!(out_a, out_b, "cùng seed nhưng rule chance cho kết quả khác nhau");
     }
 
-    /// seed=0 không nổ, seed=2 nổ (khảo sát 30 seed ở trên) — khẳng định outputs
+    /// seed=0 không nổ, seed=1 nổ (khảo sát 40 seed ở trên, sau M3) — khẳng định outputs
     /// thực sự phụ thuộc world_seed, không phải trùng hợp giữa hai lần gọi giống nhau.
     #[test]
     fn test_evaluate_rules_depends_on_seed() {
         let (ok_a, _, out_a) = run_evaluate_rules(CHANCE_RULE_STATE, CHANCE_RULE_DSL, 0);
-        let (ok_b, _, out_b) = run_evaluate_rules(CHANCE_RULE_STATE, CHANCE_RULE_DSL, 2);
+        let (ok_b, _, out_b) = run_evaluate_rules(CHANCE_RULE_STATE, CHANCE_RULE_DSL, 1);
         assert!(ok_a && ok_b, "DSL không parse được — fixture sai");
         assert_ne!(out_a, out_b, "đổi world_seed không đổi kết quả rule chance — seed chưa được dùng");
+    }
+
+    /// HỒI QUY M3: `RuleVmService` gọi `run_evaluate_rules` MỘT LẦN MỖI TICK với cùng
+    /// `world_seed` suốt vòng đời universe. Trước fix, hàm này seed thẳng StdRng từ
+    /// world_seed — không đọc `tick` — nên MỌI tick tạo một StdRng mới nhưng giống hệt
+    /// nhau, và cổng `chance` của một luật nổ (hoặc không nổ) CỐ ĐỊNH mãi mãi bất kể tick.
+    ///
+    /// Bite-check trên code CHƯA sửa (`StdRng::seed_from_u64(world_seed)`, bỏ qua tick):
+    /// với world_seed=999 và CHANCE_RULE_DSL (chance 0.5), cả 40 tick từ 0..40 cho ĐÚNG
+    /// cùng một giá trị "có nổ" — `fired` toàn `true` hoặc toàn `false` — nên assertion
+    /// `!all_true && !all_false` bên dưới FAIL. (Xác nhận bằng chạy thực tế trước khi vá —
+    /// xem báo cáo cho số liệu cụ thể.)
+    #[test]
+    fn test_evaluate_rules_chance_varies_across_ticks_same_seed() {
+        let world_seed = 999u64;
+        let mut fired = Vec::new();
+        for tick in 0..40u64 {
+            let state = format!(r#"{{"entropy": 0.6, "tick": {}}}"#, tick);
+            let (ok, _, out) = run_evaluate_rules(&state, CHANCE_RULE_DSL, world_seed);
+            assert!(ok, "DSL không parse được ở tick {}", tick);
+            fired.push(out.contains("TEST_FIRE"));
+        }
+
+        let all_true = fired.iter().all(|&f| f);
+        let all_false = fired.iter().all(|&f| !f);
+        assert!(
+            !all_true && !all_false,
+            "chance=0.5 trên 40 tick cùng world_seed nhưng luôn nổ hoặc luôn không nổ ({:?}) \
+             — RNG không trộn tick, mỗi tick vẫn seed lại y hệt (M3)",
+            fired
+        );
+
+        // Mặt còn lại của cùng bất biến: cùng tick + cùng seed vẫn phải tái lập chính xác.
+        let state_5 = r#"{"entropy": 0.6, "tick": 5}"#;
+        let (ok_a, _, out_a) = run_evaluate_rules(state_5, CHANCE_RULE_DSL, world_seed);
+        let (ok_b, _, out_b) = run_evaluate_rules(state_5, CHANCE_RULE_DSL, world_seed);
+        assert!(ok_a && ok_b, "DSL không parse được — fixture sai");
+        assert_eq!(out_a, out_b, "cùng tick + cùng seed nhưng kết quả rule chance khác nhau");
     }
 }

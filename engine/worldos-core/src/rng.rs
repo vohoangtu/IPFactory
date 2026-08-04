@@ -54,6 +54,10 @@ pub const STREAM_CALAMITY_ECO: u64 = 19;
 pub const STREAM_CALAMITY_TECH: u64 = 20;
 /// Khối lượng cổ vật — phải độc lập với cổng xác suất sinh cổ vật.
 pub const STREAM_ARTIFACT_MASS: u64 = 21;
+/// P0 fix M3: đánh giá luật DSL (`run_evaluate_rules`). Trước đây seed cho RuleVm chỉ
+/// là `world_seed` trần — mọi tick seed lại y hệt, nên cổng `chance` của một luật nổ
+/// hoặc không nổ CỐ ĐỊNH mãi mãi. Trộn `tick` vào seed qua stream này trước khi seed StdRng.
+pub const STREAM_RULES_DSL: u64 = 22;
 
 /// Giá trị 64-bit tất định từ bốn toạ độ.
 #[inline]
