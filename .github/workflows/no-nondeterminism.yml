@@ -1,0 +1,50 @@
+name: no-nondeterminism
+
+on:
+  pull_request:
+    paths:
+      - 'engine/**'
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cấm API phi tất định trong đường chạy mô phỏng
+        run: |
+          set -euo pipefail
+
+          # Loại trừ: rng.rs (nơi định nghĩa nguyên thuỷ, mô tả các nguồn bị
+          # thay thế trong doc comment) và build.rs (chạy lúc build, không ảnh
+          # hưởng state runtime). `tests/` không nằm trong phạm vi quét vì
+          # script chỉ đi qua src/.
+          #
+          # `seed_from_u64` KHÔNG nằm trong PATTERN: nó hợp lệ khi đối số bắt
+          # nguồn từ world_seed (vd. StdRng::seed_from_u64(world_seed) tại
+          # engine.rs) — grep không phân biệt được đối số hợp lệ với đối số
+          # phi tất định (vd. tick ^ actor_id, bug mà Task 5 đã sửa). Đưa
+          # seed_from_u64 vào PATTERN sẽ tự bắn vào chân: nó khớp luôn dòng
+          # gọi hợp lệ nói trên, và khớp cả một dòng chuỗi ký tự (message của
+          # assert_ne! trong test) nhắc lại đúng cụm "seed_from_u64(tick ^
+          # id)" — dòng đó không phải comment `//` nên bộ lọc comment bên
+          # dưới không loại được, khiến lưới chắn báo động giả ngay trên cây
+          # sạch.
+          PATTERN='rand::random|thread_rng|SystemTime::now|Instant::now|from_entropy'
+
+          HITS=$(grep -rnE "$PATTERN" \
+            --include='*.rs' \
+            engine/worldos-core/src engine/worldos-grpc/src \
+            | grep -v '/rng\.rs:' \
+            | grep -v 'build\.rs:' \
+            | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' \
+            || true)
+
+          if [ -n "$HITS" ]; then
+            echo "::error::Phát hiện API phi tất định trong kernel mô phỏng."
+            echo "Dùng worldos_core::rng::{rng, rng_unit, rng_signed, rng_bernoulli} thay thế."
+            echo "$HITS"
+            exit 1
+          fi
+
+          echo "OK — không có nguồn phi tất định."
