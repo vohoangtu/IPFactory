@@ -47,6 +47,9 @@ pub const STREAM_CELEBRITY_RULER: u64 = 14;
 pub const STREAM_ARTIFACT: u64 = 15;
 /// Sinh ID cho thực thể mới (danh nhân, cổ vật).
 pub const STREAM_ENTITY_ID: u64 = 16;
+// 17..20 dành cho các stream thiên tai (Task 5) theo kế hoạch gốc.
+/// Khối lượng cổ vật — phải độc lập với cổng xác suất sinh cổ vật.
+pub const STREAM_ARTIFACT_MASS: u64 = 21;
 
 /// Giá trị 64-bit tất định từ bốn toạ độ.
 #[inline]
@@ -235,6 +238,33 @@ mod tests {
             gaps.iter().any(|&g| g != first),
             "mọi khoảng cách đều bằng {} — vẫn là máy đếm nhịp",
             first
+        );
+    }
+
+    /// Cổng sinh cổ vật và khối lượng cổ vật phải là hai lần rút độc lập.
+    /// Bản đầu dùng CHUNG toạ độ (STREAM_ARTIFACT cho cả cổng lẫn khối lượng), nên hễ
+    /// cổng mở (rng_unit < 0.01) thì cùng giá trị đó lại được đọc làm mass_u < 0.01 —
+    /// khối lượng luôn kẹt trong [1.0, 1.04) thay vì trải đều [1.0, 5.0).
+    #[test]
+    fn test_artifact_mass_is_independent_of_its_gate() {
+        let mut masses = Vec::new();
+        for tick in 0..200_000u64 {
+            if rng_bernoulli(1, tick, 0, STREAM_ARTIFACT, 0.01) {
+                masses.push(1.0 + rng_unit(1, tick, 0, STREAM_ARTIFACT_MASS) * 4.0);
+            }
+        }
+        // p=0.01 trên 200k tick kỳ vọng ~2000 lần mở cổng (độ lệch chuẩn ~44.5);
+        // 500 là biên an toàn rất xa dưới kỳ vọng, chỉ để bắt lỗi cấu hình thô.
+        assert!(masses.len() > 500, "quá ít mẫu để kết luận: {}", masses.len());
+        let max = masses.iter().cloned().fold(f64::MIN, f64::max);
+        let mean = masses.iter().sum::<f64>() / masses.len() as f64;
+        // Với ~2000 mẫu độc lập đều trên [1,5), max kỳ vọng cực gần 5.0 (còn dưới
+        // lỗi cũ, max bị chặn < 1.04). 4.5 là ngưỡng phân biệt rõ ràng hai kịch bản.
+        assert!(max > 4.5, "khối lượng lớn nhất chỉ {} — vẫn tương quan với cổng", max);
+        assert!(
+            (mean - 3.0).abs() < 0.2,
+            "trung bình {} lệch khỏi 3.0 kỳ vọng của phân bố đều [1,5)",
+            mean
         );
     }
 }

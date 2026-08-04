@@ -1,6 +1,6 @@
 use crate::rng::{
-    rng, rng_bernoulli, STREAM_ARTIFACT, STREAM_CELEBRITY_RULER, STREAM_CELEBRITY_THINKER,
-    STREAM_ENTITY_ID, STREAM_HISTORY_COLLAPSE, STREAM_HISTORY_GOLDEN_AGE,
+    rng, rng_bernoulli, STREAM_ARTIFACT, STREAM_ARTIFACT_MASS, STREAM_CELEBRITY_RULER,
+    STREAM_CELEBRITY_THINKER, STREAM_ENTITY_ID, STREAM_HISTORY_COLLAPSE, STREAM_HISTORY_GOLDEN_AGE,
 };
 use crate::types::*;
 
@@ -76,7 +76,7 @@ pub fn run(state: &mut UniverseState, world_seed: u64) {
             && z.embodied_knowledge > 0.7
             && rng_bernoulli(world_seed, tick, entity, STREAM_ARTIFACT, 0.01)
         {
-            let mass_u = crate::rng::rng_unit(world_seed, tick, entity, STREAM_ARTIFACT);
+            let mass_u = crate::rng::rng_unit(world_seed, tick, entity, STREAM_ARTIFACT_MASS);
             state.pending_artifacts.push(ArtifactRaw {
                 id: rng(world_seed, tick, entity ^ 0xBEEF, STREAM_ENTITY_ID),
                 zone_id: zid,
