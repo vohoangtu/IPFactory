@@ -1,0 +1,1691 @@
+# WorldOS P0 — Deterministic Counter-Based RNG Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development
+> (recommended) or superpowers:executing-plans to implement this plan task-by-task.
+> Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Thay mọi nguồn giả ngẫu nhiên trong đường chạy mô phỏng bằng một RNG
+counter-based có hash thật, để hai lần chạy cùng seed cho kết quả giống hệt nhau và các
+"sự kiện hiếm" không còn xảy ra theo chu kỳ cố định.
+
+**Architecture:** Thêm module `worldos-core/src/rng.rs` cung cấp `rng(seed, tick, entity,
+stream)` dựa trên splitmix64. Vì không có trạng thái nội tại, nó an toàn khi gọi song song
+bằng rayon — kết quả chỉ phụ thuộc bốn tham số, không phụ thuộc thứ tự thread. Mọi call
+site cũ (`seed * 31 + id`, `rand::random`) chuyển sang dùng nó. `world_seed` được luồn từ
+Laravel xuống tới cả đường chạy actor SoA vốn đang thiếu.
+
+**Tech Stack:** Rust (workspace `engine/`), prost/tonic, PHP 8.3 + Laravel 13.
+
+## Global Constraints
+
+Kế thừa toàn bộ mục "Global Constraints" của `2026-08-04-worldos-math-roadmap.md`.
+Nhắc lại những điều dễ vi phạm nhất trong plan này:
+
+- **KHÔNG** chạy `cargo` trên host. Dùng `DC exec engine cargo ...`
+  (`DC` = `docker compose -f deployment/docker-compose.prod.yml`)
+- Trait index luôn dùng hằng trong `engine/worldos-core/src/agent.rs`
+- Test Rust đặt inline trong `#[cfg(test)] mod tests` cuối file
+- PHP: `declare(strict_types=1)`, PSR-12
+- Commit không có trailer `Claude-Session:`
+
+**Bối cảnh vấn đề** (từ `WORLDOS_MATHEMATICAL_MODEL.md` §8, đã kiểm chứng số):
+
+| Hiện trạng | Đo được |
+|---|---|
+| Trôi văn hoá `h₁(t)` | Dốc tuyến tính `+0.0031/tick`, chu kỳ 322.6 tick, **đồng pha mọi zone** |
+| Phát hiện công nghệ | Đúng `t = 499, 999, 1499, …` — phương sai 0 |
+| Black swan | Đúng mỗi **10 304 tick** trên mọi seed |
+| Xúc xắc hazard | Dãy Weyl bước `+0.2331`, phân bố đều nhưng tự tương quan hoàn toàn |
+| Tầng actor | `rand::random` không seed ở 3 chỗ → **không tái lập** |
+
+---
+
+## File Structure
+
+**Tạo mới:**
+- `engine/worldos-core/src/rng.rs` — toàn bộ nguyên thuỷ RNG + hằng stream. Một trách
+  nhiệm duy nhất, không phụ thuộc module khác trong crate.
+- `engine/worldos-core/tests/golden_master.rs` — test tích hợp cấp crate (không inline,
+  vì nó chạy nhiều tick và cần tách khỏi unit test).
+- `.github/workflows/no-nondeterminism.yml` — lưới chắn CI.
+
+**Sửa:**
+- `engine/worldos-core/src/lib.rs` — khai báo `pub mod rng;`
+- `engine/worldos-core/src/types.rs` — thêm `impl WorldConfig { seed_u64 }`
+- `engine/worldos-core/src/systems/local_update.rs:111-126` — trôi văn hoá + phát hiện công nghệ
+- `engine/worldos-core/src/cascade.rs:58-68, 258-272` — hazard roll + black swan
+- `engine/proto/worldos/simulation.proto:197-226` — thêm `world_seed` field 26
+- `engine/worldos-grpc/src/engine.rs:295-360, 423-470, 575-650` — luồng seed + xoá `rand::random`
+- `engine/worldos-grpc/src/technology.rs:14-70` — xoá `rand::random`
+- `engine/worldos-grpc/src/transport_grpc.rs:168-180`
+- `engine/worldos-grpc/src/transport_http.rs:425-440`
+- `backend/app/Modules/Simulation/Services/Core/Grpc/GrpcRequestBuilder.php`
+- `backend/app/Modules/Simulation/Services/Core/GrpcSimulationEngineClient.php:87-146`
+- `backend/app/Modules/Simulation/Services/Core/HttpSimulationEngineClient.php:217+`
+- `backend/app/Modules/Simulation/Services/Core/FfiActorEngine.php:17-30`
+- `backend/app/Modules/Simulation/Core/Runtime/Kernel/AgentBatchProcessor.php:151`
+- `backend/app/Modules/Simulation/Core/Runtime/Stages/VectorizedActorStage.php:74`
+
+**Không chạm:** frontend (P0 không đổi bất kỳ trường nào frontend đọc).
+
+---
+
+## Task 1: Module RNG counter-based
+
+**Files:**
+- Create: `engine/worldos-core/src/rng.rs`
+- Modify: `engine/worldos-core/src/lib.rs`
+
+**Interfaces:**
+- Consumes: không có (module lá, không phụ thuộc gì trong crate)
+- Produces:
+  - `pub const fn splitmix64(z: u64) -> u64`
+  - `pub fn rng(seed: u64, tick: u64, entity: u64, stream: u64) -> u64`
+  - `pub fn rng_unit(seed: u64, tick: u64, entity: u64, stream: u64) -> f64` → `[0.0, 1.0)`
+  - `pub fn rng_signed(seed: u64, tick: u64, entity: u64, stream: u64) -> f64` → `[-1.0, 1.0)`
+  - `pub fn rng_bernoulli(seed: u64, tick: u64, entity: u64, stream: u64, p: f64) -> bool`
+  - Hằng stream: `STREAM_CULTURAL_INNOVATION = 1`, `STREAM_CULTURAL_MYTH = 2`,
+    `STREAM_TECH_DISCOVERY = 3`, `STREAM_CASCADE_HAZARD = 4`, `STREAM_BLACK_SWAN = 5`,
+    `STREAM_ACTOR_HUNGER_DRIFT = 6`, `STREAM_ACTOR_ENERGY_DRIFT = 7`,
+    `STREAM_ACTOR_TECH_DISCOVERY = 8`, `STREAM_BREED_MUTATION = 9`, `STREAM_ZONE_PARAM = 10`
+
+- [ ] **Step 1: Viết test thất bại**
+
+Tạo `engine/worldos-core/src/rng.rs` chỉ với phần test (chưa có implementation):
+
+```rust
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Giá trị tham chiếu splitmix64 — chốt để phát hiện nếu ai đó đổi hằng số trộn.
+    #[test]
+    fn test_splitmix64_reference_vectors() {
+        assert_eq!(splitmix64(0), 16294208416658607535);
+        assert_eq!(splitmix64(1), 10451216379200822465);
+    }
+
+    #[test]
+    fn test_rng_is_deterministic() {
+        assert_eq!(rng(1, 0, 0, 1), rng(1, 0, 0, 1));
+        assert_eq!(rng(1, 0, 0, 1), 10575126335882586723);
+        assert_eq!(rng(1, 1, 0, 1), 18296813582680540377);
+    }
+
+    /// Avalanche: đổi tick đi 1 phải lật ~nửa số bit. Đây chính là thứ
+    /// `seed * 31 + id` không có, và là nguyên nhân của sóng răng cưa.
+    #[test]
+    fn test_avalanche_between_consecutive_ticks() {
+        for t in 0..64u64 {
+            let a = rng(1, t, 0, 1);
+            let b = rng(1, t + 1, 0, 1);
+            let flipped = (a ^ b).count_ones();
+            assert!(
+                flipped >= 20,
+                "tick {} -> {}: chỉ lật {} bit, cần >= 20",
+                t, t + 1, flipped
+            );
+        }
+    }
+
+    #[test]
+    fn test_rng_unit_in_range() {
+        for t in 0..10_000u64 {
+            let u = rng_unit(7, t, 3, 1);
+            assert!((0.0..1.0).contains(&u), "tick {}: u = {}", t, u);
+        }
+    }
+
+    /// Phân bố đều: chi-square 10 ô trên 100k mẫu.
+    /// Ngưỡng 27.88 = giá trị tới hạn 9 bậc tự do ở mức 0.001.
+    #[test]
+    fn test_rng_unit_uniformity_chi_square() {
+        let mut buckets = [0u32; 10];
+        for t in 0..100_000u64 {
+            let u = rng_unit(1, t, 0, 1);
+            buckets[((u * 10.0) as usize).min(9)] += 1;
+        }
+        let expected = 10_000.0f64;
+        let chi2: f64 = buckets
+            .iter()
+            .map(|&b| {
+                let d = b as f64 - expected;
+                d * d / expected
+            })
+            .sum();
+        assert!(chi2 < 27.88, "chi2 = {} (>= 27.88 nghĩa là không đều)", chi2);
+    }
+
+    /// HỒI QUY cho phát hiện #1: hiệu giữa hai tick liên tiếp KHÔNG được là hằng số.
+    /// Công thức cũ `(seed % 10000)/10000` luôn cho +0.0031.
+    #[test]
+    fn test_consecutive_deltas_are_not_constant() {
+        let deltas: Vec<f64> = (0..64u64)
+            .map(|t| rng_unit(1, t + 1, 0, 1) - rng_unit(1, t, 0, 1))
+            .collect();
+        let first = deltas[0];
+        let all_same = deltas.iter().all(|d| (d - first).abs() < 1e-9);
+        assert!(!all_same, "hiệu liên tiếp là hằng số — vẫn còn hash tuyến tính");
+    }
+
+    /// HỒI QUY cho phát hiện #1: các zone tại cùng tick phải độc lập.
+    /// Công thức cũ chỉ cộng zone_id nên mọi zone lệch pha 0.0001 — gần như đồng bộ.
+    #[test]
+    fn test_zones_are_decorrelated_at_same_tick() {
+        let vals: Vec<f64> = (0..8u64).map(|z| rng_unit(1, 100, z, 1)).collect();
+        for i in 0..vals.len() {
+            for j in (i + 1)..vals.len() {
+                assert!(
+                    (vals[i] - vals[j]).abs() > 0.01,
+                    "zone {} và {} gần như trùng: {} vs {}",
+                    i, j, vals[i], vals[j]
+                );
+            }
+        }
+    }
+
+    /// Các stream khác nhau phải không tương quan.
+    #[test]
+    fn test_streams_are_independent() {
+        for t in 0..100u64 {
+            let a = rng_unit(1, t, 0, STREAM_CULTURAL_INNOVATION);
+            let b = rng_unit(1, t, 0, STREAM_CULTURAL_MYTH);
+            assert!((a - b).abs() > 1e-6, "tick {}: hai stream trùng giá trị", t);
+        }
+    }
+
+    #[test]
+    fn test_rng_signed_in_range() {
+        for t in 0..10_000u64 {
+            let s = rng_signed(1, t, 0, 1);
+            assert!((-1.0..1.0).contains(&s), "tick {}: s = {}", t, s);
+        }
+    }
+
+    /// Bernoulli với p = 0.01 trên 100k mẫu phải cho ~1000 lần, sai số < 15%.
+    #[test]
+    fn test_rng_bernoulli_frequency() {
+        let hits = (0..100_000u64)
+            .filter(|&t| rng_bernoulli(1, t, 0, 1, 0.01))
+            .count();
+        assert!(
+            (850..=1150).contains(&hits),
+            "p=0.01 trên 100k cho {} lần, ngoài dải [850, 1150]",
+            hits
+        );
+    }
+
+    /// HỒI QUY cho phát hiện #3: khoảng cách giữa các biến cố hiếm phải BIẾN THIÊN.
+    /// Công thức cũ cho khoảng cách hằng 10304.
+    #[test]
+    fn test_rare_event_gaps_vary() {
+        let hits: Vec<u64> = (0..200_000u64)
+            .filter(|&t| rng_bernoulli(1, t, 0, STREAM_BLACK_SWAN, 1.0 / 10_000.0))
+            .collect();
+        assert!(hits.len() >= 5, "quá ít biến cố để kiểm tra: {}", hits.len());
+        let gaps: Vec<u64> = hits.windows(2).map(|w| w[1] - w[0]).collect();
+        let first = gaps[0];
+        assert!(
+            gaps.iter().any(|&g| g != first),
+            "mọi khoảng cách đều bằng {} — vẫn là máy đếm nhịp",
+            first
+        );
+    }
+}
+```
+
+Thêm vào `engine/worldos-core/src/lib.rs`, cạnh các `pub mod` khác:
+
+```rust
+pub mod rng;
+```
+
+- [ ] **Step 2: Chạy test để xác nhận nó thất bại**
+
+```bash
+DC exec engine cargo test -p worldos-core rng:: 2>&1 | tail -20
+```
+
+Expected: FAIL khi biên dịch — `cannot find function splitmix64 in this scope` (và các
+hàm khác). Đây là thất bại đúng: test tồn tại, implementation chưa có.
+
+- [ ] **Step 3: Viết implementation tối thiểu**
+
+Chèn vào **đầu** `engine/worldos-core/src/rng.rs`, phía trên `#[cfg(test)] mod tests`:
+
+```rust
+//! RNG counter-based tất định cho toàn bộ đường chạy mô phỏng.
+//!
+//! Thay thế hai họ nguồn ngẫu nhiên có vấn đề:
+//!   1. Hash tuyến tính kiểu `seed.wrapping_mul(31).wrapping_add(id)` — không trộn bit,
+//!      nên `tick` liền nhau cho giá trị liền nhau (sóng răng cưa) và `zone_id` chỉ
+//!      dịch pha vi lượng (mọi zone đồng bộ).
+//!   2. `rand::random` — ngẫu nhiên thật nhưng phá vỡ tính tái lập từ seed.
+//!
+//! Vì counter-based (không giữ trạng thái nội tại), hàm này an toàn khi gọi song song
+//! bằng rayon: kết quả chỉ phụ thuộc `(seed, tick, entity, stream)`, hoàn toàn độc lập
+//! với số thread và thứ tự thực thi.
+//!
+//! Quy ước tham số:
+//! - `seed`   — seed của thế giới (xem `WorldConfig::seed_u64`)
+//! - `tick`   — tick hiện tại
+//! - `entity` — định danh **bền vững** của thực thể (zone id, actor id). KHÔNG dùng
+//!              chỉ số mảng: chỉ số đổi khi zone được thêm/xoá, làm mất tính tái lập.
+//! - `stream` — mục đích sử dụng, lấy từ các hằng `STREAM_*` bên dưới. Hai mục đích
+//!              khác nhau phải dùng stream khác nhau, nếu không chúng sẽ tương quan.
+
+/// Bộ trộn splitmix64 (Steele, Lea & Flood 2014).
+/// Avalanche đầy đủ: đổi 1 bit đầu vào lật trung bình 32 bit đầu ra.
+#[inline]
+pub const fn splitmix64(mut z: u64) -> u64 {
+    z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+// ── Stream: tách các mục đích dùng RNG để chúng không tương quan ──────────────
+pub const STREAM_CULTURAL_INNOVATION: u64 = 1;
+pub const STREAM_CULTURAL_MYTH: u64 = 2;
+pub const STREAM_TECH_DISCOVERY: u64 = 3;
+pub const STREAM_CASCADE_HAZARD: u64 = 4;
+pub const STREAM_BLACK_SWAN: u64 = 5;
+pub const STREAM_ACTOR_HUNGER_DRIFT: u64 = 6;
+pub const STREAM_ACTOR_ENERGY_DRIFT: u64 = 7;
+pub const STREAM_ACTOR_TECH_DISCOVERY: u64 = 8;
+pub const STREAM_BREED_MUTATION: u64 = 9;
+/// Dành cho P1: dẫn tham số genome theo từng vùng.
+pub const STREAM_ZONE_PARAM: u64 = 10;
+
+/// Giá trị 64-bit tất định từ bốn toạ độ.
+#[inline]
+pub fn rng(seed: u64, tick: u64, entity: u64, stream: u64) -> u64 {
+    let mut h = seed;
+    h = splitmix64(h ^ splitmix64(tick));
+    h = splitmix64(h ^ splitmix64(entity));
+    h = splitmix64(h ^ splitmix64(stream));
+    h
+}
+
+/// Giá trị đều trong `[0.0, 1.0)`.
+/// Lấy 53 bit cao — đúng độ rộng mantissa của f64, nên không mất phân giải.
+#[inline]
+pub fn rng_unit(seed: u64, tick: u64, entity: u64, stream: u64) -> f64 {
+    (rng(seed, tick, entity, stream) >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
+}
+
+/// Giá trị đều trong `[-1.0, 1.0)`.
+#[inline]
+pub fn rng_signed(seed: u64, tick: u64, entity: u64, stream: u64) -> f64 {
+    rng_unit(seed, tick, entity, stream) * 2.0 - 1.0
+}
+
+/// Biến cố Bernoulli với xác suất `p`.
+#[inline]
+pub fn rng_bernoulli(seed: u64, tick: u64, entity: u64, stream: u64, p: f64) -> bool {
+    rng_unit(seed, tick, entity, stream) < p
+}
+```
+
+- [ ] **Step 4: Chạy test để xác nhận pass**
+
+```bash
+DC exec engine cargo test -p worldos-core rng:: 2>&1 | tail -20
+```
+
+Expected: `test result: ok. 11 passed; 0 failed`
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add engine/worldos-core/src/rng.rs engine/worldos-core/src/lib.rs
+git commit -m "feat(engine): add counter-based deterministic RNG module
+
+splitmix64-based rng(seed, tick, entity, stream). Parallel-safe with rayon
+since it holds no internal state. Includes regression tests for the sawtooth
+drift and constant-gap rare-event defects."
+```
+
+---
+
+## Task 2: Helper `WorldConfig::seed_u64`
+
+**Files:**
+- Modify: `engine/worldos-core/src/types.rs` (thêm `impl WorldConfig` sau khối `struct WorldConfig`, khoảng dòng 23)
+
+**Interfaces:**
+- Consumes: `WorldConfig` (đã có), `serde_json::Value`
+- Produces: `pub fn WorldConfig::seed_u64(&self, universe_id: u64) -> u64`
+
+Hiện tại logic này bị lặp lại nguyên văn hai lần trong `cascade.rs` (dòng 58-61 và
+259-262). Task này gom về một chỗ và bổ sung hỗ trợ seed dạng chuỗi.
+
+- [ ] **Step 1: Viết test thất bại**
+
+Thêm vào `#[cfg(test)] mod tests` cuối `engine/worldos-core/src/types.rs`:
+
+```rust
+    #[test]
+    fn test_seed_u64_from_number() {
+        let w = WorldConfig {
+            world_id: 5,
+            world_seed: Some(serde_json::json!(42)),
+            ..Default::default()
+        };
+        assert_eq!(w.seed_u64(99), 42);
+    }
+
+    #[test]
+    fn test_seed_u64_from_string_is_stable_and_distinct() {
+        let mk = |s: &str| WorldConfig {
+            world_id: 5,
+            world_seed: Some(serde_json::json!(s)),
+            ..Default::default()
+        };
+        let a = mk("alpha").seed_u64(1);
+        let b = mk("beta").seed_u64(1);
+        assert_eq!(a, mk("alpha").seed_u64(1), "cùng chuỗi phải cho cùng seed");
+        assert_ne!(a, b, "chuỗi khác phải cho seed khác");
+        assert_ne!(a, 0, "seed chuỗi không được suy biến về 0");
+    }
+
+    #[test]
+    fn test_seed_u64_fallback_uses_world_and_universe() {
+        let w = WorldConfig { world_id: 5, world_seed: None, ..Default::default() };
+        assert_eq!(w.seed_u64(7), 12);
+    }
+```
+
+- [ ] **Step 2: Chạy test để xác nhận nó thất bại**
+
+```bash
+DC exec engine cargo test -p worldos-core types::tests::test_seed_u64 2>&1 | tail -20
+```
+
+Expected: FAIL — `no method named seed_u64 found for struct WorldConfig`
+
+- [ ] **Step 3: Viết implementation tối thiểu**
+
+Thêm vào `engine/worldos-core/src/types.rs`, ngay sau khối `pub struct WorldConfig { ... }`:
+
+```rust
+impl WorldConfig {
+    /// Seed tất định cho mọi lời gọi `crate::rng::*`.
+    ///
+    /// Ưu tiên `world_seed` do Laravel truyền xuống. Hỗ trợ cả số và chuỗi
+    /// (chuỗi băm bằng FNV-1a 64-bit). Khi không có, quay về
+    /// `world_id + universe_id` — giữ nguyên hành vi cũ để không làm vỡ
+    /// các vũ trụ đang chạy mà chưa gán seed.
+    pub fn seed_u64(&self, universe_id: u64) -> u64 {
+        match &self.world_seed {
+            Some(serde_json::Value::Number(n)) => n.as_u64().unwrap_or(0),
+            Some(serde_json::Value::String(s)) => s
+                .bytes()
+                .fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+                    (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3)
+                }),
+            _ => self.world_id.wrapping_add(universe_id),
+        }
+    }
+}
+```
+
+- [ ] **Step 4: Chạy test để xác nhận pass**
+
+```bash
+DC exec engine cargo test -p worldos-core types::tests::test_seed_u64 2>&1 | tail -20
+```
+
+Expected: `test result: ok. 3 passed`
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add engine/worldos-core/src/types.rs
+git commit -m "feat(engine): add WorldConfig::seed_u64 helper
+
+Centralises seed derivation duplicated in cascade.rs. Adds string seed
+support via FNV-1a so Laravel can send human-readable world seeds."
+```
+
+---
+
+## Task 3: Thay nguồn ngẫu nhiên trong local_update
+
+**Files:**
+- Modify: `engine/worldos-core/src/systems/local_update.rs:1-8` (import), `:111-126` (thân)
+
+**Interfaces:**
+- Consumes: `crate::rng::{rng_signed, rng_bernoulli, STREAM_CULTURAL_INNOVATION, STREAM_CULTURAL_MYTH, STREAM_TECH_DISCOVERY}`, `WorldConfig::seed_u64`
+- Produces: không có hàm mới; thay đổi hành vi của `local_update::run`
+
+**Điểm cần chú ý:** code cũ đưa cả `z.id` **và** `idx` (chỉ số mảng) vào seed. Bản mới
+chỉ dùng `z.id` — chỉ số mảng thay đổi khi zone được thêm/xoá, nên đưa nó vào seed sẽ
+làm mất tính tái lập. Đây là thay đổi hành vi có chủ đích.
+
+- [ ] **Step 1: Viết test thất bại**
+
+Thêm vào cuối `engine/worldos-core/src/systems/local_update.rs`:
+
+```rust
+#[cfg(test)]
+mod tests {
+    use crate::types::{UniverseState, WorldConfig, ZoneState, ZoneStateSerial};
+
+    fn world_with_seed(seed: u64) -> WorldConfig {
+        WorldConfig {
+            world_id: 1,
+            world_seed: Some(serde_json::json!(seed)),
+            ..Default::default()
+        }
+    }
+
+    fn state_with_zones(n: u32) -> UniverseState {
+        let mut s = UniverseState::new(1);
+        for i in 0..n {
+            let mut z = ZoneState::new(100.0);
+            z.cultural.innovation_openness = 0.5;
+            z.cultural.myth_belief = 0.5;
+            z.population_proxy = 0.5;
+            z.update_material_stress();
+            s.zones.push(ZoneStateSerial { id: i, state: z, neighbors: vec![] });
+        }
+        s
+    }
+
+    /// HỒI QUY phát hiện #1: các zone không được trôi văn hoá đồng pha.
+    #[test]
+    fn test_cultural_drift_is_not_synchronised_across_zones() {
+        let world = world_with_seed(12345);
+        let mut state = state_with_zones(6);
+        let before: Vec<f64> = state
+            .zones.iter().map(|z| z.state.cultural.innovation_openness).collect();
+
+        super::run(&mut state, &world, None);
+
+        let deltas: Vec<f64> = state
+            .zones.iter().enumerate()
+            .map(|(i, z)| z.state.cultural.innovation_openness - before[i])
+            .collect();
+
+        let first = deltas[0];
+        assert!(
+            deltas.iter().any(|d| (d - first).abs() > 1e-9),
+            "mọi zone trôi cùng một lượng {} — vẫn đồng pha", first
+        );
+    }
+
+    /// HỒI QUY phát hiện #1: trôi văn hoá qua các tick không được là dốc tuyến tính.
+    #[test]
+    fn test_cultural_drift_is_not_a_linear_ramp() {
+        let world = world_with_seed(12345);
+        let mut state = state_with_zones(1);
+        let mut deltas = Vec::new();
+        for _ in 0..16 {
+            let before = state.zones[0].state.cultural.innovation_openness;
+            super::run(&mut state, &world, None);
+            deltas.push(state.zones[0].state.cultural.innovation_openness - before);
+            state.tick += 1;
+        }
+        let first = deltas[0];
+        assert!(
+            deltas.iter().any(|d| (d - first).abs() > 1e-9),
+            "mọi tick trôi cùng lượng {} — vẫn là sóng răng cưa", first
+        );
+    }
+
+    /// HỒI QUY phát hiện #2: phát hiện công nghệ không được đúng chu kỳ 500 tick.
+    #[test]
+    fn test_tech_discovery_gaps_vary() {
+        let world = world_with_seed(999);
+        let mut state = state_with_zones(1);
+        state.zones[0].state.tech_ceiling = 1.0;
+        state.zones[0].state.population_proxy = 0.5;
+
+        let mut hits = Vec::new();
+        for t in 0..6000u64 {
+            state.tick = t;
+            let before = state.zones[0].state.knowledge_frontier;
+            super::run(&mut state, &world, None);
+            // Tăng trưởng nền là 0.001*(Θ-φ); bước nhảy khám phá là 0.01.
+            if state.zones[0].state.knowledge_frontier - before > 0.005 {
+                hits.push(t);
+            }
+        }
+        assert!(hits.len() >= 4, "quá ít lần khám phá: {}", hits.len());
+        let gaps: Vec<u64> = hits.windows(2).map(|w| w[1] - w[0]).collect();
+        let first = gaps[0];
+        assert!(
+            gaps.iter().any(|&g| g != first),
+            "mọi khoảng cách khám phá đều bằng {} — vẫn là máy đếm nhịp", first
+        );
+    }
+
+    /// Seed khác nhau phải cho quỹ đạo khác nhau.
+    #[test]
+    fn test_different_seeds_diverge() {
+        let mut a = state_with_zones(3);
+        let mut b = state_with_zones(3);
+        for t in 0..20u64 {
+            a.tick = t;
+            b.tick = t;
+            super::run(&mut a, &world_with_seed(1), None);
+            super::run(&mut b, &world_with_seed(2), None);
+        }
+        assert_ne!(
+            a.zones[0].state.cultural.innovation_openness,
+            b.zones[0].state.cultural.innovation_openness,
+            "hai seed cho kết quả giống hệt — seed không được dùng"
+        );
+    }
+}
+```
+
+- [ ] **Step 2: Chạy test để xác nhận nó thất bại**
+
+```bash
+DC exec engine cargo test -p worldos-core local_update::tests 2>&1 | tail -30
+```
+
+Expected: FAIL — `test_cultural_drift_is_not_synchronised_across_zones` và
+`test_cultural_drift_is_not_a_linear_ramp` và `test_tech_discovery_gaps_vary` báo
+"vẫn đồng pha" / "vẫn là sóng răng cưa" / "vẫn là máy đếm nhịp".
+`test_different_seeds_diverge` cũng FAIL vì code cũ dùng `world_id` chứ không dùng `world_seed`.
+
+- [ ] **Step 3: Viết implementation tối thiểu**
+
+Trong `engine/worldos-core/src/systems/local_update.rs`, sửa khối import ở đầu file:
+
+```rust
+use std::collections::HashMap;
+use crate::constants;
+use crate::rng::{
+    rng_bernoulli, rng_signed, STREAM_CULTURAL_INNOVATION, STREAM_CULTURAL_MYTH,
+    STREAM_TECH_DISCOVERY,
+};
+use crate::types::{UniverseState, WorldConfig, StructuredScar, MacroAgentType};
+use crate::memory::ZoneActorIndex;
+```
+
+Trong thân `run`, ngay sau `let world_id = world.world_id;` (khoảng dòng 16), thêm:
+
+```rust
+    let world_seed = world.seed_u64(state.universe_id);
+```
+
+Đổi vòng lặp từ `for (idx, z) in state.zones.iter_mut().enumerate()` thành
+`for z in state.zones.iter_mut()` (biến `idx` không còn dùng).
+
+Thay nguyên khối dòng 111-126 (từ `// Deep Sim Phase 3: Cultural drift` tới hết khối
+tech discovery) bằng:
+
+```rust
+        // Deep Sim Phase 3: Cultural drift (tất định, counter-based).
+        // Trước đây dùng hash tuyến tính `31*(w+t) + z.id + idx`, cho ra sóng răng cưa
+        // chu kỳ ~323 tick và đồng pha giữa mọi zone. Xem WORLDOS_MATHEMATICAL_MODEL.md §8.1.
+        let zone_key = z.id as u64;
+        let drift1 = rng_signed(world_seed, tick, zone_key, STREAM_CULTURAL_INNOVATION)
+            * constants::CULTURAL_DRIFT_MAGNITUDE;
+        let drift2 = rng_signed(world_seed, tick, zone_key, STREAM_CULTURAL_MYTH)
+            * constants::CULTURAL_DRIFT_MAGNITUDE;
+        z.state.cultural.innovation_openness =
+            (z.state.cultural.innovation_openness + drift1).clamp(0.0, 1.0);
+        z.state.cultural.myth_belief = (z.state.cultural.myth_belief + drift2).clamp(0.0, 1.0);
+
+        // Deep Sim Phase 3: Tech discovery — Bernoulli thật, không còn chu kỳ cố định.
+        let p_discovery = 1.0 / constants::TECH_DISCOVERY_MOD as f64;
+        let ok_stress = z.state.material_stress < 0.75;
+        let ok_pop = z.state.population_proxy > 0.1;
+        if ok_stress
+            && ok_pop
+            && rng_bernoulli(world_seed, tick, zone_key, STREAM_TECH_DISCOVERY, p_discovery)
+        {
+            z.state.knowledge_frontier =
+                (z.state.knowledge_frontier + constants::TECH_DISCOVERY_DELTA)
+                    .min(z.state.tech_ceiling);
+        }
+```
+
+Nếu `world_id` không còn chỗ dùng nào khác trong hàm, xoá dòng `let world_id = world.world_id;`
+để tránh cảnh báo `unused_variables`.
+
+- [ ] **Step 4: Chạy test để xác nhận pass**
+
+```bash
+DC exec engine cargo test -p worldos-core local_update:: 2>&1 | tail -20
+DC exec engine cargo test -p worldos-core 2>&1 | tail -20
+```
+
+Expected: 4 test mới PASS. Toàn bộ suite `worldos-core` vẫn PASS — đặc biệt
+`universe::tests::test_tick_determinism` và `test_multi_zone_determinism` phải còn xanh.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add engine/worldos-core/src/systems/local_update.rs
+git commit -m "fix(engine): replace linear hash with counter-based RNG in local_update
+
+Cultural drift was a deterministic sawtooth (+0.0031/tick, period ~323) in
+phase across every zone; tech discovery fired exactly every 500 ticks with
+zero variance. Both now use rng() with distinct streams. Zone identity is
+z.id, not the array index, so the sequence survives zone insertion."
+```
+
+---
+
+## Task 4: Thay nguồn ngẫu nhiên trong cascade
+
+**Files:**
+- Modify: `engine/worldos-core/src/cascade.rs:1-6` (import), `:49-68` (hazard roll), `:258-272` (black swan)
+
+**Interfaces:**
+- Consumes: `crate::rng::{rng, rng_unit, rng_bernoulli, STREAM_CASCADE_HAZARD, STREAM_BLACK_SWAN}`, `WorldConfig::seed_u64`
+- Produces: không có hàm mới
+
+**Điểm cần chú ý:** hazard roll cũ dùng `i` (chỉ số vòng lặp) làm định danh zone. Bản mới
+dùng `state.zones[i].id`, cùng lý do như Task 3.
+
+- [ ] **Step 1: Viết test thất bại**
+
+Thêm vào `#[cfg(test)] mod tests` cuối `engine/worldos-core/src/cascade.rs`:
+
+```rust
+    fn seeded_world(seed: u64) -> WorldConfig {
+        WorldConfig {
+            world_id: 1,
+            world_seed: Some(serde_json::json!(seed)),
+            ..Default::default()
+        }
+    }
+
+    /// HỒI QUY phát hiện #3: khoảng cách giữa các black swan phải biến thiên.
+    /// Công thức cũ cho đúng 10304 tick trên mọi seed.
+    #[test]
+    fn test_black_swan_gaps_vary() {
+        let world = seeded_world(2026);
+        let mut state = UniverseState::with_one_zone(1, 100.0);
+
+        let mut hits = Vec::new();
+        for _ in 0..150_000u64 {
+            let events = tick_with_cascade(&mut state, &world, 20, None);
+            if events.iter().any(|e| {
+                matches!(
+                    e,
+                    SimEvent::BlackSwanMeteor | SimEvent::BlackSwanPlague | SimEvent::BlackSwanProphet
+                )
+            }) {
+                hits.push(state.tick);
+            }
+        }
+        assert!(hits.len() >= 5, "quá ít black swan: {}", hits.len());
+        let gaps: Vec<u64> = hits.windows(2).map(|w| w[1] - w[0]).collect();
+        let first = gaps[0];
+        assert!(
+            gaps.iter().any(|&g| g != first),
+            "mọi khoảng cách black swan đều bằng {} — vẫn là máy đếm nhịp", first
+        );
+    }
+
+    /// HỒI QUY phát hiện #4: xúc xắc hazard không được là dãy có bước cố định.
+    #[test]
+    fn test_hazard_rolls_are_not_an_arithmetic_progression() {
+        use crate::rng::{rng_unit, STREAM_CASCADE_HAZARD};
+        let rolls: Vec<f64> = (0..32u64)
+            .map(|t| rng_unit(2026, t, 0, STREAM_CASCADE_HAZARD))
+            .collect();
+        let deltas: Vec<f64> = rolls
+            .windows(2)
+            .map(|w| (w[1] - w[0] + 1.0) % 1.0)
+            .collect();
+        let first = deltas[0];
+        assert!(
+            deltas.iter().any(|d| (d - first).abs() > 1e-6),
+            "bước giữa các lần tung đều bằng {} — vẫn là dãy Weyl", first
+        );
+    }
+
+    /// Cùng seed → cùng quỹ đạo. Đây là bất biến trung tâm của P0.
+    #[test]
+    fn test_same_seed_reproduces_exactly() {
+        let world = seeded_world(777);
+        let mut a = UniverseState::with_one_zone(1, 100.0);
+        let mut b = UniverseState::with_one_zone(1, 100.0);
+        for _ in 0..500 {
+            tick_with_cascade(&mut a, &world, 20, None);
+            tick_with_cascade(&mut b, &world, 20, None);
+        }
+        assert_eq!(a.global_entropy, b.global_entropy);
+        assert_eq!(a.sci, b.sci);
+        assert_eq!(a.scars.len(), b.scars.len());
+    }
+
+    /// Seed khác → quỹ đạo khác.
+    #[test]
+    fn test_different_seeds_produce_different_histories() {
+        let mut a = UniverseState::with_one_zone(1, 100.0);
+        let mut b = UniverseState::with_one_zone(1, 100.0);
+        for _ in 0..2000 {
+            tick_with_cascade(&mut a, &seeded_world(1), 20, None);
+            tick_with_cascade(&mut b, &seeded_world(2), 20, None);
+        }
+        assert_ne!(
+            (a.global_entropy, a.scars.len()),
+            (b.global_entropy, b.scars.len()),
+            "hai seed cho lịch sử giống hệt"
+        );
+    }
+```
+
+- [ ] **Step 2: Chạy test để xác nhận nó thất bại**
+
+```bash
+DC exec engine cargo test -p worldos-core cascade::tests 2>&1 | tail -30
+```
+
+Expected: `test_black_swan_gaps_vary` FAIL với "mọi khoảng cách black swan đều bằng 10304";
+`test_hazard_rolls_are_not_an_arithmetic_progression` FAIL (hàm `rng_unit` đã có từ Task 1
+nên test này thực ra PASS ngay — nếu vậy giữ nguyên, nó là lưới chắn cho tương lai);
+`test_different_seeds_produce_different_histories` FAIL vì code cũ chỉ dùng `world_seed`
+khi nó là Number, và cả hai đều rơi vào cùng nhánh tính toán tuyến tính.
+
+- [ ] **Step 3: Viết implementation tối thiểu**
+
+Sửa import ở đầu `engine/worldos-core/src/cascade.rs`:
+
+```rust
+use crate::constants;
+use crate::rng::{rng, rng_bernoulli, rng_unit, STREAM_BLACK_SWAN, STREAM_CASCADE_HAZARD};
+use crate::types::{CascadePhase, WorldConfig, UniverseState};
+use serde::{Serialize, Deserialize};
+```
+
+Trong `tick_with_cascade`, ngay sau `let mut events = Vec::new();`, thêm:
+
+```rust
+    let world_seed = world.seed_u64(state.universe_id);
+```
+
+Thay khối dòng 58-68 (từ `let seed_u = match &world.world_seed {` tới hết phép tính `roll`) bằng:
+
+```rust
+        // Xúc xắc hazard tất định. Định danh zone dùng z.id (bền vững), không dùng
+        // chỉ số vòng lặp. Xem WORLDOS_MATHEMATICAL_MODEL.md §8.4.
+        let roll = rng_unit(
+            world_seed,
+            state.tick,
+            state.zones[i].id as u64,
+            STREAM_CASCADE_HAZARD,
+        );
+```
+
+Thay khối black swan (dòng 258-272, từ `let seed_u = match &world.world_seed {` tới
+`let shock_type = (h / 10000) % 3;`) bằng:
+
+```rust
+    // Doc 21 §8: Black Swan — Bernoulli thật. Công thức cũ cho đúng 10304 tick một lần
+    // trên mọi seed. Xem WORLDOS_MATHEMATICAL_MODEL.md §8.3.
+    const BLACK_SWAN_PROB: f64 = 1.0 / 10_000.0;
+    if !state.zones.is_empty()
+        && rng_bernoulli(world_seed, state.tick, 0, STREAM_BLACK_SWAN, BLACK_SWAN_PROB)
+    {
+        let zone_idx =
+            (rng(world_seed, state.tick, 1, STREAM_BLACK_SWAN) % state.zones.len() as u64) as usize;
+        let shock_type = rng(world_seed, state.tick, 2, STREAM_BLACK_SWAN) % 3;
+```
+
+Giữ nguyên phần thân bên trong (`state.zones[zone_idx].state.entropy = ...` trở đi) và
+khối `match shock_type`.
+
+- [ ] **Step 4: Chạy test để xác nhận pass**
+
+```bash
+DC exec engine cargo test -p worldos-core cascade:: 2>&1 | tail -20
+DC exec engine cargo test -p worldos-core 2>&1 | tail -20
+```
+
+Expected: 4 test mới PASS; toàn bộ suite `worldos-core` PASS.
+Lưu ý `test_black_swan_gaps_vary` chạy 150k tick nên mất ~20-40 giây — bình thường.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add engine/worldos-core/src/cascade.rs
+git commit -m "fix(engine): replace linear hash with counter-based RNG in cascade
+
+Black swan events fired on an exact 10304-tick metronome regardless of seed;
+the hazard roll was a Weyl sequence with a fixed +0.2331 step, synchronising
+phase transitions across zones. Both now draw from rng() with distinct
+streams, and zone identity is z.id rather than the loop index."
+```
+
+---
+
+## Task 5: Luồng `world_seed` xuống đường chạy actor (phía Rust)
+
+**Files:**
+- Modify: `engine/proto/worldos/simulation.proto:197-226`
+- Modify: `engine/worldos-grpc/src/engine.rs:423-450` (chữ ký), `:295-310`, `:575-650`
+- Modify: `engine/worldos-grpc/src/technology.rs:14-70`
+- Modify: `engine/worldos-grpc/src/transport_grpc.rs:168-200`
+- Modify: `engine/worldos-grpc/src/transport_http.rs:425-445`
+
+**Interfaces:**
+- Consumes: `worldos_core::rng::{rng_signed, rng_bernoulli, STREAM_ACTOR_HUNGER_DRIFT, STREAM_ACTOR_ENERGY_DRIFT, STREAM_ACTOR_TECH_DISCOVERY, STREAM_BREED_MUTATION}`
+- Produces:
+  - proto: `ProcessActorsSoaRequest.world_seed` (field 26, `uint64`)
+  - `run_process_actors_soa(tick: u64, world_seed: u64, ids: Vec<u64>, ...)` — tham số
+    thứ hai là mới, mọi tham số còn lại giữ nguyên thứ tự
+  - `TechnologyEngine::process_step(&self, world_seed: u64, tick: u64, actor_count: usize, trait_matrix: &[f32], current_tech_levels: &[f32], belief_alignments: &[f32], social_graph: &[SocialEdge], actor_ids: &[u64]) -> Vec<f32>`
+  - `compute_trait_outputs(tick: u64, world_seed: u64, inputs: &ActorInputs, ...)` — tham số thứ hai là mới
+
+- [ ] **Step 1: Viết test thất bại**
+
+Thêm vào `#[cfg(test)] mod tests` cuối `engine/worldos-grpc/src/engine.rs`:
+
+```rust
+    /// Bộ tham số tối thiểu cho một actor, dùng chung cho các test tái lập.
+    fn one_actor_args(world_seed: u64) -> (u64, u64, Vec<u64>, Vec<u32>, Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
+        (
+            10,                       // tick
+            world_seed,
+            vec![1],                  // ids
+            vec![0],                  // zone_ids
+            vec![0.5],                // hunger
+            vec![0.5],                // energy
+            vec![0.5],                // fear
+            vec![0.5],                // trauma
+            vec![0.5; 17],            // traits_matrix
+        )
+    }
+
+    fn run_one(world_seed: u64) -> ProcessActorsSoaResponse {
+        let (tick, seed, ids, zone_ids, hunger, energy, fear, trauma, traits) =
+            one_actor_args(world_seed);
+        run_process_actors_soa(
+            tick, seed, ids, zone_ids, hunger, energy, fear, trauma,
+            vec![0], vec![0], vec![0], traits, vec![0],
+            vec![], vec!["Commoner".to_string()], vec![], vec![], vec![],
+            vec![-1], vec![0.5], false, vec![], vec![], vec![], vec![], vec![],
+        )
+    }
+
+    /// Bất biến trung tâm của P0 ở tầng actor: cùng seed → cùng kết quả.
+    #[test]
+    fn test_actor_processing_is_reproducible() {
+        let a = run_one(4242);
+        let b = run_one(4242);
+        assert_eq!(a.outputs.len(), b.outputs.len());
+        for (x, y) in a.outputs.iter().zip(b.outputs.iter()) {
+            assert_eq!(x.new_hunger, y.new_hunger, "hunger không tái lập");
+            assert_eq!(x.new_energy, y.new_energy, "energy không tái lập");
+            assert_eq!(x.new_trauma, y.new_trauma, "trauma không tái lập");
+        }
+    }
+
+    /// Seed khác phải cho drift khác.
+    #[test]
+    fn test_actor_processing_depends_on_seed() {
+        let a = run_one(1);
+        let b = run_one(2);
+        let differs = a.outputs.iter().zip(b.outputs.iter()).any(|(x, y)| {
+            x.new_hunger != y.new_hunger || x.new_energy != y.new_energy
+        });
+        assert!(differs, "đổi seed không đổi kết quả — seed chưa được dùng");
+    }
+```
+
+- [ ] **Step 2: Chạy test để xác nhận nó thất bại**
+
+```bash
+DC exec engine cargo test -p worldos-grpc engine::tests::test_actor_processing 2>&1 | tail -20
+```
+
+Expected: FAIL khi biên dịch — `run_process_actors_soa` nhận 25 tham số, test truyền 26.
+
+- [ ] **Step 3: Viết implementation tối thiểu**
+
+**3a.** `engine/proto/worldos/simulation.proto` — thêm dòng cuối cùng của
+`ProcessActorsSoaRequest` (ngay trước dấu `}` đóng, sau `actor_tech_levels = 25`):
+
+```proto
+    uint64 world_seed = 26;  // Seed tất định; 0 = chưa gán (engine sẽ dùng 0 làm seed).
+```
+
+**3b.** `engine/worldos-grpc/src/technology.rs` — thay chữ ký và thân `process_step`:
+
+```rust
+use crate::worldos::simulation::TechnologyDefinition;
+use worldos_core::rng::{rng_bernoulli, STREAM_ACTOR_TECH_DISCOVERY};
+
+pub struct TechnologyEngine {
+    definitions: Vec<TechnologyDefinition>,
+}
+
+impl TechnologyEngine {
+    pub fn new(definitions: Vec<TechnologyDefinition>) -> Self {
+        Self { definitions }
+    }
+
+    /// Process technology discovery and propagation.
+    ///
+    /// `world_seed` + `tick` + `actor_ids` thay cho `rand::random` để giữ tính tái lập
+    /// khi chạy song song bằng rayon.
+    #[allow(clippy::too_many_arguments)]
+    pub fn process_step(
+        &self,
+        world_seed: u64,
+        tick: u64,
+        actor_count: usize,
+        trait_matrix: &[f32],
+        current_tech_levels: &[f32],
+        belief_alignments: &[f32],
+        social_graph: &[crate::worldos::simulation::SocialEdge],
+        actor_ids: &[u64],
+    ) -> Vec<f32> {
+        let tech_count = self.definitions.len();
+        if tech_count == 0 {
+            return vec![];
+        }
+
+        let mut new_tech_levels = current_tech_levels.to_vec();
+
+        // 1. Discovery Phase
+        for i in 0..actor_count {
+            let logic = trait_matrix[i * 17 + 10];
+            let intelligence = trait_matrix[i * 17 + 1];
+            let actor_id = actor_ids.get(i).copied().unwrap_or(i as u64);
+
+            for j in 0..tech_count {
+                let current_lv = new_tech_levels[i * tech_count + j];
+                if current_lv >= 1.0 {
+                    continue;
+                }
+
+                let discovery_prob = (logic * 0.1 + intelligence * 0.05) * 0.01;
+                let belief_boost = if belief_alignments.len() > i {
+                    belief_alignments[i] * 0.2
+                } else {
+                    0.0
+                };
+
+                // entity trộn actor_id với chỉ số tech để hai tech không cùng nổ một lúc.
+                let entity = actor_id
+                    .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                    .wrapping_add(j as u64);
+                let p = (discovery_prob + belief_boost) as f64;
+                if rng_bernoulli(world_seed, tick, entity, STREAM_ACTOR_TECH_DISCOVERY, p) {
+                    new_tech_levels[i * tech_count + j] = (current_lv + 0.1).min(1.0);
+                }
+            }
+        }
+
+        // 2. Propagation Phase (Knowledge Spreads through Social Graph)
+        for edge in social_graph {
+            let src = edge.source_id as usize;
+            let dst = edge.target_id as usize;
+
+            if src < actor_count && dst < actor_count {
+                for j in 0..tech_count {
+                    let src_lv = new_tech_levels[src * tech_count + j];
+                    let dst_lv = new_tech_levels[dst * tech_count + j];
+
+                    if src_lv > dst_lv {
+                        let spread = (src_lv - dst_lv) * edge.weight * 0.05;
+                        new_tech_levels[dst * tech_count + j] = (dst_lv + spread).min(1.0);
+                    }
+                }
+            }
+        }
+
+        new_tech_levels
+    }
+
+    /// Calculate aggregate effects of technology on actor parameters
+    pub fn get_metabolism_multiplier(
+        &self,
+        actor_index: usize,
+        tech_levels: &[f32],
+        tech_count: usize,
+    ) -> f32 {
+        let mut multiplier = 1.0;
+        for (j, tech) in self.definitions.iter().enumerate() {
+            let lv = tech_levels[actor_index * tech_count + j];
+            if lv > 0.1 && tech.effects_json.contains("metabolism_bonus") {
+                multiplier -= lv * 0.05;
+            }
+        }
+        multiplier.max(0.1)
+    }
+}
+```
+
+**3c.** `engine/worldos-grpc/src/engine.rs` — thêm import ở đầu file:
+
+```rust
+use worldos_core::rng::{
+    rng_signed, STREAM_ACTOR_ENERGY_DRIFT, STREAM_ACTOR_HUNGER_DRIFT, STREAM_BREED_MUTATION,
+};
+```
+
+Sửa chữ ký `compute_trait_outputs` (dòng 295) — thêm `world_seed` làm tham số thứ hai:
+
+```rust
+#[allow(clippy::too_many_arguments)]
+fn compute_trait_outputs(
+    tick: u64,
+    world_seed: u64,
+    inputs: &ActorInputs,
+    h_delta: f32,
+    _e_delta: f32,
+    t_delta: f32,
+    resource_delta: f32,
+    fear_surge: f32,
+    fear_mult: f32,
+    _is_observed: bool,
+) -> (Vec<AgentScar>, Vec<f32>, bool, f32, f32, f32) {
+    let drift: f32 =
+        rng_signed(world_seed, tick, inputs.id, STREAM_ACTOR_HUNGER_DRIFT) as f32 * 0.005;
+```
+
+(Phần còn lại của hàm giữ nguyên.)
+
+Sửa chữ ký `run_process_actors_soa` (dòng 423) — thêm `world_seed` làm tham số thứ hai:
+
+```rust
+#[allow(clippy::too_many_arguments)]
+pub fn run_process_actors_soa(
+    tick: u64,
+    world_seed: u64,
+    ids: Vec<u64>,
+    zone_ids: Vec<u32>,
+    // … giữ nguyên toàn bộ tham số còn lại theo đúng thứ tự cũ
+```
+
+Sửa lời gọi `tech_engine.process_step` (dòng ~509):
+
+```rust
+    let new_tech_levels_matrix = tech_engine.process_step(
+        world_seed,
+        tick,
+        count,
+        &traits_matrix,
+        &actor_tech_levels,
+        &belief_alignments,
+        &social_graph,
+        &ids,
+    );
+```
+
+Sửa khối `Breed` (dòng ~603) — bỏ `StdRng`, dùng `rng_signed`:
+
+```rust
+                "Breed" => {
+                    if inputs.e_val > 0.8 && inputs.h_val < 0.2 {
+                        e_delta -= 0.6;
+                        let mut child_traits = inputs.actor_traits.clone();
+                        for (idx, t) in child_traits.iter_mut().enumerate() {
+                            let mut range = match idx {
+                                5 | 6 => 0.04,
+                                7 | 10 => 0.20,
+                                _ => 0.10,
+                            };
+                            if is_observed {
+                                range /= 2.0;
+                            }
+                            // entity trộn actor_id với chỉ số trait để 17 chiều
+                            // không đột biến cùng hướng.
+                            let entity = inputs
+                                .id
+                                .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                                .wrapping_add(idx as u64);
+                            let mutation = rng_signed(
+                                world_seed, tick, entity, STREAM_BREED_MUTATION,
+                            ) as f32
+                                * (range / 2.0);
+                            *t = (*t + mutation).clamp(0.0, 1.0);
+                        }
+                        actor_spawned.push(NewActor {
+                            parent_id: inputs.id,
+                            zone_id: inputs.z_id,
+                            archetype: inputs.archetype.clone(),
+                            trait_vector: child_traits,
+                        });
+                    }
+                },
+```
+
+Sửa lời gọi `compute_trait_outputs` (dòng ~637):
+
+```rust
+            let (scars, mutated_traits, traits_mutated, final_hunger, final_trauma, saga_fear) =
+                compute_trait_outputs(
+                    tick, world_seed, &inputs, h_delta, e_delta, t_delta, resource_delta,
+                    fear_surge, fear_mult, is_observed,
+                );
+```
+
+Sửa lời gọi `assemble_actor_outputs` (dòng ~645) — thay `rand::random` bằng `rng_signed`:
+
+```rust
+            let output = assemble_actor_outputs(
+                i, &inputs, new_b_state, final_hunger, e_delta,
+                rng_signed(world_seed, tick, inputs.id, STREAM_ACTOR_ENERGY_DRIFT) as f32 * 0.005,
+                energy_bonus, final_trauma, resource_delta, &mutated_traits, traits_mutated,
+                inputs.current_faction, current_loyalty, actor_new_beliefs,
+                tech_count, &new_tech_levels_matrix, saga_fear,
+            );
+```
+
+Nếu `use rand::...` / `use rand::rngs::StdRng` / `SeedableRng` không còn dùng ở đâu trong
+file, xoá các dòng import đó.
+
+**3d.** `engine/worldos-grpc/src/transport_grpc.rs` — trong `process_actors_soa` (dòng 168),
+truyền field mới. Sau khi đọc `let req = request.into_inner();`, sửa lời gọi:
+
+```rust
+        let response = engine::run_process_actors_soa(
+            req.tick as u64,
+            req.world_seed,
+            // … giữ nguyên các đối số còn lại
+```
+
+**3e.** `engine/worldos-grpc/src/transport_http.rs` — thêm `world_seed` vào struct
+`ProcessActorsSoaHttpRequest`:
+
+```rust
+    #[serde(default)]
+    pub world_seed: u64,
+```
+
+và truyền nó vào `engine::run_process_actors_soa` ở dòng 426 làm đối số thứ hai, ngay sau `tick`.
+
+- [ ] **Step 4: Chạy test để xác nhận pass**
+
+```bash
+DC exec engine cargo build 2>&1 | tail -20
+DC exec engine cargo test -p worldos-grpc 2>&1 | tail -20
+DC exec engine cargo test 2>&1 | tail -20
+```
+
+Expected: build sạch (proto sinh lại code có `world_seed`); 2 test mới PASS; toàn workspace PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add engine/proto/worldos/simulation.proto engine/worldos-grpc/src/
+git commit -m "feat(engine): thread world_seed through the actor SoA path
+
+Adds ProcessActorsSoaRequest.world_seed (field 26) and replaces all three
+rand::random call sites plus the Breed StdRng with counter-based rng().
+The actor layer was the only non-reproducible part of the simulation; two
+runs with identical input now produce identical output."
+```
+
+---
+
+## Task 6: Luồng `world_seed` từ Laravel (phía PHP)
+
+**Files:**
+- Modify: `backend/app/Modules/Simulation/Services/Core/Grpc/GrpcRequestBuilder.php`
+- Modify: `backend/app/Modules/Simulation/Services/Core/GrpcSimulationEngineClient.php:87-146`
+- Modify: `backend/app/Modules/Simulation/Services/Core/HttpSimulationEngineClient.php:217+`
+- Modify: `backend/app/Modules/Simulation/Services/Core/FfiActorEngine.php:17-30`
+- Modify: `backend/app/Modules/Simulation/Core/Runtime/Kernel/AgentBatchProcessor.php:151`
+- Modify: `backend/app/Modules/Simulation/Core/Runtime/Stages/VectorizedActorStage.php:74`
+- Test: `backend/tests/Unit/Simulation/WorldSeedPropagationTest.php`
+
+**Interfaces:**
+- Consumes: `ProcessActorsSoaRequest.world_seed` (từ Task 5)
+- Produces: `processActorsSoa(int $tick, int $worldSeed, array $ids, ...)` — `$worldSeed`
+  là tham số thứ hai trên cả `SimulationEngineClientInterface`, `GrpcSimulationEngineClient`,
+  `HttpSimulationEngineClient` và `FfiActorEngine`
+
+- [ ] **Step 1: Viết test thất bại**
+
+Tạo `backend/tests/Unit/Simulation/WorldSeedPropagationTest.php`:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Simulation;
+
+use App\Modules\Simulation\Services\Core\Grpc\GrpcRequestBuilder;
+use Tests\TestCase;
+
+final class WorldSeedPropagationTest extends TestCase
+{
+    public function test_request_builder_sets_world_seed(): void
+    {
+        $builder = app(GrpcRequestBuilder::class);
+
+        $request = $builder->buildProcessActorsSoaRequest(
+            tick: 10,
+            worldSeed: 4242,
+            ids: [1],
+            zoneIds: [0],
+            hunger: [0.5],
+            energy: [0.5],
+            fear: [0.5],
+            trauma: [0.5],
+            traitsMatrix: array_fill(0, 17, 0.5),
+        );
+
+        $this->assertSame(4242, (int) $request->getWorldSeed());
+    }
+
+    public function test_world_seed_defaults_to_zero_when_universe_has_none(): void
+    {
+        $builder = app(GrpcRequestBuilder::class);
+
+        $request = $builder->buildProcessActorsSoaRequest(
+            tick: 10,
+            worldSeed: 0,
+            ids: [1],
+            zoneIds: [0],
+            hunger: [0.5],
+            energy: [0.5],
+            fear: [0.5],
+            trauma: [0.5],
+            traitsMatrix: array_fill(0, 17, 0.5),
+        );
+
+        $this->assertSame(0, (int) $request->getWorldSeed());
+    }
+}
+```
+
+- [ ] **Step 2: Chạy test để xác nhận nó thất bại**
+
+```bash
+DC exec backend php artisan test --filter=WorldSeedPropagationTest 2>&1 | tail -20
+```
+
+Expected: FAIL — `buildProcessActorsSoaRequest` chưa có tham số `worldSeed`, hoặc
+`getWorldSeed()` chưa tồn tại trên class proto sinh ra.
+
+Nếu class PHP sinh từ proto chưa được cập nhật, sinh lại trước:
+
+```bash
+DC exec backend bash -c "cd /var/www && protoc --php_out=... " # dùng đúng lệnh sinh proto của dự án
+```
+
+Tra lệnh sinh proto trong `DEVELOPER_GUIDE.md` hoặc `.github/workflows/`; nếu proto PHP
+được commit sẵn trong repo thì cập nhật file sinh ra tương ứng.
+
+- [ ] **Step 3: Viết implementation tối thiểu**
+
+**3a.** `GrpcRequestBuilder.php` — thêm `int $worldSeed` làm tham số thứ hai của
+`buildProcessActorsSoaRequest`, và trong thân hàm, sau khi khởi tạo `$request`:
+
+```php
+        $request->setWorldSeed($worldSeed);
+```
+
+**3b.** `App\Contracts\SimulationEngineClientInterface` (hoặc interface tương ứng mà
+`GrpcSimulationEngineClient` và `HttpSimulationEngineClient` cùng implement) — thêm
+`int $worldSeed` làm tham số thứ hai của `processActorsSoa`.
+
+**3c.** `GrpcSimulationEngineClient.php:87` — thêm tham số và truyền tiếp:
+
+```php
+    public function processActorsSoa(
+        int $tick,
+        int $worldSeed,
+        array $ids,
+        // … giữ nguyên các tham số còn lại
+    ): array {
+        // …
+        $request = $this->requestBuilder->buildProcessActorsSoaRequest(
+            $tick,
+            $worldSeed,
+            $ids,
+            // … giữ nguyên
+        );
+```
+
+**3d.** `HttpSimulationEngineClient.php:217` — thêm tham số tương tự và đưa
+`'world_seed' => $worldSeed` vào payload JSON gửi tới `/process-actors-soa`.
+
+**3e.** `FfiActorEngine.php:17` — thêm tham số và truyền tiếp xuống `$this->client->processActorsSoa(...)`.
+
+**3f.** `AgentBatchProcessor.php:151` và `VectorizedActorStage.php:74` — lấy seed từ
+universe và truyền vào. Thêm ngay trước lời gọi:
+
+```php
+        $worldSeed = (int) ($universe->world->world_seed ?? 0);
+```
+
+rồi truyền `$worldSeed` làm đối số thứ hai của `processActorsSoa(...)`.
+
+Nếu biến `$universe` không có sẵn ở scope đó, lấy từ tham số gần nhất mang universe
+(kiểm tra chữ ký hàm bao quanh) — không tự tạo truy vấn DB mới trong vòng lặp tick.
+
+- [ ] **Step 4: Chạy test để xác nhận pass**
+
+```bash
+DC exec backend php artisan test --filter=WorldSeedPropagationTest 2>&1 | tail -20
+DC exec backend php artisan test --testsuite=Unit 2>&1 | tail -20
+DC exec backend vendor/bin/pint --test 2>&1 | tail -10
+```
+
+Expected: 2 test mới PASS; suite Unit không hồi quy; pint sạch.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add backend/app/Modules/Simulation backend/tests/Unit/Simulation/WorldSeedPropagationTest.php
+git commit -m "feat(backend): propagate world_seed to the actor SoA engine call
+
+Threads the universe world seed from AgentBatchProcessor and
+VectorizedActorStage down through FfiActorEngine and both engine clients
+into ProcessActorsSoaRequest, so the Rust actor path can be deterministic."
+```
+
+---
+
+## Task 7: Golden master
+
+**Files:**
+- Create: `engine/worldos-core/tests/golden_master.rs`
+
+**Interfaces:**
+- Consumes: `worldos_core::{cascade::tick_with_cascade, types::{UniverseState, WorldConfig, ZoneState, ZoneStateSerial}}`
+- Produces: không có API mới; là lưới chắn hồi quy
+
+Golden master chốt hash trạng thái sau 1000 tick. Bất kỳ thay đổi động lực học nào cũng
+làm hash đổi — buộc người sửa phải cập nhật hằng số **và giải thích lý do trong commit**.
+
+- [ ] **Step 1: Viết test thất bại**
+
+Tạo `engine/worldos-core/tests/golden_master.rs`:
+
+```rust
+//! Golden master: chốt quỹ đạo mô phỏng cho một seed cố định.
+//!
+//! Khi test này đỏ, nghĩa là động lực học đã thay đổi. Đó không nhất thiết là lỗi —
+//! nhưng BẮT BUỘC phải cập nhật hằng số dưới đây trong cùng commit gây ra thay đổi,
+//! kèm một dòng giải thích vì sao. Golden master đổi mà không giải thích = reject.
+
+use worldos_core::cascade::tick_with_cascade;
+use worldos_core::types::{UniverseState, WorldConfig, ZoneState, ZoneStateSerial};
+
+/// FNV-1a 64-bit trên biểu diễn JSON của state — ổn định giữa các lần chạy
+/// vì serde_json giữ nguyên thứ tự field của struct.
+fn hash_state(state: &UniverseState) -> u64 {
+    let json = serde_json::to_string(state).expect("state phải serialize được");
+    json.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+        (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+fn build_world() -> WorldConfig {
+    WorldConfig {
+        world_id: 1,
+        world_seed: Some(serde_json::json!(20260804u64)),
+        origin: "golden".to_string(),
+        ..Default::default()
+    }
+}
+
+fn build_state() -> UniverseState {
+    let mut s = UniverseState::new(1);
+    for i in 0..5u32 {
+        let mut z = ZoneState::new(100.0);
+        z.entropy = 0.2 + i as f64 * 0.05;
+        z.structured_mass = 40.0;
+        z.population_proxy = 0.4;
+        z.knowledge_frontier = 0.1;
+        z.update_material_stress();
+        s.zones.push(ZoneStateSerial { id: i, state: z, neighbors: vec![] });
+    }
+    // Vòng 5 đỉnh — mọi zone có đúng 2 láng giềng.
+    for i in 0..5usize {
+        s.zones[i].neighbors = vec![((i + 4) % 5) as u32, ((i + 1) % 5) as u32];
+    }
+    s
+}
+
+/// Chạy hai lần trong cùng tiến trình phải cho hash giống hệt.
+#[test]
+fn test_golden_master_is_self_consistent() {
+    let run = || {
+        let world = build_world();
+        let mut state = build_state();
+        for _ in 0..1000 {
+            let idx = state.build_macro_index();
+            tick_with_cascade(&mut state, &world, 4, Some(&idx));
+        }
+        hash_state(&state)
+    };
+    assert_eq!(run(), run(), "hai lần chạy cùng seed cho hash khác nhau");
+}
+
+/// Hash chốt. Cập nhật khi (và chỉ khi) động lực học thay đổi có chủ đích.
+#[test]
+fn test_golden_master_hash_is_pinned() {
+    let world = build_world();
+    let mut state = build_state();
+    for _ in 0..1000 {
+        let idx = state.build_macro_index();
+        tick_with_cascade(&mut state, &world, 4, Some(&idx));
+    }
+
+    // NOTE: chạy `cargo test golden_master -- --nocapture` để lấy giá trị hiện tại.
+    const EXPECTED_HASH: u64 = 0;
+
+    let actual = hash_state(&state);
+    assert_eq!(
+        actual, EXPECTED_HASH,
+        "\nGolden master đã đổi.\n  hash mới = {}\n\
+         Nếu đây là thay đổi có chủ đích, cập nhật EXPECTED_HASH và ghi lý do vào commit.",
+        actual
+    );
+}
+
+/// Seed khác phải cho hash khác — xác nhận seed thực sự được dùng.
+#[test]
+fn test_different_seed_gives_different_hash() {
+    let run = |seed: u64| {
+        let world = WorldConfig {
+            world_seed: Some(serde_json::json!(seed)),
+            ..build_world()
+        };
+        let mut state = build_state();
+        for _ in 0..1000 {
+            let idx = state.build_macro_index();
+            tick_with_cascade(&mut state, &world, 4, Some(&idx));
+        }
+        hash_state(&state)
+    };
+    assert_ne!(run(1), run(2), "hai seed cho cùng hash — seed không có tác dụng");
+}
+```
+
+- [ ] **Step 2: Chạy test để xác nhận nó thất bại**
+
+```bash
+DC exec engine cargo test -p worldos-core --test golden_master 2>&1 | tail -25
+```
+
+Expected: `test_golden_master_is_self_consistent` PASS (đây là bằng chứng P0 đã hiệu lực);
+`test_golden_master_hash_is_pinned` FAIL và **in ra hash thật** trong thông báo lỗi;
+`test_different_seed_gives_different_hash` PASS.
+
+- [ ] **Step 3: Viết implementation tối thiểu**
+
+Chép giá trị `hash mới = …` từ output ở Step 2 vào hằng số:
+
+```rust
+    const EXPECTED_HASH: u64 = <dán giá trị in ra ở Step 2>;
+```
+
+- [ ] **Step 4: Chạy test để xác nhận pass**
+
+```bash
+DC exec engine cargo test -p worldos-core --test golden_master 2>&1 | tail -20
+```
+
+Expected: `test result: ok. 3 passed; 0 failed`
+
+Chạy lại lần nữa để chắc chắn hash bền giữa các tiến trình:
+
+```bash
+DC exec engine cargo test -p worldos-core --test golden_master 2>&1 | tail -5
+```
+
+Expected: vẫn `ok. 3 passed`. Nếu lần chạy thứ hai đỏ, nghĩa là vẫn còn nguồn
+không tất định — quay lại Task 5 và tìm `rand::random` còn sót.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add engine/worldos-core/tests/golden_master.rs
+git commit -m "test(engine): pin simulation trajectory with a golden master
+
+Hashes universe state after 1000 ticks from a fixed seed. Any deliberate
+dynamics change must update EXPECTED_HASH in the same commit with a reason."
+```
+
+---
+
+## Task 8: Lưới chắn CI chống phi tất định
+
+**Files:**
+- Create: `.github/workflows/no-nondeterminism.yml`
+
+**Interfaces:**
+- Consumes: không có
+- Produces: job CI `no-nondeterminism` chặn merge khi có API phi tất định trong kernel
+
+- [ ] **Step 1: Viết test thất bại**
+
+Tạo `.github/workflows/no-nondeterminism.yml`:
+
+```yaml
+name: no-nondeterminism
+
+on:
+  pull_request:
+    paths:
+      - 'engine/**'
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cấm API phi tất định trong đường chạy mô phỏng
+        run: |
+          set -euo pipefail
+
+          # Loại trừ: thư mục test, file rng.rs (nơi định nghĩa nguyên thuỷ),
+          # và build.rs (chạy lúc build, không ảnh hưởng state).
+          PATTERN='rand::random|thread_rng|SystemTime::now|Instant::now'
+
+          HITS=$(grep -rnE "$PATTERN" \
+            --include='*.rs' \
+            engine/worldos-core/src engine/worldos-grpc/src \
+            | grep -v '/rng\.rs:' \
+            | grep -v 'build\.rs:' \
+            | grep -vE '^\S+:[0-9]+:\s*//' \
+            || true)
+
+          if [ -n "$HITS" ]; then
+            echo "::error::Phát hiện API phi tất định trong kernel mô phỏng."
+            echo "Dùng worldos_core::rng::{rng, rng_unit, rng_signed, rng_bernoulli} thay thế."
+            echo "$HITS"
+            exit 1
+          fi
+
+          echo "OK — không có nguồn phi tất định."
+```
+
+- [ ] **Step 2: Chạy check tại chỗ để xác nhận nó bắt được vi phạm**
+
+Tạo tạm một vi phạm rồi chạy chính đoạn script trên:
+
+```bash
+echo 'fn tmp() -> f32 { rand::random::<f32>() }' >> engine/worldos-core/src/rng_guard_probe.rs
+bash -c 'PATTERN="rand::random|thread_rng|SystemTime::now|Instant::now"; grep -rnE "$PATTERN" --include="*.rs" engine/worldos-core/src engine/worldos-grpc/src | grep -v "/rng\.rs:" | grep -v "build\.rs:" || echo "KHONG BAT DUOC"'
+```
+
+Expected: in ra dòng `engine/worldos-core/src/rng_guard_probe.rs:1: … rand::random …`
+— tức lưới chắn hoạt động.
+
+Dọn file thử:
+
+```bash
+rm engine/worldos-core/src/rng_guard_probe.rs
+```
+
+- [ ] **Step 3: Xác nhận repo hiện tại sạch**
+
+```bash
+bash -c 'PATTERN="rand::random|thread_rng|SystemTime::now|Instant::now"; grep -rnE "$PATTERN" --include="*.rs" engine/worldos-core/src engine/worldos-grpc/src | grep -v "/rng\.rs:" | grep -v "build\.rs:" || echo "SACH"'
+```
+
+Expected: `SACH`. Nếu còn dòng nào, đó là chỗ Task 5 bỏ sót — quay lại sửa trước khi đi tiếp.
+
+- [ ] **Step 4: Chạy toàn bộ suite lần cuối**
+
+```bash
+DC exec engine cargo test 2>&1 | tail -20
+DC exec backend php artisan test 2>&1 | tail -20
+```
+
+Expected: toàn bộ PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add .github/workflows/no-nondeterminism.yml
+git commit -m "ci: block nondeterministic APIs in the simulation kernel
+
+Fails the build when rand::random, thread_rng, SystemTime::now or
+Instant::now appear under engine/*/src, excluding rng.rs itself."
+```
+
+---
+
+## Nghiệm thu P0
+
+Chạy toàn bộ checklist trước khi mở PR:
+
+```bash
+# 1. Toàn bộ test Rust
+DC exec engine cargo test 2>&1 | tail -20
+
+# 2. Golden master ổn định giữa hai tiến trình
+DC exec engine cargo test -p worldos-core --test golden_master 2>&1 | tail -5
+DC exec engine cargo test -p worldos-core --test golden_master 2>&1 | tail -5
+
+# 3. Test PHP
+DC exec backend php artisan test 2>&1 | tail -20
+DC exec backend vendor/bin/pint --test 2>&1 | tail -5
+
+# 4. Frontend không bị ảnh hưởng nhưng vẫn kiểm tra
+DC exec frontend npm run check 2>&1 | tail -10
+
+# 5. Lưới chắn phi tất định
+bash -c 'grep -rnE "rand::random|thread_rng|SystemTime::now|Instant::now" --include="*.rs" engine/worldos-core/src engine/worldos-grpc/src | grep -v "/rng\.rs:" | grep -v "build\.rs:" || echo SACH'
+```
+
+**Điều kiện đạt:**
+
+- [ ] Toàn bộ test Rust xanh, kể cả `test_tick_determinism` và `test_snapshot_reproducibility` cũ
+- [ ] Golden master cho cùng hash qua hai lần chạy tiến trình riêng biệt
+- [ ] Test PHP xanh, pint sạch
+- [ ] `npm run check` sạch (P0 không đổi contract nên phải sạch nguyên trạng)
+- [ ] Grep lưới chắn trả về `SACH`
+- [ ] `.dev_status.md` đã cập nhật
+
+**Kiểm chứng thủ công cuối** — chạy hai lần cùng seed qua API thật và so hash:
+
+```bash
+DC exec backend php artisan worldos:simulation-batch 1 --ticks=500 --chunk=500
+DC exec backend php artisan tinker --execute="\$u=\App\Modules\World\Models\Universe::find(1); echo md5(json_encode(\$u->state_vector));"
+# reset, chạy lại đúng seed đó, so md5 — phải giống hệt
+```
