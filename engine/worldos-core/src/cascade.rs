@@ -1,7 +1,7 @@
 //! Event-driven cascade: when Pressure > COLLAPSE_THRESHOLD, emit event and cascade Famine → Riots → Collapse.
 
 use crate::constants;
-use crate::rng::{rng, rng_bernoulli, rng_unit, STREAM_BLACK_SWAN, STREAM_CASCADE_HAZARD};
+use crate::rng::{rng, rng_bernoulli, rng_unit, STREAM_BLACK_SWAN, STREAM_CASCADE_HAZARD, STREAM_COSMOGENESIS};
 use crate::types::{CascadePhase, WorldConfig, UniverseState};
 use serde::{Serialize, Deserialize};
 
@@ -227,12 +227,20 @@ pub fn tick_with_cascade(
 
         // Phase 61: Spontaneous Birth Trigger (§V9)
         // Criteria: Peak Knowledge + Extreme Order + Structural Coherence
-        if state.zones[i].state.embodied_knowledge > 0.95 
-           && state.zones[i].state.entropy < 0.05 
+        if state.zones[i].state.embodied_knowledge > 0.95
+           && state.zones[i].state.entropy < 0.05
            && state.sci > 0.9 {
-            // Low probability check to prevent spawning too fast
-            let seed = (state.tick + i as u64) % 1000;
-            if seed == 0 {
+            // Low probability check to prevent spawning too fast.
+            // Doc 21 §8 / rng.rs: RNG tất định theo (seed, tick, zone_id, stream) — KHÔNG
+            // dùng bộ đếm chu kỳ cố định (bug cũ: `(tick+i) % 1000`, seed-independent và
+            // khoá theo chỉ số vòng lặp thay vì zone id bền vững). Tỉ lệ 1/1000 giữ nguyên.
+            if rng_bernoulli(
+                world_seed,
+                state.tick,
+                state.zones[i].id as u64,
+                STREAM_COSMOGENESIS,
+                1.0 / 1000.0,
+            ) {
                 events.push(SimEvent::Cosmogenesis);
                 state.scars.push(crate::types::StructuredScar {
                     tick: state.tick,
@@ -260,8 +268,16 @@ pub fn tick_with_cascade(
     if !state.zones.is_empty()
         && rng_bernoulli(world_seed, state.tick, 0, STREAM_BLACK_SWAN, BLACK_SWAN_PROB)
     {
-        let zone_idx =
-            (rng(world_seed, state.tick, 1, STREAM_BLACK_SWAN) % state.zones.len() as u64) as usize;
+        // Chọn zone theo id, không theo thứ tự lưu trữ trong Vec: cùng roll phải trúng
+        // cùng zone bất kể mảng `state.zones` bị sắp xếp lại. Sắp xếp id trước rồi lấy
+        // chỉ số roll — giữ nguyên phân bố đều trên đúng `zones.len()` zone hiện có, chỉ
+        // đổi ĐƯỜNG ánh xạ từ index sang id để không phụ thuộc thứ tự mảng.
+        let mut sorted_ids: Vec<u32> = state.zones.iter().map(|z| z.id).collect();
+        sorted_ids.sort_unstable();
+        let roll = rng(world_seed, state.tick, 1, STREAM_BLACK_SWAN) % sorted_ids.len() as u64;
+        let picked_id = sorted_ids[roll as usize];
+        let zone_idx = state.zones.iter().position(|z| z.id == picked_id)
+            .expect("picked_id được lấy từ chính state.zones nên luôn tồn tại");
         let shock_type = rng(world_seed, state.tick, 2, STREAM_BLACK_SWAN) % 3;
         state.zones[zone_idx].state.entropy = (state.zones[zone_idx].state.entropy + 0.2).min(1.0);
         state.zones[zone_idx].state.trauma = (state.zones[zone_idx].state.trauma + 0.15).min(1.0);
@@ -277,7 +293,7 @@ pub fn tick_with_cascade(
             category: "black_swan".to_string(),
             description: format!("Black Swan Event: {:?}", event),
             actor_id: None,
-            zone_id: Some(zone_idx as u32),
+            zone_id: Some(picked_id),
             caused_by_id: None,
             metadata: serde_json::json!({
                 "type": format!("{:?}", event),
@@ -541,5 +557,119 @@ mod tests {
             openness_a
         );
         assert_ne!(json_a, json_b, "toàn bộ state sau 200 tick giống hệt nhau");
+    }
+
+    /// Ghim điều kiện cổng Cosmogenesis (embodied_knowledge>0.95, entropy<0.05, sci>0.9)
+    /// mỗi tick TRƯỚC khi gọi `tick_with_cascade`, để cổng luôn mở và chỉ còn xúc xắc
+    /// Cosmogenesis quyết định có sự kiện hay không. `sci` được `global_update` tính lại
+    /// mỗi tick từ `material_stress` và `global_entropy` nên không ghim trực tiếp được —
+    /// ghim `material_stress = 0.0` và `entropy` thấp để nó tự đạt > 0.9.
+    fn cosmogenesis_hits(seed: u64, ticks: u64) -> Vec<u64> {
+        let world = seeded_world(seed);
+        let mut state = UniverseState::with_one_zone(1, 100.0);
+        let mut hits = Vec::new();
+        for _ in 0..ticks {
+            {
+                let z = &mut state.zones[0].state;
+                z.embodied_knowledge = 0.99;
+                z.entropy = 0.01;
+                z.material_stress = 0.0;
+            }
+            let events = tick_with_cascade(&mut state, &world, 20, None);
+            if events.iter().any(|e| matches!(e, SimEvent::Cosmogenesis)) {
+                hits.push(state.tick);
+            }
+        }
+        hits
+    }
+
+    /// HỒI QUY M5: Cosmogenesis phải là Bernoulli tất định theo (seed, tick, zone_id),
+    /// KHÔNG phải bộ đếm chu kỳ cố định `(tick + chỉ_số_vòng_lặp) % 1000`.
+    ///
+    /// Bug cũ hỏng theo hai cách một test phải bắt được CẢ HAI:
+    /// 1. Seed-independent: mọi seed cho ĐÚNG CÙNG một chuỗi tick cosmogenesis (vì công
+    ///    thức cũ không hề đọc world_seed).
+    /// 2. Chu kỳ cố định: khoảng cách giữa hai sự kiện liên tiếp luôn đúng 1000 (trừ tick
+    ///    khởi động), không biến thiên như một Bernoulli(1/1000) thật.
+    ///
+    /// Bite-check trên code CHƯA sửa (`(state.tick + i as u64) % 1000 == 0`, với zone đơn
+    /// nên `i = 0`): `cosmogenesis_hits(11, 5000)` và `cosmogenesis_hits(22, 5000)` cho
+    /// HỆT một danh sách `[1000, 2000, 3000, 4000, 5000]` — `assert_ne!` bên dưới FAIL.
+    /// (Xác nhận bằng chạy thực tế — xem báo cáo.)
+    #[test]
+    fn test_cosmogenesis_is_seed_dependent_with_irregular_gaps() {
+        const TICKS: u64 = 20_000;
+        let hits_a = cosmogenesis_hits(11, TICKS);
+        let hits_b = cosmogenesis_hits(22, TICKS);
+
+        // p=1/1000 trên 20k tick kỳ vọng ~20 lần; độ lệch chuẩn ~4.47. Ngưỡng 5 là biên an
+        // toàn rất xa dưới kỳ vọng, chỉ để bắt lỗi cấu hình fixture (gate không mở được).
+        assert!(hits_a.len() >= 5, "quá ít cosmogenesis để kết luận: {:?}", hits_a);
+        assert!(hits_b.len() >= 5, "quá ít cosmogenesis để kết luận: {:?}", hits_b);
+
+        assert_ne!(
+            hits_a, hits_b,
+            "hai seed khác nhau (11 và 22) cho ĐÚNG CÙNG chuỗi tick cosmogenesis {:?} \
+             — vẫn là bộ đếm chu kỳ cố định, seed không được dùng",
+            hits_a
+        );
+
+        let gaps: Vec<u64> = hits_a.windows(2).map(|w| w[1] - w[0]).collect();
+        let first = gaps[0];
+        assert!(
+            gaps.iter().any(|&g| g != first),
+            "mọi khoảng cách cosmogenesis đều bằng {} trên {:?} — vẫn là bộ đếm nhịp cố định 1000",
+            first, hits_a
+        );
+    }
+
+    /// HỒI QUY M5 (black swan): zone bị chọn phải theo ID, không theo thứ tự lưu trữ
+    /// trong `state.zones`. Xây hai state GIỐNG HỆT nhau về nội dung (cùng 2 zone id 3 và
+    /// 9) nhưng khai báo Vec theo thứ tự ngược nhau, chạy cùng seed — id của zone bị Black
+    /// Swan đánh trúng ở mỗi tick trùng phải KHỚP giữa hai thứ tự mảng.
+    #[test]
+    fn test_black_swan_target_is_order_independent_by_zone_id() {
+        fn build(order: [u32; 2]) -> UniverseState {
+            let mut s = UniverseState::new(1);
+            for &id in &order {
+                s.zones.push(ZoneStateSerial { id, state: ZoneState::new(100.0), neighbors: vec![] });
+            }
+            s
+        }
+
+        let world = seeded_world(2026);
+        let mut forward = build([3, 9]);
+        let mut reversed = build([9, 3]);
+
+        let mut forward_targets = Vec::new();
+        let mut reversed_targets = Vec::new();
+
+        // BLACK_SWAN_PROB = 1/10_000 (xem nhánh Black Swan phía trên) — cần nhiều tick để
+        // có đủ mẫu; 200_000 tick khớp với ngưỡng của test_black_swan_gaps_are_irregular.
+        for _ in 0..200_000u64 {
+            tick_with_cascade(&mut forward, &world, 20, None);
+            tick_with_cascade(&mut reversed, &world, 20, None);
+
+            // `tick_with_cascade` luôn ghi một scar "black_swan" ở đúng tick nó xảy ra
+            // (xem nhánh Black Swan phía trên) — đọc scar cuối cùng để biết zone bị đánh
+            // trúng mà không cần giữ lại `events` (đã bị bỏ qua ở lời gọi trên).
+            if let Some(sc) = forward.scars.last() {
+                if sc.tick == forward.tick && sc.category == "black_swan" {
+                    forward_targets.push((sc.tick, sc.zone_id));
+                }
+            }
+            if let Some(sc) = reversed.scars.last() {
+                if sc.tick == reversed.tick && sc.category == "black_swan" {
+                    reversed_targets.push((sc.tick, sc.zone_id));
+                }
+            }
+        }
+
+        assert!(forward_targets.len() >= 3, "quá ít black swan để kết luận: {:?}", forward_targets);
+        assert_eq!(
+            forward_targets, reversed_targets,
+            "đảo thứ tự khai báo zone trong Vec làm đổi zone bị Black Swan đánh trúng — \
+             vẫn chọn theo chỉ số mảng thay vì zone id"
+        );
     }
 }
