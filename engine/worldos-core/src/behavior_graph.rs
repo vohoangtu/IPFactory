@@ -148,7 +148,7 @@ mod tests {
     use super::*;
     use crate::types::EmotionField;
 
-    fn make_idle_node(id: usize, next_on_hunger: usize) -> BehaviorNode {
+    fn make_idle_node(id: u16, next_on_hunger: u16) -> BehaviorNode {
         BehaviorNode {
             id,
             action: None,
@@ -159,7 +159,7 @@ mod tests {
         }
     }
 
-    fn make_eat_node(id: usize, return_to: usize) -> BehaviorNode {
+    fn make_eat_node(id: u16, return_to: u16) -> BehaviorNode {
         BehaviorNode {
             id,
             action: Some(Action::Eat),
@@ -172,7 +172,7 @@ mod tests {
 
     #[test]
     fn test_production_behavior_engine() {
-        let engine = BehaviorGraphEngine::new(vec![
+        let mut engine = BehaviorGraphEngine::new(vec![
             make_idle_node(0, 1),
             make_eat_node(1, 0),
         ]);
@@ -193,7 +193,7 @@ mod tests {
 
     #[test]
     fn test_stays_in_idle_when_hunger_below_threshold() {
-        let engine = BehaviorGraphEngine::new(vec![
+        let mut engine = BehaviorGraphEngine::new(vec![
             make_idle_node(0, 1),
             make_eat_node(1, 0),
         ]);
@@ -209,7 +209,7 @@ mod tests {
 
     #[test]
     fn test_multiple_actors_independent_behavior() {
-        let engine = BehaviorGraphEngine::new(vec![
+        let mut engine = BehaviorGraphEngine::new(vec![
             make_idle_node(0, 1),
             make_eat_node(1, 0),
         ]);
@@ -228,7 +228,7 @@ mod tests {
 
     #[test]
     fn test_empty_graph_no_panic() {
-        let engine = BehaviorGraphEngine::new(vec![]);
+        let mut engine = BehaviorGraphEngine::new(vec![]);
         let mut table = ActorTable::new();
         table.push(1, 0);
         let context = BehaviorContext::default();
@@ -240,7 +240,7 @@ mod tests {
 
     #[test]
     fn test_single_node_graph_never_transitions() {
-        let engine = BehaviorGraphEngine::new(vec![
+        let mut engine = BehaviorGraphEngine::new(vec![
             BehaviorNode {
                 id: 0,
                 action: Some(Action::Eat),

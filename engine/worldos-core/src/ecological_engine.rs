@@ -135,9 +135,13 @@ mod tests {
         let engine = EcologicalEngine::new(0.3); // lower threshold
         let _event = engine.update(&mut zone);
 
-        // Tundra under extreme stress may shift to Steppe or stay Tundra.
-        // The important thing is it doesn't panic.
-        assert!(!matches!(zone.biome, Biome::__unused));
+        // Tundra dưới áp lực cực đại có thể chuyển hoặc giữ nguyên; điều bắt buộc là
+        // biome vẫn là một giá trị hợp lệ và resource_stress vẫn bị chặn.
+        assert!(matches!(
+            zone.biome,
+            Biome::Barren | Biome::Tundra | Biome::Forest | Biome::Steppe | Biome::Desert | Biome::Ocean
+        ));
+        assert!((0.0..=1.0).contains(&zone.eco_fields.resource_stress));
     }
 
     #[test]
