@@ -108,9 +108,10 @@ mod tests {
 
         engine.add_impulse(&mut context, 0, field(0.5, 0.0, 0.0, 0.2));
 
+        // fear = min(0.3 + 0.5, 1.0) = 0.8; trust = min(0.3 + 0.2, 1.0) = 0.5.
         let f = &context.emotion_fields[0];
-        assert!(f.fear > 0.7, "fear should increase from impulse, got {}", f.fear);
-        assert!(f.trust > 0.4, "trust should increase from impulse, got {}", f.trust);
+        assert!((f.fear - 0.8).abs() < 1e-6, "fear should increase from impulse, got {}", f.fear);
+        assert!((f.trust - 0.5).abs() < 1e-6, "trust should increase from impulse, got {}", f.trust);
     }
 
     #[test]
@@ -120,7 +121,12 @@ mod tests {
 
         engine.add_impulse(&mut context, 0, field(0.5, 0.0, 0.0, 0.0));
 
-        assert!(context.emotion_fields[0].fear <= 1.0, "impulse must clamp at 1.0");
+        // fear = min(0.9 + 0.5, 1.0) = 1.0 exactly.
+        assert!(
+            (context.emotion_fields[0].fear - 1.0).abs() < 1e-6,
+            "impulse must clamp at 1.0, got {}",
+            context.emotion_fields[0].fear
+        );
     }
 
     #[test]
