@@ -22,6 +22,26 @@ pub struct WorldConfig {
     pub sharding_config: Option<ShardMap>,
 }
 
+impl WorldConfig {
+    /// Seed tất định cho mọi lời gọi `crate::rng::*`.
+    ///
+    /// Ưu tiên `world_seed` do Laravel truyền xuống. Hỗ trợ cả số và chuỗi
+    /// (chuỗi băm bằng FNV-1a 64-bit). Khi không có, quay về
+    /// `world_id + universe_id` — giữ nguyên hành vi cũ để không làm vỡ
+    /// các vũ trụ đang chạy mà chưa gán seed.
+    pub fn seed_u64(&self, universe_id: u64) -> u64 {
+        match &self.world_seed {
+            Some(serde_json::Value::Number(n)) => n.as_u64().unwrap_or(0),
+            Some(serde_json::Value::String(s)) => s
+                .bytes()
+                .fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+                    (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3)
+                }),
+            _ => self.world_id.wrapping_add(universe_id),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UniverseState {
     pub universe_id: u64,
@@ -702,10 +722,40 @@ mod tests {
         z.structured_mass = 50.0;
         z.entropy = 0.5;
         z.update_material_stress();
-        
+
         // new formula weights: entropy(0.3), depletion(0.2), fragility(0.2), regional_scars(0.3)
         // 0.5*0.3 (entropy) + 0.5*0.2 (depletion) + 0.25*0.2 (fragility) + 0.0*0.3 (scars)
         // = 0.15 + 0.1 + 0.05 + 0.0 = 0.3
         assert!((z.material_stress - 0.3).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_seed_u64_from_number() {
+        let w = WorldConfig {
+            world_id: 5,
+            world_seed: Some(serde_json::json!(42)),
+            ..Default::default()
+        };
+        assert_eq!(w.seed_u64(99), 42);
+    }
+
+    #[test]
+    fn test_seed_u64_from_string_is_stable_and_distinct() {
+        let mk = |s: &str| WorldConfig {
+            world_id: 5,
+            world_seed: Some(serde_json::json!(s)),
+            ..Default::default()
+        };
+        let a = mk("alpha").seed_u64(1);
+        let b = mk("beta").seed_u64(1);
+        assert_eq!(a, mk("alpha").seed_u64(1), "cùng chuỗi phải cho cùng seed");
+        assert_ne!(a, b, "chuỗi khác phải cho seed khác");
+        assert_ne!(a, 0, "seed chuỗi không được suy biến về 0");
+    }
+
+    #[test]
+    fn test_seed_u64_fallback_uses_world_and_universe() {
+        let w = WorldConfig { world_id: 5, world_seed: None, ..Default::default() };
+        assert_eq!(w.seed_u64(7), 12);
     }
 }

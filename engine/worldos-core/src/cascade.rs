@@ -55,10 +55,7 @@ pub fn tick_with_cascade(
             / (1.0
                 + (-steepness_f64 * (p_f64 - threshold_f64)).exp());
         
-        let seed_u = match &world.world_seed {
-            Some(serde_json::Value::Number(n)) => n.as_u64().unwrap_or(0),
-            _ => world.world_id.wrapping_add(state.universe_id),
-        };
+        let seed_u = world.seed_u64(state.universe_id);
         let roll = ((seed_u
             .wrapping_add(state.tick)
             .wrapping_mul(31)
@@ -256,10 +253,7 @@ pub fn tick_with_cascade(
     }
 
     // Doc 21 §8: Black Swan / Rare Event — deterministic hash(seed, tick), low probability shock.
-    let seed_u = match &world.world_seed {
-        Some(serde_json::Value::Number(n)) => n.as_u64().unwrap_or(0),
-        _ => world.world_id.wrapping_add(state.universe_id),
-    };
+    let seed_u = world.seed_u64(state.universe_id);
     let h = seed_u
         .wrapping_add(state.tick)
         .wrapping_mul(31)
