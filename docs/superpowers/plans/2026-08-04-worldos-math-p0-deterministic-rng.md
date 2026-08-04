@@ -953,9 +953,16 @@ mod tests {
         s
     }
 
-    /// HỒI QUY phát hiện #1: các zone không được trôi văn hoá đồng pha.
+    /// HỒI QUY phát hiện #1: drift giữa các zone phải TRẢI RỘNG, không chỉ "khác nhau".
+    ///
+    /// ⚠️ Bản đầu của test này khẳng định `deltas.iter().any(|d| d != first)` — chỉ loại
+    /// trừ trường hợp mọi zone trôi ĐÚNG cùng một lượng. Hash cũ lệch các zone đi 0.0001:
+    /// khác nhau, nên assertion đó PASS dù bug còn nguyên. Đã kiểm chứng thực nghiệm.
+    ///
+    /// Đo bằng spread. Ngưỡng đo trên cả hai bản: hash cũ cho 0.000016,
+    /// RNG mới cho tối thiểu 0.00227 qua 3000 tick.
     #[test]
-    fn test_cultural_drift_is_not_synchronised_across_zones() {
+    fn test_cultural_drift_is_spread_across_zones() {
         let world = world_with_seed(12345);
         let mut state = state_with_zones(6);
         let before: Vec<f64> = state
@@ -968,29 +975,48 @@ mod tests {
             .map(|(i, z)| z.state.cultural.innovation_openness - before[i])
             .collect();
 
-        let first = deltas[0];
+        let max = deltas.iter().cloned().fold(f64::MIN, f64::max);
+        let min = deltas.iter().cloned().fold(f64::MAX, f64::min);
+        let spread = max - min;
         assert!(
-            deltas.iter().any(|d| (d - first).abs() > 1e-9),
-            "mọi zone trôi cùng một lượng {} — vẫn đồng pha", first
+            spread > 0.0005,
+            "drift chỉ trải trên {} giữa 6 zone — hash cũ cho 0.000016, tức vẫn đồng bộ",
+            spread
         );
     }
 
-    /// HỒI QUY phát hiện #1: trôi văn hoá qua các tick không được là dốc tuyến tính.
+    /// HỒI QUY phát hiện #1: drift theo thời gian không được là dốc tuyến tính.
+    ///
+    /// ⚠️ Bản đầu dùng cùng assertion "không phải mọi delta bằng nhau" — vô dụng, vì
+    /// một dốc tuyến tính có các delta BIẾN THIÊN đều. Sai phân bậc hai mới là thứ
+    /// phân biệt: đường thẳng cho bậc hai bằng 0.
+    ///
+    /// Ngưỡng đo trên cả hai bản: hash cũ chỉ 0.6% số sai phân bậc hai vượt 1e-4;
+    /// RNG mới cho 99%.
     #[test]
     fn test_cultural_drift_is_not_a_linear_ramp() {
+        const TICKS: usize = 2000;
         let world = world_with_seed(12345);
         let mut state = state_with_zones(1);
-        let mut deltas = Vec::new();
-        for _ in 0..16 {
+
+        let mut drift = Vec::with_capacity(TICKS);
+        for t in 0..TICKS {
+            state.tick = t as u64;
             let before = state.zones[0].state.cultural.innovation_openness;
             super::run(&mut state, &world, None);
-            deltas.push(state.zones[0].state.cultural.innovation_openness - before);
-            state.tick += 1;
+            drift.push(state.zones[0].state.cultural.innovation_openness - before);
         }
-        let first = deltas[0];
+
+        let curved = drift
+            .windows(3)
+            .filter(|w| (w[2] - 2.0 * w[1] + w[0]).abs() > 1e-4)
+            .count();
+        let fraction = curved as f64 / (drift.len() - 2) as f64;
+
         assert!(
-            deltas.iter().any(|d| (d - first).abs() > 1e-9),
-            "mọi tick trôi cùng lượng {} — vẫn là sóng răng cưa", first
+            fraction > 0.80,
+            "chỉ {:.3} số sai phân bậc hai khác 0 — dốc tuyến tính cho 0.006, tức vẫn là sóng răng cưa",
+            fraction
         );
     }
 
