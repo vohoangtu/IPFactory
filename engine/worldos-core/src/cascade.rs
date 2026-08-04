@@ -625,8 +625,17 @@ mod tests {
 
     /// HỒI QUY M5 (black swan): zone bị chọn phải theo ID, không theo thứ tự lưu trữ
     /// trong `state.zones`. Xây hai state GIỐNG HỆT nhau về nội dung (cùng 2 zone id 3 và
-    /// 9) nhưng khai báo Vec theo thứ tự ngược nhau, chạy cùng seed — id của zone bị Black
-    /// Swan đánh trúng ở mỗi tick trùng phải KHỚP giữa hai thứ tự mảng.
+    /// 9) nhưng khai báo Vec theo thứ tự ngược nhau, chạy cùng seed — ZONE THỰC SỰ bị Black
+    /// Swan tác động (đọc bằng cú nhảy entropy, không đọc `scar.zone_id`) phải KHỚP theo id
+    /// giữa hai thứ tự mảng.
+    ///
+    /// ⚠️ Bản đầu của test này đọc `scar.zone_id` (do `tick_with_cascade` tự ghi) để biết
+    /// zone bị trúng. Nhưng chính TRƯỜNG ĐÓ là nơi bug nằm: code cũ ghi
+    /// `zone_id: Some(zone_idx as u32)` — tức ghi THẲNG chỉ số mảng, không tra ngược ra id
+    /// thật. Vì `roll % zones.len()` không phụ thuộc thứ tự mảng, chỉ số roll ra giống hệt
+    /// nhau ở cả hai thứ tự — nên so sánh `zone_id` kiểu đó khớp nhau ngay cả trên code
+    /// CHƯA sửa, làm test không thể fail (đã xác nhận bằng chạy thực tế — xem báo cáo).
+    /// Sửa bằng cách đọc trực tiếp zone nào THỰC SỰ đổi entropy sau tick đó, tra theo id.
     #[test]
     fn test_black_swan_target_is_order_independent_by_zone_id() {
         fn build(order: [u32; 2]) -> UniverseState {
@@ -641,35 +650,48 @@ mod tests {
         let mut forward = build([3, 9]);
         let mut reversed = build([9, 3]);
 
-        let mut forward_targets = Vec::new();
-        let mut reversed_targets = Vec::new();
+        let mut forward_hits: Vec<(u64, u32)> = Vec::new();
+        let mut reversed_hits: Vec<(u64, u32)> = Vec::new();
 
         // BLACK_SWAN_PROB = 1/10_000 (xem nhánh Black Swan phía trên) — cần nhiều tick để
         // có đủ mẫu; 200_000 tick khớp với ngưỡng của test_black_swan_gaps_are_irregular.
         for _ in 0..200_000u64 {
+            // Ghim entropy thấp và material_stress = 0 mỗi tick trước khi gọi: (a) tránh
+            // cascade hazard tự nổ (loại nhiễu từ nguồn entropy khác Black Swan), và (b)
+            // tránh entropy bão hoà về 1.0 qua hàng trăm nghìn tick, khiến cú nhảy +0.2 của
+            // Black Swan không còn phát hiện được (bị `.min(1.0)` che mất).
+            for z in forward.zones.iter_mut() {
+                z.state.entropy = 0.1;
+                z.state.material_stress = 0.0;
+            }
+            for z in reversed.zones.iter_mut() {
+                z.state.entropy = 0.1;
+                z.state.material_stress = 0.0;
+            }
+
             tick_with_cascade(&mut forward, &world, 20, None);
             tick_with_cascade(&mut reversed, &world, 20, None);
 
-            // `tick_with_cascade` luôn ghi một scar "black_swan" ở đúng tick nó xảy ra
-            // (xem nhánh Black Swan phía trên) — đọc scar cuối cùng để biết zone bị đánh
-            // trúng mà không cần giữ lại `events` (đã bị bỏ qua ở lời gọi trên).
-            if let Some(sc) = forward.scars.last() {
-                if sc.tick == forward.tick && sc.category == "black_swan" {
-                    forward_targets.push((sc.tick, sc.zone_id));
+            // Black Swan cộng thẳng +0.2 vào entropy (xem nhánh phía trên); từ mốc ghim
+            // 0.1 + trôi nền nhỏ (ENTROPY_DRIFT_PER_TICK = 0.003), > 0.25 chỉ đạt được khi
+            // Black Swan trúng đúng zone đó trong tick này.
+            for z in &forward.zones {
+                if z.state.entropy > 0.25 {
+                    forward_hits.push((forward.tick, z.id));
                 }
             }
-            if let Some(sc) = reversed.scars.last() {
-                if sc.tick == reversed.tick && sc.category == "black_swan" {
-                    reversed_targets.push((sc.tick, sc.zone_id));
+            for z in &reversed.zones {
+                if z.state.entropy > 0.25 {
+                    reversed_hits.push((reversed.tick, z.id));
                 }
             }
         }
 
-        assert!(forward_targets.len() >= 3, "quá ít black swan để kết luận: {:?}", forward_targets);
+        assert!(forward_hits.len() >= 3, "quá ít black swan để kết luận: {:?}", forward_hits);
         assert_eq!(
-            forward_targets, reversed_targets,
-            "đảo thứ tự khai báo zone trong Vec làm đổi zone bị Black Swan đánh trúng — \
-             vẫn chọn theo chỉ số mảng thay vì zone id"
+            forward_hits, reversed_hits,
+            "đảo thứ tự khai báo zone trong Vec làm đổi zone (theo id) bị Black Swan đánh \
+             trúng — vẫn chọn theo chỉ số mảng thay vì zone id"
         );
     }
 }
