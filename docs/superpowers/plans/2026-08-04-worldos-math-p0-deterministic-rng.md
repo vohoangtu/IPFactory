@@ -1346,6 +1346,24 @@ streams, and zone identity is z.id rather than the loop index."
 
 ---
 
+> **Đính chính sau khi thực thi Task 4.** Hai test trong Task 4 ở trên đã được thay vì
+> chúng không bắt được bug:
+>
+> - `test_black_swan_gaps_vary` **PASS trên code lỗi**: 13/14 khoảng cách đúng 10304, một
+>   ngoại lệ 7984 (wrap ở 2^64) đủ thoả `any(g != first)`. Thay bằng
+>   `test_black_swan_gaps_are_irregular`, đo **mode share** của giá trị gap — metronome
+>   0.929, RNG mới 0.056–0.125 trên 10 seed, ngưỡng 0.30.
+> - `test_different_seeds_produce_different_histories` fail **sau khi sửa đúng**:
+>   `global_entropy` bão hoà bất kể seed. Một bản thay thế trung gian ghim áp lực để
+>   sigmoid = 0.5 cũng hỏng — `update_material_stress()` trong `local_update` tính lại
+>   `material_stress` sau khi ghim nên Π chỉ đạt 0.733. Bản cuối dựa vào trôi văn hoá có
+>   seed (tất định từ tick 0), khởi tạo trường ở 0.5 để drift âm không clamp về 0.
+>   Nó là **bất biến toàn kernel**, không phải vùng phủ hồi quy cho cascade.
+>
+> Code đã commit ở `0784f83` là nguồn chân lý; các khối test ở trên giữ nguyên làm dấu vết.
+
+---
+
 ## Task 5: Luồng `world_seed` xuống đường chạy actor (phía Rust)
 
 **Files:**
