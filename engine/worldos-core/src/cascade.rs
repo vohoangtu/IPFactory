@@ -1,6 +1,7 @@
 //! Event-driven cascade: when Pressure > COLLAPSE_THRESHOLD, emit event and cascade Famine → Riots → Collapse.
 
 use crate::constants;
+use crate::rng::{rng, rng_bernoulli, rng_unit, STREAM_BLACK_SWAN, STREAM_CASCADE_HAZARD};
 use crate::types::{CascadePhase, WorldConfig, UniverseState};
 use serde::{Serialize, Deserialize};
 
@@ -41,6 +42,7 @@ pub fn tick_with_cascade(
 ) -> Vec<SimEvent> {
     state.tick(world, macro_idx);
     let mut events = Vec::new();
+    let world_seed = world.seed_u64(state.universe_id);
 
     for i in 0..state.zones.len() {
         let p = state.pressure_at_zone(i, macro_idx);
@@ -55,14 +57,14 @@ pub fn tick_with_cascade(
             / (1.0
                 + (-steepness_f64 * (p_f64 - threshold_f64)).exp());
         
-        let seed_u = world.seed_u64(state.universe_id);
-        let roll = ((seed_u
-            .wrapping_add(state.tick)
-            .wrapping_mul(31)
-            .wrapping_add(i as u64)
-            .wrapping_mul(0x9e3779b97f4a7c15)
-            % 10000) as f64)
-            / 10000.0;
+        // Xúc xắc hazard tất định. Định danh zone dùng z.id (bền vững), không dùng
+        // chỉ số vòng lặp. Xem WORLDOS_MATHEMATICAL_MODEL.md §8.4.
+        let roll = rng_unit(
+            world_seed,
+            state.tick,
+            state.zones[i].id as u64,
+            STREAM_CASCADE_HAZARD,
+        );
 
         if p >= constants::COLLAPSE_THRESHOLD && roll < p_transition {
             // Advance cascade: Normal → Famine → Riots → Collapse (probabilistic)
@@ -252,16 +254,15 @@ pub fn tick_with_cascade(
         events.push(SimEvent::MetaCycle);
     }
 
-    // Doc 21 §8: Black Swan / Rare Event — deterministic hash(seed, tick), low probability shock.
-    let seed_u = world.seed_u64(state.universe_id);
-    let h = seed_u
-        .wrapping_add(state.tick)
-        .wrapping_mul(31)
-        .wrapping_add(state.universe_id)
-        .wrapping_mul(0x9e3779b97f4a7c15);
-    if h % 10000 == 1 && !state.zones.is_empty() {
-        let zone_idx = ((h / 10000) as usize) % state.zones.len();
-        let shock_type = (h / 10000) % 3;
+    // Doc 21 §8: Black Swan — Bernoulli thật. Công thức cũ cho đúng 10304 tick một lần
+    // trên mọi seed. Xem WORLDOS_MATHEMATICAL_MODEL.md §8.3.
+    const BLACK_SWAN_PROB: f64 = 1.0 / 10_000.0;
+    if !state.zones.is_empty()
+        && rng_bernoulli(world_seed, state.tick, 0, STREAM_BLACK_SWAN, BLACK_SWAN_PROB)
+    {
+        let zone_idx =
+            (rng(world_seed, state.tick, 1, STREAM_BLACK_SWAN) % state.zones.len() as u64) as usize;
+        let shock_type = rng(world_seed, state.tick, 2, STREAM_BLACK_SWAN) % 3;
         state.zones[zone_idx].state.entropy = (state.zones[zone_idx].state.entropy + 0.2).min(1.0);
         state.zones[zone_idx].state.trauma = (state.zones[zone_idx].state.trauma + 0.15).min(1.0);
         state.zones[zone_idx].state.update_material_stress();
@@ -350,5 +351,135 @@ mod tests {
         assert!(seen_famine, "With high pressure, Famine should eventually occur");
         assert!(seen_riots, "With high pressure, Riots should eventually occur");
         assert!(seen_collapse, "With high pressure, Collapse should eventually occur");
+    }
+
+    fn seeded_world(seed: u64) -> WorldConfig {
+        WorldConfig {
+            world_id: 1,
+            world_seed: Some(serde_json::json!(seed)),
+            ..Default::default()
+        }
+    }
+
+    /// HỒI QUY phát hiện #3: khoảng cách giữa các black swan phải KHÔNG ĐỀU.
+    ///
+    /// ⚠️ Bản đầu chỉ khẳng định "không phải mọi khoảng cách bằng nhau". Công thức cũ
+    /// cho 13/14 khoảng cách đúng 10304 cộng đúng một ngoại lệ 7984 (do wrap ở 2^64) —
+    /// đủ để PASS dù metronome còn nguyên. Đã kiểm chứng thực nghiệm.
+    ///
+    /// Đo bằng "mode share": tỉ lệ khoảng cách trùng với giá trị phổ biến nhất.
+    /// Metronome cho 0.929; RNG mới cho 0.056–0.125 trên 10 seed. Ngưỡng 0.30.
+    #[test]
+    fn test_black_swan_gaps_are_irregular() {
+        use std::collections::HashMap;
+
+        let world = seeded_world(2026);
+        let mut state = UniverseState::with_one_zone(1, 100.0);
+
+        let mut hits = Vec::new();
+        for _ in 0..150_000u64 {
+            let events = tick_with_cascade(&mut state, &world, 20, None);
+            if events.iter().any(|e| {
+                matches!(
+                    e,
+                    SimEvent::BlackSwanMeteor | SimEvent::BlackSwanPlague | SimEvent::BlackSwanProphet
+                )
+            }) {
+                hits.push(state.tick);
+            }
+        }
+
+        assert!(hits.len() >= 6, "quá ít black swan để kết luận: {}", hits.len());
+        let gaps: Vec<u64> = hits.windows(2).map(|w| w[1] - w[0]).collect();
+
+        let mut counts: HashMap<u64, usize> = HashMap::new();
+        for g in &gaps {
+            *counts.entry(*g).or_insert(0) += 1;
+        }
+        let mode = *counts.values().max().unwrap();
+        let share = mode as f64 / gaps.len() as f64;
+
+        assert!(
+            share < 0.30,
+            "{:.3} số khoảng cách trùng một giá trị (gaps={:?}) — metronome cho 0.929",
+            share, gaps
+        );
+    }
+
+    /// HỒI QUY phát hiện #4: xúc xắc hazard không được là dãy có bước cố định.
+    #[test]
+    fn test_hazard_rolls_are_not_an_arithmetic_progression() {
+        use crate::rng::{rng_unit, STREAM_CASCADE_HAZARD};
+        let rolls: Vec<f64> = (0..32u64)
+            .map(|t| rng_unit(2026, t, 0, STREAM_CASCADE_HAZARD))
+            .collect();
+        let deltas: Vec<f64> = rolls
+            .windows(2)
+            .map(|w| (w[1] - w[0] + 1.0) % 1.0)
+            .collect();
+        let first = deltas[0];
+        assert!(
+            deltas.iter().any(|d| (d - first).abs() > 1e-6),
+            "bước giữa các lần tung đều bằng {} — vẫn là dãy Weyl", first
+        );
+    }
+
+    /// Cùng seed → cùng quỹ đạo. Đây là bất biến trung tâm của P0.
+    #[test]
+    fn test_same_seed_reproduces_exactly() {
+        let world = seeded_world(777);
+        let mut a = UniverseState::with_one_zone(1, 100.0);
+        let mut b = UniverseState::with_one_zone(1, 100.0);
+        for _ in 0..500 {
+            tick_with_cascade(&mut a, &world, 20, None);
+            tick_with_cascade(&mut b, &world, 20, None);
+        }
+        assert_eq!(a.global_entropy, b.global_entropy);
+        assert_eq!(a.sci, b.sci);
+        assert_eq!(a.scars.len(), b.scars.len());
+    }
+
+    /// Bất biến toàn kernel: hai seed khác nhau phải cho lịch sử khác nhau.
+    ///
+    /// ⚠️ Đây KHÔNG phải test hồi quy riêng cho cascade — code cũ cũng đọc `world_seed`.
+    /// Nó canh một bất biến rộng hơn: seed phải thực sự lan vào trạng thái.
+    ///
+    /// Hai bản trước đều hỏng vì chọn sai đại lượng quan sát. Bản đầu so `global_entropy`
+    /// và `scars.len()` — cả hai bão hoà về cùng giá trị bất kể seed, nên chỉ còn nhánh
+    /// black swan (p=1e-4) phân biệt được, cho ~70% xác suất fail oan. Bản thứ hai ghim
+    /// áp lực để sigmoid = 0.5, nhưng `update_material_stress()` trong `local_update`
+    /// tính lại `material_stress` sau khi ghim, nên Π chỉ đạt 0.733 và nhánh hazard không
+    /// bao giờ được vào.
+    ///
+    /// Bản này dựa vào trôi văn hoá — có seed, áp ngay từ tick đầu, hoàn toàn tất định.
+    /// Khởi tạo ở 0.5 để drift âm không bị clamp về 0 cho cả hai seed.
+    #[test]
+    fn test_different_seeds_produce_different_histories() {
+        fn history(seed: u64) -> (f64, String) {
+            let world = seeded_world(seed);
+            let mut state = UniverseState::with_one_zone(1, 100.0);
+            {
+                let c = &mut state.zones[0].state.cultural;
+                c.innovation_openness = 0.5;
+                c.myth_belief = 0.5;
+            }
+            for _ in 0..200 {
+                tick_with_cascade(&mut state, &world, 20, None);
+            }
+            (
+                state.zones[0].state.cultural.innovation_openness,
+                serde_json::to_string(&state).expect("state phải serialize được"),
+            )
+        }
+
+        let (openness_a, json_a) = history(1);
+        let (openness_b, json_b) = history(2);
+
+        assert_ne!(
+            openness_a, openness_b,
+            "trôi văn hoá giống hệt nhau ({}) — seed không lan vào trạng thái",
+            openness_a
+        );
+        assert_ne!(json_a, json_b, "toàn bộ state sau 200 tick giống hệt nhau");
     }
 }
