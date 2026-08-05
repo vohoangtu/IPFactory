@@ -120,11 +120,15 @@ class GrpcRequestBuilder
         return $request;
     }
 
-    public function buildEvaluateRulesRequest(array $state, ?string $rulesDsl = null): EvaluateRulesRequest
+    /**
+     * @param int $worldSeed Seed tất định của universe. 0 = chưa gán; engine coi như seed 0.
+     */
+    public function buildEvaluateRulesRequest(array $state, ?string $rulesDsl = null, int $worldSeed = 0): EvaluateRulesRequest
     {
         $request = new EvaluateRulesRequest();
         $request->setStateJson(json_encode($state));
         $request->setRulesDsl($rulesDsl ?? '');
+        $request->setWorldSeed($worldSeed);
 
         return $request;
     }

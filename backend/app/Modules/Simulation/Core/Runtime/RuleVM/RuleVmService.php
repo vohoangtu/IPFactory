@@ -84,7 +84,7 @@ class RuleVmService implements \App\Contracts\RuleVmInterface
     public function evaluateRawState(array $rawState, string $dsl): array
     {
         if (empty($dsl)) return ['ok' => false, 'state' => [], 'error_message' => 'empty DSL'];
-        $result = $this->engine->evaluateRules($rawState, $dsl);
+        $result = $this->engine->evaluateRules($rawState, $dsl, (int) ($rawState['world_seed'] ?? 0));
         return $result ?? ['ok' => false, 'state' => []];
     }
 
@@ -102,15 +102,16 @@ class RuleVmService implements \App\Contracts\RuleVmInterface
 
         $dsl = $payload->getRawContent();
         $rawState = array_merge($this->buildRawStateFromManifold($state, $tick), $context);
-        
+        $worldSeed = (int) ($rawState['world_seed'] ?? 0);
+
         $cacheService = app(CausalCacheService::class);
-        $result = $cacheService->remember($rawState, $dsl, function() use ($rawState, $dsl) {
+        $result = $cacheService->remember($rawState, $dsl, function() use ($rawState, $dsl, $worldSeed) {
              // Rust-compatibility: force empty arrays to objects
              $state = $rawState;
              if (isset($state['axioms']) && empty($state['axioms'])) $state['axioms'] = (object)[];
              if (isset($state['fields']) && empty($state['fields'])) $state['fields'] = (object)[];
-             
-             return $this->engine->evaluateRules($rawState, $dsl);
+
+             return $this->engine->evaluateRules($rawState, $dsl, $worldSeed);
         });
 
         if (! ($result['ok'] ?? false)) {
@@ -237,6 +238,10 @@ class RuleVmService implements \App\Contracts\RuleVmInterface
         return [
             'tick' => $tick,
             'universe_id' => (int) $state->get('universe_id', 0),
+            // Seed tất định của universe (StateLoader nạp từ cột universes.seed).
+            // Không có seed → 0: engine vẫn chạy, nhưng mọi universe rút chung
+            // một chuỗi `chance`.
+            'world_seed' => (int) $state->get('world_seed', 0),
             'entropy' => (float) $state->get('entropy', 0.5),
             'stability_index' => (float) $state->get('stability_index', 0.5),
             'fields' => $fields,

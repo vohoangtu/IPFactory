@@ -181,12 +181,13 @@ class HttpSimulationEngineClient implements SimulationEngineClientInterface
         return $response->json();
     }
 
-    public function evaluateRules(array $state, ?string $rulesDsl = null): array
+    public function evaluateRules(array $state, ?string $rulesDsl = null, int $worldSeed = 0): array
     {
         $url = rtrim($this->baseUrl, '/').'/evaluate-rules';
         $payload = [
             'state' => $state,
             'rules_dsl' => $rulesDsl,
+            'world_seed' => $worldSeed,
         ];
 
         try {

@@ -6,11 +6,16 @@ namespace Tests\Unit\Simulation;
 
 use App\Contracts\SimulationEngineClientInterface;
 use App\Modules\Intelligence\Entities\ActorEntity;
+use App\Modules\Simulation\Core\Runtime\RuleVM\DslPayload;
+use App\Modules\Simulation\Core\Runtime\RuleVM\EffectExecutor;
+use App\Modules\Simulation\Core\Runtime\RuleVM\RuleVmService;
 use App\Modules\Simulation\Core\Runtime\Stages\VectorizedActorStage;
 use App\Modules\Simulation\Core\Runtime\State\StateManager;
 use App\Modules\Simulation\Core\Runtime\State\WorldState;
 use App\Modules\Simulation\Services\Core\FfiActorEngine;
 use App\Modules\Simulation\Services\Core\Grpc\GrpcRequestBuilder;
+use App\Modules\Simulation\Services\Core\RuleMutationService;
+use App\Modules\Simulation\Services\Cosmology\AxiomRegistry;
 use App\Modules\World\Models\Universe;
 use Tests\TestCase;
 
@@ -128,6 +133,59 @@ final class WorldSeedPropagationTest extends TestCase
         $this->assertSame(0, $capturedSeed, 'Missing Universe::$seed must fall back to 0, not null or a fatal error');
     }
 
+    // ------------------------------------------------------------------
+    // Rules-DSL path. EvaluateRulesRequest.world_seed (field 3) has existed
+    // on the wire since the P0 branch, but buildEvaluateRulesRequest()
+    // never set it and nothing upstream carried a seed — so every universe
+    // evaluated its rules under seed 0 and a `chance` gate drew the same
+    // sequence everywhere. These tests pin the whole chain:
+    // WorldState['world_seed'] → RuleVmService → engine client.
+    // ------------------------------------------------------------------
+
+    public function test_rule_vm_forwards_world_seed_from_state_to_engine(): void
+    {
+        $capturedSeed = null;
+        $service = $this->buildRuleVmService(function (int $worldSeed) use (&$capturedSeed) {
+            $capturedSeed = $worldSeed;
+        });
+
+        // entropy > 0.9 makes CausalCacheService bypass its cache, so the
+        // spy sees the real call rather than a memoised result.
+        $state = new WorldState(['universe_id' => 5, 'world_seed' => 4242, 'entropy' => 0.95]);
+
+        $service->evaluateWithResults($state, new DslPayload('rule r { }'), 10);
+
+        $this->assertSame(4242, $capturedSeed, 'RuleVmService must forward the state world_seed to evaluateRules()');
+    }
+
+    public function test_rule_vm_world_seed_defaults_to_zero_when_state_has_none(): void
+    {
+        $capturedSeed = null;
+        $service = $this->buildRuleVmService(function (int $worldSeed) use (&$capturedSeed) {
+            $capturedSeed = $worldSeed;
+        });
+
+        $state = new WorldState(['universe_id' => 6, 'entropy' => 0.95]);
+
+        $service->evaluateWithResults($state, new DslPayload('rule r { }'), 10);
+
+        $this->assertSame(0, $capturedSeed, 'a state with no world_seed must fall back to 0, not null');
+    }
+
+    /**
+     * Wires the real RuleVmService against a spy engine client that records
+     * the worldSeed argument evaluateRules() was called with.
+     */
+    private function buildRuleVmService(callable $onEvaluateRules): RuleVmService
+    {
+        return new RuleVmService(
+            $this->buildSpyClient(fn () => null, $onEvaluateRules),
+            app(AxiomRegistry::class),
+            app(EffectExecutor::class),
+            app(RuleMutationService::class),
+        );
+    }
+
     /**
      * Wires a VectorizedActorStage with one alive actor and a spy
      * SimulationEngineClientInterface that records the ($tick, $worldSeed)
@@ -150,8 +208,20 @@ final class WorldSeedPropagationTest extends TestCase
         $stateManager = $this->createMock(StateManager::class);
         $stateManager->method('get')->willReturn($state);
 
-        $spyClient = new class ($onProcessActorsSoa) implements SimulationEngineClientInterface {
-            public function __construct(private $onProcessActorsSoa)
+        $ffiActorEngine = new FfiActorEngine($this->buildSpyClient($onProcessActorsSoa, fn () => null));
+
+        return new VectorizedActorStage($ffiActorEngine, $stateManager);
+    }
+
+    /**
+     * A spy SimulationEngineClientInterface: records what processActorsSoa()
+     * and evaluateRules() were called with, returns the minimum shape each
+     * caller needs.
+     */
+    private function buildSpyClient(callable $onProcessActorsSoa, callable $onEvaluateRules): SimulationEngineClientInterface
+    {
+        return new class ($onProcessActorsSoa, $onEvaluateRules) implements SimulationEngineClientInterface {
+            public function __construct(private $onProcessActorsSoa, private $onEvaluateRules)
             {
             }
 
@@ -175,8 +245,10 @@ final class WorldSeedPropagationTest extends TestCase
                 return [];
             }
 
-            public function evaluateRules(array $state, ?string $rulesDsl = null): array
+            public function evaluateRules(array $state, ?string $rulesDsl = null, int $worldSeed = 0): array
             {
+                ($this->onEvaluateRules)($worldSeed);
+
                 return ['ok' => true, 'outputs' => []];
             }
 
@@ -238,9 +310,5 @@ final class WorldSeedPropagationTest extends TestCase
                 return 1.0;
             }
         };
-
-        $ffiActorEngine = new FfiActorEngine($spyClient);
-
-        return new VectorizedActorStage($ffiActorEngine, $stateManager);
     }
 }

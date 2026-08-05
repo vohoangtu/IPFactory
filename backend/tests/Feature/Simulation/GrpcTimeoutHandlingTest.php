@@ -256,7 +256,7 @@ class GrpcTimeoutHandlingTest extends TestCase
             {
                 return [];
             }
-            public function evaluateRules(array $state, ?string $rulesDsl = null): array
+            public function evaluateRules(array $state, ?string $rulesDsl = null, int $worldSeed = 0): array
             {
                 return ['ok' => true, 'outputs' => [], 'error_message' => null];
             }
@@ -390,7 +390,7 @@ class GrpcTimeoutHandlingTest extends TestCase
                 return [];
             }
 
-            public function evaluateRules(array $state, ?string $rulesDsl = null): array
+            public function evaluateRules(array $state, ?string $rulesDsl = null, int $worldSeed = 0): array
             {
                 return ['ok' => true, 'outputs' => [], 'error_message' => null];
             }

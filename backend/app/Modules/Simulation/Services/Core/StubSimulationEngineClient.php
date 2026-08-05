@@ -71,7 +71,7 @@ class StubSimulationEngineClient implements SimulationEngineClientInterface
         ];
     }
 
-    public function evaluateRules(array $state, ?string $rulesDsl = null): array
+    public function evaluateRules(array $state, ?string $rulesDsl = null, int $worldSeed = 0): array
     {
         $outputs = [];
 

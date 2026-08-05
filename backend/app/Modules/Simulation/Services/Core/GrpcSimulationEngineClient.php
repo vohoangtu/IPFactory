@@ -73,9 +73,9 @@ class GrpcSimulationEngineClient implements SimulationEngineClientInterface
         return $this->responseParser->parseTrajectoryAnalysisResponse($response, $status);
     }
 
-    public function evaluateRules(array $state, ?string $rulesDsl = null): array
+    public function evaluateRules(array $state, ?string $rulesDsl = null, int $worldSeed = 0): array
     {
-        $request = $this->requestBuilder->buildEvaluateRulesRequest($state, $rulesDsl);
+        $request = $this->requestBuilder->buildEvaluateRulesRequest($state, $rulesDsl, $worldSeed);
 
         list($response, $status) = $this->connectionManager->getClient()
             ->EvaluateRules($request, [], $this->connectionManager->getOptions())

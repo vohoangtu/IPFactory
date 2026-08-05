@@ -46,6 +46,11 @@ class StateLoader
         // Phase 11: Sync tech_level from Universe level (int -> float 0.0-1.0 mapping)
         $data['tech_level'] = (float) ($universe->level ?? 1) / 10.0;
 
+        // P0: Seed tất định của universe. Đặt SAU khi đọc state_vector để bản
+        // sao cũ nằm trong state_vector (StateWriter ghi cả WorldState xuống)
+        // không đè được giá trị thật ở cột universes.seed.
+        $data['world_seed'] = (int) ($universe->seed ?? 0);
+
         $state = new WorldState($data);
 
         // Load active actors into the state pooled collection

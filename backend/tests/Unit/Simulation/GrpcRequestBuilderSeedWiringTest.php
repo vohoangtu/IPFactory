@@ -65,6 +65,38 @@ final class GrpcRequestBuilderSeedWiringTest extends TestCase
         );
     }
 
+    public function test_build_evaluate_rules_request_sets_world_seed(): void
+    {
+        $builder = app(GrpcRequestBuilder::class);
+
+        $request = $builder->buildEvaluateRulesRequest(
+            state: ['tick' => 5, 'universe_id' => 2],
+            rulesDsl: 'rule r { when true then event "x" }',
+            worldSeed: 987654,
+        );
+
+        $this->assertSame(
+            987654,
+            $request->getWorldSeed(),
+            'EvaluateRulesRequest.world_seed (field 3) exists on the wire but was never set — '.
+            'every universe shared seed 0, so the rules DSL `chance` gate drew the same '.
+            'sequence in every universe'
+        );
+    }
+
+    public function test_build_evaluate_rules_request_defaults_world_seed_to_zero(): void
+    {
+        $builder = app(GrpcRequestBuilder::class);
+
+        $request = $builder->buildEvaluateRulesRequest(['tick' => 5]);
+
+        $this->assertSame(
+            0,
+            $request->getWorldSeed(),
+            'callers that have no seed to give must leave the field at the proto default'
+        );
+    }
+
     public function test_build_batch_advance_request_propagates_world_config_per_item(): void
     {
         $builder = app(GrpcRequestBuilder::class);
