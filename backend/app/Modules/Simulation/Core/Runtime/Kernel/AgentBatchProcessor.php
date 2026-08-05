@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace App\Modules\Simulation\Core\Runtime\Kernel;
 
-use App\Modules\World\Models\Universe;
-
 use App\Modules\Psychology\Dsl\BehaviorDslLoader;
 use App\Modules\Simulation\Core\Runtime\State\WorldState;
+use App\Modules\World\Models\Universe;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -33,6 +32,11 @@ class AgentBatchProcessor
         // shard and process (same logic as old finalizeNarrativeEmergence but at START)
         $universe = \App\Modules\World\Models\Universe::find($universeId);
         $isObserved = (float) ($universe->observation_load ?? 0.0) > 0.5;
+        // P0 deterministic RNG: universes.seed is the canonical per-universe seed already
+        // consumed by every other deterministic PHP-side engine (ActorStage, RuleStage,
+        // PhysicsStage, TickContext, ...). Reuse it here so the Rust actor SoA path draws
+        // from the same seed space instead of a disconnected one.
+        $worldSeed = (int) ($universe->seed ?? 0);
 
         $factionRelations = \App\Modules\World\Models\FactionRelation::all()->toArray();
         $beliefDefinitions = \App\Modules\World\Models\Belief::all()->map(function ($b) {
@@ -48,14 +52,14 @@ class AgentBatchProcessor
         $actorBatches = array_chunk($actors, (int) ceil(count($actors) / $shardCount));
 
         foreach ($actorBatches as $batchIdx => $batchActors) {
-            $this->processAgentBatch($universeId, $tick, $batchActors, $state, $isObserved, $factionRelations, $beliefDefinitions, $techDefinitions, $pastScars);
+            $this->processAgentBatch($universeId, $tick, $worldSeed, $batchActors, $state, $isObserved, $factionRelations, $beliefDefinitions, $techDefinitions, $pastScars);
         }
     }
 
     /**
      * Process a single batch of actors (Shard) via gRPC.
      */
-    private function processAgentBatch(int $universeId, int $tick, array $actors, WorldState $state, bool $isObserved = false, array $factionRelations = [], array $beliefDefinitions = [], array $techDefinitions = [], array $pastScars = []): void
+    private function processAgentBatch(int $universeId, int $tick, int $worldSeed, array $actors, WorldState $state, bool $isObserved = false, array $factionRelations = [], array $beliefDefinitions = [], array $techDefinitions = [], array $pastScars = []): void
     {
         $ids = [];
         $zoneIds = [];
@@ -150,6 +154,7 @@ class AgentBatchProcessor
 
             $result = $client->processActorsSoa(
                 tick: $tick,
+                worldSeed: $worldSeed,
                 ids: $ids,
                 zoneIds: $zoneIds,
                 hunger: $hunger,

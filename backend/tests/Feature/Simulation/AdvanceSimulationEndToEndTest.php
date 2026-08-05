@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace Tests\Feature\Simulation;
 
 use App\Contracts\SimulationEngineClientInterface;
-use App\Modules\World\Models\Multiverse;
-use App\Modules\World\Models\Universe;
-use App\Modules\Simulation\Models\UniverseSnapshot;
-use App\Modules\World\Models\World;
+use App\Modules\Institutions\Contracts\InstitutionalRepositoryInterface;
+use App\Modules\Intelligence\Contracts\ActorRepositoryInterface;
 use App\Modules\Simulation\Actions\AdvanceSimulationAction;
 use App\Modules\Simulation\Core\Runtime\State\StateWriter;
-use App\Modules\Intelligence\Contracts\ActorRepositoryInterface;
-use App\Modules\Institutions\Contracts\InstitutionalRepositoryInterface;
+use App\Modules\Simulation\Models\UniverseSnapshot;
+use App\Modules\World\Models\Multiverse;
+use App\Modules\World\Models\Universe;
+use App\Modules\World\Models\World;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Mockery;
@@ -217,7 +217,7 @@ class AdvanceSimulationEndToEndTest extends TestCase
     public function test_multi_tick_advance_calls_engine_per_tick(): void
     {
         $callCount = 0;
-        $mockEngine = new class($this->universe->id, $callCount) implements SimulationEngineClientInterface {
+        $mockEngine = new class ($this->universe->id, $callCount) implements SimulationEngineClientInterface {
             private int $uid;
             /** @var int */
             private int $callCount;
@@ -248,15 +248,42 @@ class AdvanceSimulationEndToEndTest extends TestCase
                 ];
             }
 
-            public function merge(string $stateA, string $stateB): array { return ['ok' => true]; }
-            public function batchAdvance(array $requests): array { return ['responses' => []]; }
-            public function analyzeTrajectory(array $points, float $threshold = 0.1): array { return []; }
-            public function evaluateRules(array $state, ?string $rulesDsl = null): array { return ['ok' => true, 'outputs' => [], 'error_message' => null]; }
-            public function processActorsSoa(int $tick, array $ids, array $zoneIds, array $hunger, array $energy, array $fear, array $trauma, array $heroicTypes, array $lineageIds, array $memes, array $traitsMatrix, array $behaviorStates = [], array $behaviorGraphs = [], array $archetypes = [], array $socialGraph = [], array $edicts = [], array $factionIds = [], array $factionLoyalty = [], bool $isObserved = false, array $narrativeContext = [], array $factionRelations = [], array $beliefDefinitions = [], array $beliefAlignments = [], array $techDefinitions = [], array $actorTechLevels = []): array { return ['ok' => true, 'outputs' => []]; }
-            public function processFieldsV7(array $fields, array $neighborCounts, array $neighborOffsets, array $neighbors, float $diffusionRate, float $preservationRate): array { return ['ok' => true]; }
-            public function computeMetabolismGrid(array $populations, array $biomasses, array $industries, float $efficiency, float $baseEnergy): array { return ['ok' => true]; }
-            public function calculateVocationAlignment(array $actorMotivation, array $targetProfile): float { return 0.5; }
-            public function getCombinedGravity(array $rulesets): float { return 0.5; }
+            public function merge(string $stateA, string $stateB): array
+            {
+                return ['ok' => true];
+            }
+            public function batchAdvance(array $requests): array
+            {
+                return ['responses' => []];
+            }
+            public function analyzeTrajectory(array $points, float $threshold = 0.1): array
+            {
+                return [];
+            }
+            public function evaluateRules(array $state, ?string $rulesDsl = null, int $worldSeed = 0): array
+            {
+                return ['ok' => true, 'outputs' => [], 'error_message' => null];
+            }
+            public function processActorsSoa(int $tick, int $worldSeed, array $ids, array $zoneIds, array $hunger, array $energy, array $fear, array $trauma, array $heroicTypes, array $lineageIds, array $memes, array $traitsMatrix, array $behaviorStates = [], array $behaviorGraphs = [], array $archetypes = [], array $socialGraph = [], array $edicts = [], array $factionIds = [], array $factionLoyalty = [], bool $isObserved = false, array $narrativeContext = [], array $factionRelations = [], array $beliefDefinitions = [], array $beliefAlignments = [], array $techDefinitions = [], array $actorTechLevels = []): array
+            {
+                return ['ok' => true, 'outputs' => []];
+            }
+            public function processFieldsV7(array $fields, array $neighborCounts, array $neighborOffsets, array $neighbors, float $diffusionRate, float $preservationRate): array
+            {
+                return ['ok' => true];
+            }
+            public function computeMetabolismGrid(array $populations, array $biomasses, array $industries, float $efficiency, float $baseEnergy): array
+            {
+                return ['ok' => true];
+            }
+            public function calculateVocationAlignment(array $actorMotivation, array $targetProfile): float
+            {
+                return 0.5;
+            }
+            public function getCombinedGravity(array $rulesets): float
+            {
+                return 0.5;
+            }
         };
 
         $this->app->instance(SimulationEngineClientInterface::class, $mockEngine);
@@ -309,7 +336,7 @@ class AdvanceSimulationEndToEndTest extends TestCase
     private function bindMockEngine(array $response): void
     {
         $uid = $this->universe->id;
-        $mockEngine = new class($uid, $response) implements SimulationEngineClientInterface {
+        $mockEngine = new class ($uid, $response) implements SimulationEngineClientInterface {
             public function __construct(
                 private readonly int $uid,
                 private readonly array $response,
@@ -336,35 +363,59 @@ class AdvanceSimulationEndToEndTest extends TestCase
                 return [];
             }
 
-            public function evaluateRules(array $state, ?string $rulesDsl = null): array
+            public function evaluateRules(array $state, ?string $rulesDsl = null, int $worldSeed = 0): array
             {
                 return ['ok' => true, 'outputs' => [], 'error_message' => null];
             }
 
             public function processActorsSoa(
-                int $tick, array $ids, array $zoneIds, array $hunger, array $energy,
-                array $fear, array $trauma, array $heroicTypes, array $lineageIds,
-                array $memes, array $traitsMatrix, array $behaviorStates = [],
-                array $behaviorGraphs = [], array $archetypes = [], array $socialGraph = [],
-                array $edicts = [], array $factionIds = [], array $factionLoyalty = [],
-                bool $isObserved = false, array $narrativeContext = [],
-                array $factionRelations = [], array $beliefDefinitions = [],
-                array $beliefAlignments = [], array $techDefinitions = [],
+                int $tick,
+                int $worldSeed,
+                array $ids,
+                array $zoneIds,
+                array $hunger,
+                array $energy,
+                array $fear,
+                array $trauma,
+                array $heroicTypes,
+                array $lineageIds,
+                array $memes,
+                array $traitsMatrix,
+                array $behaviorStates = [],
+                array $behaviorGraphs = [],
+                array $archetypes = [],
+                array $socialGraph = [],
+                array $edicts = [],
+                array $factionIds = [],
+                array $factionLoyalty = [],
+                bool $isObserved = false,
+                array $narrativeContext = [],
+                array $factionRelations = [],
+                array $beliefDefinitions = [],
+                array $beliefAlignments = [],
+                array $techDefinitions = [],
                 array $actorTechLevels = []
             ): array {
                 return ['ok' => true, 'outputs' => [], 'scars' => [], 'spawned_actors' => [], 'error_message' => ''];
             }
 
             public function processFieldsV7(
-                array $fields, array $neighborCounts, array $neighborOffsets,
-                array $neighbors, float $diffusionRate, float $preservationRate
+                array $fields,
+                array $neighborCounts,
+                array $neighborOffsets,
+                array $neighbors,
+                float $diffusionRate,
+                float $preservationRate
             ): array {
                 return ['ok' => true, 'fields' => $fields];
             }
 
             public function computeMetabolismGrid(
-                array $populations, array $biomasses, array $industries,
-                float $efficiency, float $baseEnergy
+                array $populations,
+                array $biomasses,
+                array $industries,
+                float $efficiency,
+                float $baseEnergy
             ): array {
                 return ['ok' => true, 'grid' => []];
             }

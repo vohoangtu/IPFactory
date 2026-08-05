@@ -5,8 +5,8 @@ namespace Tests\Unit\Simulation;
 use App\Contracts\SimulationEngineClientInterface;
 use App\Modules\Simulation\Core\Runtime\RuleVM\EffectExecutor;
 use App\Modules\Simulation\Core\Runtime\RuleVM\RuleVmService;
-use App\Modules\Simulation\Services\Cosmology\AxiomRegistry;
 use App\Modules\Simulation\Services\Core\RuleMutationService;
+use App\Modules\Simulation\Services\Cosmology\AxiomRegistry;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -108,8 +108,7 @@ class RuleVmDslLoadingTest extends TestCase
 
     private function fakeEngineClient(): SimulationEngineClientInterface
     {
-        return new class implements SimulationEngineClientInterface
-        {
+        return new class () implements SimulationEngineClientInterface {
             public function advance(int $universeId, int $ticks, array $stateInput = [], ?array $worldConfig = null): array
             {
                 return ['ok' => true, 'snapshot' => null];
@@ -139,13 +138,14 @@ class RuleVmDslLoadingTest extends TestCase
                 ];
             }
 
-            public function evaluateRules(array $state, ?string $rulesDsl = null): array
+            public function evaluateRules(array $state, ?string $rulesDsl = null, int $worldSeed = 0): array
             {
                 return ['ok' => true, 'outputs' => []];
             }
 
             public function processActorsSoa(
                 int $tick,
+                int $worldSeed,
                 array $ids,
                 array $zoneIds,
                 array $hunger,

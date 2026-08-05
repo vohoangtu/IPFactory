@@ -9,6 +9,9 @@ use Google\Protobuf\Internal\RepeatedField;
 use Google\Protobuf\Internal\GPBUtil;
 
 /**
+ **
+ * Response for batch actor processing
+ *
  * Generated from protobuf message <code>worldos.simulation.ProcessActorsSoaResponse</code>
  */
 class ProcessActorsSoaResponse extends \Google\Protobuf\Internal\Message
@@ -25,6 +28,22 @@ class ProcessActorsSoaResponse extends \Google\Protobuf\Internal\Message
      * Generated from protobuf field <code>repeated .worldos.simulation.ActorSoaOutput outputs = 3;</code>
      */
     private $outputs;
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.AgentScar scars = 4;</code>
+     */
+    private $scars;
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.NewActor spawned_actors = 5;</code>
+     */
+    private $spawned_actors;
+    /**
+     * Generated from protobuf field <code>.worldos.simulation.CivilizationMetrics civilization_metrics = 6;</code>
+     */
+    protected $civilization_metrics = null;
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.EmergentCalamity calamities = 7;</code>
+     */
+    private $calamities;
 
     /**
      * Constructor.
@@ -35,6 +54,10 @@ class ProcessActorsSoaResponse extends \Google\Protobuf\Internal\Message
      *     @type bool $ok
      *     @type string $error_message
      *     @type array<\Worldos\Simulation\ActorSoaOutput>|\Google\Protobuf\Internal\RepeatedField $outputs
+     *     @type array<\Worldos\Simulation\AgentScar>|\Google\Protobuf\Internal\RepeatedField $scars
+     *     @type array<\Worldos\Simulation\NewActor>|\Google\Protobuf\Internal\RepeatedField $spawned_actors
+     *     @type \Worldos\Simulation\CivilizationMetrics $civilization_metrics
+     *     @type array<\Worldos\Simulation\EmergentCalamity>|\Google\Protobuf\Internal\RepeatedField $calamities
      * }
      */
     public function __construct($data = NULL) {
@@ -104,6 +127,104 @@ class ProcessActorsSoaResponse extends \Google\Protobuf\Internal\Message
     {
         $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::MESSAGE, \Worldos\Simulation\ActorSoaOutput::class);
         $this->outputs = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.AgentScar scars = 4;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getScars()
+    {
+        return $this->scars;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.AgentScar scars = 4;</code>
+     * @param array<\Worldos\Simulation\AgentScar>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setScars($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::MESSAGE, \Worldos\Simulation\AgentScar::class);
+        $this->scars = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.NewActor spawned_actors = 5;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getSpawnedActors()
+    {
+        return $this->spawned_actors;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.NewActor spawned_actors = 5;</code>
+     * @param array<\Worldos\Simulation\NewActor>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setSpawnedActors($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::MESSAGE, \Worldos\Simulation\NewActor::class);
+        $this->spawned_actors = $arr;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>.worldos.simulation.CivilizationMetrics civilization_metrics = 6;</code>
+     * @return \Worldos\Simulation\CivilizationMetrics|null
+     */
+    public function getCivilizationMetrics()
+    {
+        return $this->civilization_metrics;
+    }
+
+    public function hasCivilizationMetrics()
+    {
+        return isset($this->civilization_metrics);
+    }
+
+    public function clearCivilizationMetrics()
+    {
+        unset($this->civilization_metrics);
+    }
+
+    /**
+     * Generated from protobuf field <code>.worldos.simulation.CivilizationMetrics civilization_metrics = 6;</code>
+     * @param \Worldos\Simulation\CivilizationMetrics $var
+     * @return $this
+     */
+    public function setCivilizationMetrics($var)
+    {
+        GPBUtil::checkMessage($var, \Worldos\Simulation\CivilizationMetrics::class);
+        $this->civilization_metrics = $var;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.EmergentCalamity calamities = 7;</code>
+     * @return \Google\Protobuf\Internal\RepeatedField
+     */
+    public function getCalamities()
+    {
+        return $this->calamities;
+    }
+
+    /**
+     * Generated from protobuf field <code>repeated .worldos.simulation.EmergentCalamity calamities = 7;</code>
+     * @param array<\Worldos\Simulation\EmergentCalamity>|\Google\Protobuf\Internal\RepeatedField $var
+     * @return $this
+     */
+    public function setCalamities($var)
+    {
+        $arr = GPBUtil::checkRepeatedField($var, \Google\Protobuf\Internal\GPBType::MESSAGE, \Worldos\Simulation\EmergentCalamity::class);
+        $this->calamities = $arr;
 
         return $this;
     }

@@ -61,6 +61,24 @@ class World extends Model
      */
     protected static function booted(): void
     {
+        // P0 (determinism): worlds.world_seed is what the zone kernel derives
+        // its seed from — WorldConfig::seed_u64() reads the 'seed' key first.
+        // No creation path ever wrote one, so every world fell through to the
+        // world_id + universe_id fallback (which also collides: world 3 /
+        // universe 7 and world 7 / universe 3 both give 10). Merged into the
+        // existing array so the other keys it carries (inspiration_pool, …)
+        // survive.
+        static::creating(function (World $world) {
+            $seed = $world->world_seed ?? [];
+            if (! is_array($seed)) {
+                $seed = [];
+            }
+            if (empty($seed['seed'])) {
+                $seed['seed'] = random_int(1, 2147483647);
+                $world->world_seed = $seed;
+            }
+        });
+
         static::created(function (World $world) {
             // Automatically initialize the ruleset runtime if it doesn't exist
             if (!$world->rulesetRuntime()->exists()) {

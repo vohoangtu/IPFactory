@@ -27,6 +27,10 @@ message ObserveRequest {
   uint32 zone_index = 2;
   double intensity = 3; // 1.0 = Full observation (Force collapse)
   bytes state_input = 4;
+  // P0 fix M4: without this, Observe always derived a different (default) seed than
+  // Advance/BatchAdvance for the same universe. Optional — omitting it keeps the old
+  // fallback (world_id 0 + universe_id), same as before this field existed.
+  WorldConfig world_config = 5;
 }
 
 message ObserveResponse {
@@ -131,6 +135,7 @@ message RegimeTransition {
 message EvaluateRulesRequest {
     string state_json = 1;
     string rules_dsl = 2;
+    uint64 world_seed = 3;  // Seed tất định; 0 = chưa gán (engine sẽ dùng 0 làm seed).
 }
 
 message EvaluateRulesResponse {
@@ -220,6 +225,7 @@ message ProcessActorsSoaRequest {
     repeated float belief_alignments = 23; // Matrix [ActorCount * BeliefCount]
     repeated TechnologyDefinition tech_definitions = 24;
     repeated float actor_tech_levels = 25; // Matrix [ActorCount * TechCount]
+    uint64 world_seed = 26;  // Seed tất định; 0 = chưa gán (engine sẽ dùng 0 làm seed).
 }
 
 message WorldLegend {

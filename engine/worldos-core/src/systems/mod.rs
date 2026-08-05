@@ -33,5 +33,5 @@ pub fn run_all_systems(
     post_process::run(state);
 
     // 5. Raw Generation (History, VIPs, Artifacts)
-    history_tracker::run(state);
+    history_tracker::run(state, world.seed_u64(state.universe_id));
 }

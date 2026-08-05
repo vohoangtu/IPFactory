@@ -73,9 +73,9 @@ class GrpcSimulationEngineClient implements SimulationEngineClientInterface
         return $this->responseParser->parseTrajectoryAnalysisResponse($response, $status);
     }
 
-    public function evaluateRules(array $state, ?string $rulesDsl = null): array
+    public function evaluateRules(array $state, ?string $rulesDsl = null, int $worldSeed = 0): array
     {
-        $request = $this->requestBuilder->buildEvaluateRulesRequest($state, $rulesDsl);
+        $request = $this->requestBuilder->buildEvaluateRulesRequest($state, $rulesDsl, $worldSeed);
 
         list($response, $status) = $this->connectionManager->getClient()
             ->EvaluateRules($request, [], $this->connectionManager->getOptions())
@@ -86,6 +86,7 @@ class GrpcSimulationEngineClient implements SimulationEngineClientInterface
 
     public function processActorsSoa(
         int $tick,
+        int $worldSeed,
         array $ids,
         array $zoneIds,
         array $hunger,
@@ -113,6 +114,7 @@ class GrpcSimulationEngineClient implements SimulationEngineClientInterface
     ): array {
         $request = $this->requestBuilder->buildProcessActorsSoaRequest(
             $tick,
+            $worldSeed,
             $ids,
             $zoneIds,
             $hunger,

@@ -17,8 +17,14 @@ class CausalCacheService
      */
     public function getCacheKey(array $state, string $dsl): string
     {
-        // Chỉ hash những fields chính để tăng tỉ lệ hit cache
+        // Chỉ hash những fields chính để tăng tỉ lệ hit cache.
+        // universe_id + world_seed BẮT BUỘC có mặt: thiếu chúng, hai universe
+        // cùng tick/entropy dùng chung một entry — kết quả luật của universe này
+        // bị áp cho universe kia, và world_seed truyền xuống engine mất tác dụng
+        // mỗi khi cache hit.
         $relevantState = [
+            'universe_id' => $state['universe_id'] ?? 0,
+            'world_seed' => $state['world_seed'] ?? 0,
             'tick' => $state['tick'] ?? 0,
             'entropy' => round($state['entropy'] ?? 0, 4),
             'resonance' => round($state['field_resonance'] ?? 0, 4),

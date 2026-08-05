@@ -101,7 +101,7 @@ class AdvanceSnapshotRuleVmIntegrationTest extends TestCase
                 return [];
             }
 
-            public function evaluateRules(array $state, ?string $rulesDsl = null): array
+            public function evaluateRules(array $state, ?string $rulesDsl = null, int $worldSeed = 0): array
             {
                 return [
                     'ok' => true,
@@ -180,7 +180,7 @@ class AdvanceSnapshotRuleVmIntegrationTest extends TestCase
                 return [];
             }
 
-            public function evaluateRules(array $state, ?string $rulesDsl = null): array
+            public function evaluateRules(array $state, ?string $rulesDsl = null, int $worldSeed = 0): array
             {
                 $this->holder->evaluateRulesCalled = true;
                 return ['ok' => true, 'outputs' => [], 'error_message' => null];

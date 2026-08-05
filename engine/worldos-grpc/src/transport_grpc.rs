@@ -82,7 +82,7 @@ impl SimulationEngine for EngineService {
         request: Request<ObserveRequest>,
     ) -> Result<Response<ObserveResponse>, Status> {
         let req = request.into_inner();
-        match engine::run_observe(req.universe_id, req.zone_index, req.intensity, &req.state_input).await {
+        match engine::run_observe(req.universe_id, req.zone_index, req.intensity, &req.state_input, req.world_config).await {
             Ok(result) => {
                 let snapshot = UniverseSnapshot {
                     universe_id: req.universe_id,
@@ -157,7 +157,8 @@ impl SimulationEngine for EngineService {
         request: Request<EvaluateRulesRequest>,
     ) -> Result<Response<EvaluateRulesResponse>, Status> {
         let req = request.into_inner();
-        let (ok, error_message, outputs_json) = engine::run_evaluate_rules(&req.state_json, &req.rules_dsl);
+        let (ok, error_message, outputs_json) =
+            engine::run_evaluate_rules(&req.state_json, &req.rules_dsl, req.world_seed);
         Ok(Response::new(EvaluateRulesResponse {
             ok,
             error_message,
@@ -172,6 +173,7 @@ impl SimulationEngine for EngineService {
         let req = request.into_inner();
         let response = engine::run_process_actors_soa(
             req.tick as u64,
+            req.world_seed,
             req.ids.iter().map(|&x| x as u64).collect(),
             req.zone_ids.iter().map(|&x| x as u32).collect(),
             req.hunger,

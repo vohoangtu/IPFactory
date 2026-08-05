@@ -9,7 +9,10 @@ use crate::{
 use crate::worldos::simulation::{AgentScar, NewActor};
 use rayon::prelude::*;
 use rand::SeedableRng;
-use rand::Rng;
+use worldos_core::rng::{
+    rng, rng_signed, STREAM_ACTOR_ENERGY_DRIFT, STREAM_ACTOR_HUNGER_DRIFT, STREAM_BREED_MUTATION,
+    STREAM_RULES_DSL,
+};
 
 /// Result struct for `run_advance` and `run_merge`.
 #[derive(Debug, Clone)]
@@ -50,6 +53,43 @@ pub fn deserialize_state(state_input: &[u8]) -> Result<UniverseState, String> {
     }
 }
 
+/// M4 fix: single place that builds the domain `WorldConfig` from the gRPC/HTTP
+/// `WorldConfig` DTO, reused by `run_advance` and `run_observe` — so a universe with a
+/// real assigned seed derives the SAME `seed_u64` regardless of which endpoint touches
+/// it. Before this fix, `run_observe` always built `WorldConfig::default()` (world_id 0,
+/// world_seed None) no matter what was passed to it, while `run_advance` used the
+/// caller's real config — so `advance` and `observe` on the same universe drew from
+/// different RNG streams. `None` (no config sent) still falls back identically on both
+/// paths, matching the pre-fix fallback behaviour exactly.
+fn build_world_config(world_meta: Option<GrpcWorldConfig>) -> WorldConfig {
+    match world_meta {
+        Some(meta) => WorldConfig {
+            world_id: meta.world_id,
+            origin: meta.origin,
+            axiom: serde_json::from_str(&meta.axiom_json).ok(),
+            world_seed: serde_json::from_str(&meta.world_seed_json).ok(),
+            genome: meta.genome.map(|g| KernelGenome {
+                diffusion_rate: g.diffusion_rate,
+                entropy_coefficient: g.entropy_coefficient,
+                mutation_rate: g.mutation_rate,
+                attractor_gravity: g.attractor_gravity,
+                complexity_bonus: g.complexity_bonus,
+            }),
+            behavior_graph: None,
+            sharding_config: None,
+        },
+        None => WorldConfig {
+            world_id: 0,
+            axiom: None,
+            world_seed: None,
+            origin: "generic".to_string(),
+            genome: None,
+            behavior_graph: None,
+            sharding_config: None,
+        },
+    }
+}
+
 pub async fn run_advance(
     universe_id: u64,
     ticks: u64,
@@ -68,33 +108,7 @@ pub async fn run_advance(
         state.tick = saved_tick;
     }
 
-    let world = if let Some(meta) = world_meta {
-        WorldConfig {
-            world_id: meta.world_id,
-            origin: meta.origin,
-            axiom: serde_json::from_str(&meta.axiom_json).ok(),
-            world_seed: serde_json::from_str(&meta.world_seed_json).ok(),
-            genome: meta.genome.map(|g| KernelGenome {
-                diffusion_rate: g.diffusion_rate,
-                entropy_coefficient: g.entropy_coefficient,
-                mutation_rate: g.mutation_rate,
-                attractor_gravity: g.attractor_gravity,
-                complexity_bonus: g.complexity_bonus,
-            }),
-            behavior_graph: None,
-            sharding_config: None,
-        }
-    } else {
-        WorldConfig {
-            world_id: 0,
-            axiom: None,
-            world_seed: None,
-            origin: "generic".to_string(),
-            genome: None,
-            behavior_graph: None,
-            sharding_config: None,
-        }
-    };
+    let world = build_world_config(world_meta);
 
     for _ in 0..ticks {
         let macro_idx = state.build_macro_index();
@@ -162,6 +176,7 @@ pub async fn run_observe(
     zone_index: u32,
     intensity: f64,
     state_input: &[u8],
+    world_meta: Option<GrpcWorldConfig>,
 ) -> Result<ObserveResult, String> {
     let mut state: UniverseState = if state_input.is_empty() {
         UniverseState::with_one_zone(universe_id, 100.0)
@@ -179,7 +194,9 @@ pub async fn run_observe(
         zone.state.entropy = (zone.state.entropy + intensity * 0.05).min(1.0);
     }
 
-    let world = WorldConfig::default();
+    // M4 fix: derive the seed the same way `run_advance` does instead of always
+    // defaulting — see `build_world_config`.
+    let world = build_world_config(world_meta);
     let macro_idx = state.build_macro_index();
     let _events = tick_with_cascade(&mut state, &world, 4, Some(&macro_idx));
 
@@ -217,9 +234,16 @@ pub async fn run_observe(
 // Vectorized Simulation Logic (ported from FFI)
 // ═══════════════════════════════════════════════════════
 
-pub fn run_evaluate_rules(state_json: &str, dsl: &str) -> (bool, String, String) {
+pub fn run_evaluate_rules(state_json: &str, dsl: &str, world_seed: u64) -> (bool, String, String) {
     let state: serde_json::Value = serde_json::from_str(state_json).unwrap_or(serde_json::Value::Null);
-    let mut rng = rand::rngs::StdRng::from_entropy();
+    // M3 fix: trộn `tick` vào seed trước khi seed StdRng. RuleVmService gọi hàm này một
+    // lần mỗi tick; seed StdRng thẳng từ world_seed (không có tick) khiến MỌI tick rút ra
+    // đúng một chuỗi RNG y hệt — cổng `chance` của một luật nổ (hoặc không nổ) CỐ ĐỊNH
+    // mãi mãi thay vì dao động quanh tỉ lệ đã khai báo. `tick` được đọc từ chính state đầu
+    // vào (RuleVmService::buildRawStateFromManifold luôn set field "tick").
+    let tick = state.get("tick").and_then(|t| t.as_u64()).unwrap_or(0);
+    let mixed_seed = rng(world_seed, tick, 0, STREAM_RULES_DSL);
+    let mut rng = rand::rngs::StdRng::seed_from_u64(mixed_seed);
     match worldos_rules::evaluate_rules(dsl, &state, Some(&mut rng)) {
         Ok(outputs) => {
             let out_json = serde_json::to_string(&outputs).unwrap_or("{}".to_string());
@@ -292,8 +316,10 @@ fn prepare_actor_inputs(
 }
 
 /// Compute scars and trait mutations based on final actor state.
+#[allow(clippy::too_many_arguments)]
 fn compute_trait_outputs(
     tick: u64,
+    world_seed: u64,
     inputs: &ActorInputs,
     h_delta: f32,
     _e_delta: f32,
@@ -303,7 +329,8 @@ fn compute_trait_outputs(
     fear_mult: f32,
     _is_observed: bool,
 ) -> (Vec<AgentScar>, Vec<f32>, bool, f32, f32, f32) {
-    let drift: f32 = (rand::random::<f32>() - 0.5) * 0.01;
+    let drift: f32 =
+        rng_signed(world_seed, tick, inputs.id, STREAM_ACTOR_HUNGER_DRIFT) as f32 * 0.005;
     let final_hunger = (inputs.h_val + h_delta + drift).clamp(0.0, 1.0);
     let final_trauma = (inputs.t_val + t_delta).clamp(0.0, 1.0);
     let saga_fear = (inputs.f_val + fear_surge + drift) * fear_mult;
@@ -420,8 +447,10 @@ fn assemble_actor_outputs(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn run_process_actors_soa(
     tick: u64,
+    world_seed: u64,
     ids: Vec<u64>,
     zone_ids: Vec<u32>,
     hunger: Vec<f32>,
@@ -507,11 +536,14 @@ pub fn run_process_actors_soa(
     }
 
     let new_tech_levels_matrix = tech_engine.process_step(
+        world_seed,
+        tick,
         count,
         &traits_matrix,
         &actor_tech_levels,
         &belief_alignments,
-        &social_graph
+        &social_graph,
+        &ids,
     );
     let tech_count = if count > 0 { new_tech_levels_matrix.len() / count } else { 0 };
 
@@ -600,7 +632,6 @@ pub fn run_process_actors_soa(
                     if inputs.e_val > 0.8 && inputs.h_val < 0.2 {
                         e_delta -= 0.6;
                         let mut child_traits = inputs.actor_traits.clone();
-                        let mut rng = rand::rngs::StdRng::seed_from_u64(tick ^ inputs.id);
                         for (idx, t) in child_traits.iter_mut().enumerate() {
                             let mut range = match idx {
                                 5 | 6 => 0.04,
@@ -610,7 +641,16 @@ pub fn run_process_actors_soa(
                             if is_observed {
                                 range /= 2.0;
                             }
-                            let mutation = (rng.gen::<f32>() - 0.5) * range;
+                            // entity trộn actor_id với chỉ số trait để 17 chiều
+                            // không đột biến cùng hướng.
+                            let entity = inputs
+                                .id
+                                .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                                .wrapping_add(idx as u64);
+                            let mutation = rng_signed(
+                                world_seed, tick, entity, STREAM_BREED_MUTATION,
+                            ) as f32
+                                * (range / 2.0);
                             *t = (*t + mutation).clamp(0.0, 1.0);
                         }
                         actor_spawned.push(NewActor {
@@ -634,16 +674,19 @@ pub fn run_process_actors_soa(
                 t_delta += inputs.f_val * 0.1 * (0.5 + inputs.actor_traits[11]);
             }
 
-            let (scars, mutated_traits, traits_mutated, final_hunger, final_trauma, saga_fear) = compute_trait_outputs(
-                tick, &inputs, h_delta, e_delta, t_delta, resource_delta, fear_surge, fear_mult, is_observed,
-            );
+            let (scars, mutated_traits, traits_mutated, final_hunger, final_trauma, saga_fear) =
+                compute_trait_outputs(
+                    tick, world_seed, &inputs, h_delta, e_delta, t_delta, resource_delta,
+                    fear_surge, fear_mult, is_observed,
+                );
 
             let actor_new_beliefs = compute_belief_outputs(
                 i, count, &belief_engine, &traits_matrix, &belief_alignments,
             );
 
             let output = assemble_actor_outputs(
-                i, &inputs, new_b_state, final_hunger, e_delta, (rand::random::<f32>() - 0.5) * 0.01,
+                i, &inputs, new_b_state, final_hunger, e_delta,
+                rng_signed(world_seed, tick, inputs.id, STREAM_ACTOR_ENERGY_DRIFT) as f32 * 0.005,
                 energy_bonus, final_trauma, resource_delta, &mutated_traits, traits_mutated,
                 inputs.current_faction, current_loyalty, actor_new_beliefs,
                 tech_count, &new_tech_levels_matrix, saga_fear,
@@ -693,6 +736,7 @@ pub fn run_process_actors_soa(
 
     let calamity_engine = crate::calamity::CalamityEngine::new();
     let calamities = calamity_engine.assess_risks(
+        world_seed,
         tick,
         civ_metrics.global_entropy,
         max_urban_density,
@@ -1043,13 +1087,46 @@ mod tests {
     #[test]
     fn test_run_process_actors_soa_empty() {
         let res = run_process_actors_soa(
-            0, vec![], vec![], vec![], vec![], vec![], vec![],
+            0, 0, vec![], vec![], vec![], vec![], vec![], vec![],
             vec![], vec![], vec![], vec![], vec![], vec![],
             vec![], vec![], vec![], vec![], vec![], vec![], false,
             vec![], vec![], vec![], vec![], vec![],
         );
         assert!(res.ok);
         assert!(res.outputs.is_empty());
+    }
+
+    /// HỒI QUY M4: `run_observe` phải suy ra seed từ `world_meta` được truyền vào, giống
+    /// hệt cách `run_advance` làm qua `build_world_config` dùng chung — không được luôn
+    /// luôn coi như "không có config" (`WorldConfig::default()`).
+    ///
+    /// Trước fix, `run_observe` không nhận tham số `world_meta` — chữ ký hàm còn không
+    /// cho phép truyền seed vào. `WorldConfig::default().seed_u64(1)` (dòng dưới) tái hiện
+    /// CHÍNH XÁC những gì `run_observe` cũ luôn trả về bất kể ứng dụng muốn seed nào —
+    /// luôn là `world_id(0) + universe_id`, không bao giờ là seed thật của universe.
+    #[test]
+    fn test_build_world_config_threads_seed_like_run_advance() {
+        let old_run_observe_behavior = WorldConfig::default().seed_u64(1);
+        assert_eq!(old_run_observe_behavior, 1, "fallback cũ phải là world_id(0)+universe_id");
+
+        let meta = GrpcWorldConfig {
+            world_id: 5,
+            origin: "test".to_string(),
+            axiom_json: "{}".to_string(),
+            world_seed_json: "42".to_string(),
+            genome: None,
+        };
+        let world = build_world_config(Some(meta));
+        assert_eq!(
+            world.seed_u64(1),
+            42,
+            "world_meta có seed=42 được truyền vào nhưng build_world_config không dùng nó \
+             — quay lại y hệt bug M4 (run_observe luôn seed 0+universe_id)"
+        );
+
+        // Không gửi world_meta (None) vẫn phải rơi về ĐÚNG fallback cũ — không đổi hành vi
+        // khi caller không có gì để gửi (hai đường advance/observe vẫn nhất quán).
+        assert_eq!(build_world_config(None).seed_u64(1), old_run_observe_behavior);
     }
 
     #[test]
@@ -1065,5 +1142,194 @@ mod tests {
             global_fields_json: "[]".to_string(),
         };
         assert_eq!(r.tick, 7);
+    }
+
+    /// Bộ tham số tối thiểu cho một actor, dùng chung cho các test tái lập.
+    fn one_actor_args(world_seed: u64) -> (u64, u64, Vec<u64>, Vec<u32>, Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
+        (
+            10,                       // tick
+            world_seed,
+            vec![1],                  // ids
+            vec![0],                  // zone_ids
+            vec![0.5],                // hunger
+            vec![0.5],                // energy
+            vec![0.5],                // fear
+            vec![0.5],                // trauma
+            vec![0.5; 17],            // traits_matrix
+        )
+    }
+
+    fn run_one(world_seed: u64) -> ProcessActorsSoaResponse {
+        let (tick, seed, ids, zone_ids, hunger, energy, fear, trauma, traits) =
+            one_actor_args(world_seed);
+        run_process_actors_soa(
+            tick, seed, ids, zone_ids, hunger, energy, fear, trauma,
+            vec![0], vec![0], vec![0], traits, vec![0],
+            vec![], vec!["Commoner".to_string()], vec![], vec![], vec![],
+            vec![-1], vec![0.5], false, vec![], vec![], vec![], vec![], vec![],
+        )
+    }
+
+    /// Bất biến trung tâm của P0 ở tầng actor: cùng seed → cùng kết quả.
+    #[test]
+    fn test_actor_processing_is_reproducible() {
+        let a = run_one(4242);
+        let b = run_one(4242);
+        assert_eq!(a.outputs.len(), b.outputs.len());
+        for (x, y) in a.outputs.iter().zip(b.outputs.iter()) {
+            assert_eq!(x.new_hunger, y.new_hunger, "hunger không tái lập");
+            assert_eq!(x.new_energy, y.new_energy, "energy không tái lập");
+            assert_eq!(x.new_trauma, y.new_trauma, "trauma không tái lập");
+        }
+    }
+
+    /// Seed khác phải cho drift khác.
+    #[test]
+    fn test_actor_processing_depends_on_seed() {
+        let a = run_one(1);
+        let b = run_one(2);
+        let differs = a.outputs.iter().zip(b.outputs.iter()).any(|(x, y)| {
+            x.new_hunger != y.new_hunger || x.new_energy != y.new_energy
+        });
+        assert!(differs, "đổi seed không đổi kết quả — seed chưa được dùng");
+    }
+
+    /// Đồ thị hành vi tối thiểu để ép action_type = "Breed": node 0 ("Idle") luôn
+    /// chuyển sang node 1 ("Breed") vì điều kiện "energy > 0.0" luôn đúng với fixture.
+    fn breed_behavior_graphs() -> Vec<crate::worldos::simulation::BehaviorGraph> {
+        use crate::worldos::simulation::{BehaviorGraph, BehaviorNode, BehaviorTransition};
+        vec![BehaviorGraph {
+            archetype: "Commoner".to_string(),
+            nodes: vec![
+                BehaviorNode { id: 0, name: "Idle".to_string(), action_type: "Idle".to_string() },
+                BehaviorNode { id: 1, name: "Breeding".to_string(), action_type: "Breed".to_string() },
+            ],
+            transitions: vec![BehaviorTransition {
+                from_node_id: 0,
+                to_node_id: 1,
+                condition: "energy > 0.0".to_string(),
+                weight: 1.0,
+            }],
+        }]
+    }
+
+    /// energy=0.9 (> 0.8) và hunger=0.1 (< 0.2) mở cổng "Breed" trong run_process_actors_soa.
+    fn run_breed(world_seed: u64) -> ProcessActorsSoaResponse {
+        run_process_actors_soa(
+            10, world_seed,
+            vec![1], vec![0],
+            vec![0.1], vec![0.9], vec![0.5], vec![0.5],
+            vec![0], vec![0], vec![0],
+            vec![0.5; 17],
+            vec![0],
+            breed_behavior_graphs(),
+            vec!["Commoner".to_string()],
+            vec![], vec![], vec![],
+            vec![-1], vec![0.5], false,
+            vec![], vec![], vec![], vec![], vec![],
+        )
+    }
+
+    /// Bug hàng đầu của P0: `StdRng::seed_from_u64(tick ^ inputs.id)` bỏ qua world_seed
+    /// hoàn toàn — hai vũ trụ khác seed sinh ra con lai giống hệt nhau. Sau khi sửa,
+    /// cùng seed phải tái lập chính xác trait_vector của actor sinh ra.
+    #[test]
+    fn test_breed_mutation_is_reproducible() {
+        let a = run_breed(4242);
+        let b = run_breed(4242);
+        assert_eq!(a.spawned_actors.len(), 1, "cổng Breed không mở — fixture không còn hợp lệ");
+        assert_eq!(b.spawned_actors.len(), 1, "cổng Breed không mở — fixture không còn hợp lệ");
+        assert_eq!(
+            a.spawned_actors[0].trait_vector, b.spawned_actors[0].trait_vector,
+            "cùng seed nhưng trait_vector của con lai khác nhau"
+        );
+    }
+
+    /// Mặt tích cực của cùng bất biến: đổi world_seed phải đổi trait_vector của con lai.
+    #[test]
+    fn test_breed_mutation_depends_on_seed() {
+        let a = run_breed(1);
+        let b = run_breed(2);
+        assert_eq!(a.spawned_actors.len(), 1, "cổng Breed không mở — fixture không còn hợp lệ");
+        assert_eq!(b.spawned_actors.len(), 1, "cổng Breed không mở — fixture không còn hợp lệ");
+        assert_ne!(
+            a.spawned_actors[0].trait_vector, b.spawned_actors[0].trait_vector,
+            "đổi world_seed không đổi trait_vector của con lai — đây chính là bug \
+             seed_from_u64(tick ^ id) mà Task 5 phải sửa"
+        );
+    }
+
+    /// RuleVm::evaluate rút RNG cho hai việc: hàm `random()` trong DSL, và cổng
+    /// `rng.gen::<f64>() < chance_val` quyết định một rule có "nổ" hay không (xem
+    /// worldos-rules/src/eval.rs:261-264). Rule dưới đây dùng `chance 0.5` để bắt đúng
+    /// cổng đó — luôn thoả điều kiện `when`, nên việc nổ hay không hoàn toàn do RNG.
+    const CHANCE_RULE_DSL: &str = "rule test_fire\n  when\n    entropy > 0.0\n  chance 0.5\n  then\n    emit_event TEST_FIRE\n";
+    const CHANCE_RULE_STATE: &str = r#"{"entropy": 0.6, "tick": 1}"#;
+
+    /// seed=1 cho rule nổ (khảo sát 40 seed sau fix M3: 23/40 nổ, khớp chance=0.5 với mẫu
+    /// nhỏ — xem báo cáo cho log khảo sát đầy đủ).
+    ///
+    /// LƯU Ý: giá trị seed cụ thể ở đây và ở `test_evaluate_rules_depends_on_seed` đã được
+    /// khảo sát LẠI sau khi M3 đổi cách seed StdRng (trộn `tick` vào — xem
+    /// `run_evaluate_rules`). Trước M3, seed=2 nổ và seed=0 không nổ ở CHANCE_RULE_STATE
+    /// (tick=1); sau M3, seed=2 KHÔNG nổ nữa vì chuỗi RNG cho (seed, tick=1) đã đổi hoàn
+    /// toàn. Đây không phải "chỉnh expected value cho khớp output" — RNG dùng để tạo ra
+    /// output đã đổi có chủ đích (M3), nên bằng chứng thực nghiệm gắn với RNG cũ phải khảo
+    /// sát lại, giống hệt cách golden master được re-pin.
+    #[test]
+    fn test_evaluate_rules_is_reproducible() {
+        let (ok_a, _, out_a) = run_evaluate_rules(CHANCE_RULE_STATE, CHANCE_RULE_DSL, 1);
+        let (ok_b, _, out_b) = run_evaluate_rules(CHANCE_RULE_STATE, CHANCE_RULE_DSL, 1);
+        assert!(ok_a && ok_b, "DSL không parse được — fixture sai");
+        assert!(out_a.contains("TEST_FIRE"), "seed=1 không làm rule nổ — fixture không còn hợp lệ, test sẽ vô nghĩa");
+        assert_eq!(out_a, out_b, "cùng seed nhưng rule chance cho kết quả khác nhau");
+    }
+
+    /// seed=0 không nổ, seed=1 nổ (khảo sát 40 seed ở trên, sau M3) — khẳng định outputs
+    /// thực sự phụ thuộc world_seed, không phải trùng hợp giữa hai lần gọi giống nhau.
+    #[test]
+    fn test_evaluate_rules_depends_on_seed() {
+        let (ok_a, _, out_a) = run_evaluate_rules(CHANCE_RULE_STATE, CHANCE_RULE_DSL, 0);
+        let (ok_b, _, out_b) = run_evaluate_rules(CHANCE_RULE_STATE, CHANCE_RULE_DSL, 1);
+        assert!(ok_a && ok_b, "DSL không parse được — fixture sai");
+        assert_ne!(out_a, out_b, "đổi world_seed không đổi kết quả rule chance — seed chưa được dùng");
+    }
+
+    /// HỒI QUY M3: `RuleVmService` gọi `run_evaluate_rules` MỘT LẦN MỖI TICK với cùng
+    /// `world_seed` suốt vòng đời universe. Trước fix, hàm này seed thẳng StdRng từ
+    /// world_seed — không đọc `tick` — nên MỌI tick tạo một StdRng mới nhưng giống hệt
+    /// nhau, và cổng `chance` của một luật nổ (hoặc không nổ) CỐ ĐỊNH mãi mãi bất kể tick.
+    ///
+    /// Bite-check trên code CHƯA sửa (`StdRng::seed_from_u64(world_seed)`, bỏ qua tick):
+    /// với world_seed=999 và CHANCE_RULE_DSL (chance 0.5), cả 40 tick từ 0..40 cho ĐÚNG
+    /// cùng một giá trị "có nổ" — `fired` toàn `true` hoặc toàn `false` — nên assertion
+    /// `!all_true && !all_false` bên dưới FAIL. (Xác nhận bằng chạy thực tế trước khi vá —
+    /// xem báo cáo cho số liệu cụ thể.)
+    #[test]
+    fn test_evaluate_rules_chance_varies_across_ticks_same_seed() {
+        let world_seed = 999u64;
+        let mut fired = Vec::new();
+        for tick in 0..40u64 {
+            let state = format!(r#"{{"entropy": 0.6, "tick": {}}}"#, tick);
+            let (ok, _, out) = run_evaluate_rules(&state, CHANCE_RULE_DSL, world_seed);
+            assert!(ok, "DSL không parse được ở tick {}", tick);
+            fired.push(out.contains("TEST_FIRE"));
+        }
+
+        let all_true = fired.iter().all(|&f| f);
+        let all_false = fired.iter().all(|&f| !f);
+        assert!(
+            !all_true && !all_false,
+            "chance=0.5 trên 40 tick cùng world_seed nhưng luôn nổ hoặc luôn không nổ ({:?}) \
+             — RNG không trộn tick, mỗi tick vẫn seed lại y hệt (M3)",
+            fired
+        );
+
+        // Mặt còn lại của cùng bất biến: cùng tick + cùng seed vẫn phải tái lập chính xác.
+        let state_5 = r#"{"entropy": 0.6, "tick": 5}"#;
+        let (ok_a, _, out_a) = run_evaluate_rules(state_5, CHANCE_RULE_DSL, world_seed);
+        let (ok_b, _, out_b) = run_evaluate_rules(state_5, CHANCE_RULE_DSL, world_seed);
+        assert!(ok_a && ok_b, "DSL không parse được — fixture sai");
+        assert_eq!(out_a, out_b, "cùng tick + cùng seed nhưng kết quả rule chance khác nhau");
     }
 }

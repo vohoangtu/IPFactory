@@ -47,18 +47,21 @@ interface SimulationEngineClientInterface
      *
      * @param  array  $state  World state (state_vector + entropy, stability_index, etc.)
      * @param  string|null  $rulesDsl  Optional DSL text; if null/empty, uses no rules
+     * @param  int  $worldSeed  Seed tất định của universe; engine trộn với tick để rút
+     *                          `chance`. 0 = chưa gán (mọi universe sẽ rút giống nhau).
      * @return array{ok: bool, outputs: array, error_message?: string}
      */
-    public function evaluateRules(array $state, ?string $rulesDsl = null): array;
+    public function evaluateRules(array $state, ?string $rulesDsl = null, int $worldSeed = 0): array;
 
     /**
      * Vectorized Actor Processing (SoA - Structure of Arrays).
      * Replaces FfiActorEngine::processActorsSoa.
-     * 
+     *
      * @return array{ok: bool, outputs: array, scars: array, spawned_actors: array, error_message?: string}
      */
     public function processActorsSoa(
         int $tick,
+        int $worldSeed,
         array $ids,
         array $zoneIds,
         array $hunger,
@@ -90,11 +93,11 @@ interface SimulationEngineClientInterface
      * Replaces FfiActorEngine::processFieldsV7.
      */
     public function processFieldsV7(
-        array $fields, 
-        array $neighborCounts, 
+        array $fields,
+        array $neighborCounts,
         array $neighborOffsets,
-        array $neighbors, 
-        float $diffusionRate, 
+        array $neighbors,
+        float $diffusionRate,
         float $preservationRate
     ): array;
 
@@ -103,10 +106,10 @@ interface SimulationEngineClientInterface
      * Replaces FfiRuleEngine::computeMetabolismGrid.
      */
     public function computeMetabolismGrid(
-        array $populations, 
-        array $biomasses, 
-        array $industries, 
-        float $efficiency, 
+        array $populations,
+        array $biomasses,
+        array $industries,
+        float $efficiency,
         float $baseEnergy
     ): array;
 

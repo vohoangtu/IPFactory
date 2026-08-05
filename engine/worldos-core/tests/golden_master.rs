@@ -1,0 +1,99 @@
+//! Golden master: chốt quỹ đạo mô phỏng cho một seed cố định.
+//!
+//! Khi test này đỏ, nghĩa là động lực học đã thay đổi. Đó không nhất thiết là lỗi —
+//! nhưng BẮT BUỘC phải cập nhật hằng số dưới đây trong cùng commit gây ra thay đổi,
+//! kèm một dòng giải thích vì sao. Golden master đổi mà không giải thích = reject.
+
+use worldos_core::cascade::tick_with_cascade;
+use worldos_core::types::{UniverseState, WorldConfig, ZoneState, ZoneStateSerial};
+
+/// FNV-1a 64-bit trên biểu diễn JSON của state — ổn định giữa các lần chạy
+/// vì serde_json giữ nguyên thứ tự field của struct.
+fn hash_state(state: &UniverseState) -> u64 {
+    let json = serde_json::to_string(state).expect("state phải serialize được");
+    json.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+        (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+fn build_world() -> WorldConfig {
+    WorldConfig {
+        world_id: 1,
+        world_seed: Some(serde_json::json!(20260804u64)),
+        origin: "golden".to_string(),
+        ..Default::default()
+    }
+}
+
+fn build_state() -> UniverseState {
+    let mut s = UniverseState::new(1);
+    for i in 0..5u32 {
+        let mut z = ZoneState::new(100.0);
+        z.entropy = 0.2 + i as f64 * 0.05;
+        z.structured_mass = 40.0;
+        z.population_proxy = 0.4;
+        z.knowledge_frontier = 0.1;
+        z.update_material_stress();
+        s.zones.push(ZoneStateSerial { id: i, state: z, neighbors: vec![] });
+    }
+    // Vòng 5 đỉnh — mọi zone có đúng 2 láng giềng.
+    for i in 0..5usize {
+        s.zones[i].neighbors = vec![((i + 4) % 5) as u32, ((i + 1) % 5) as u32];
+    }
+    s
+}
+
+/// Chạy hai lần trong cùng tiến trình phải cho hash giống hệt.
+#[test]
+fn test_golden_master_is_self_consistent() {
+    let run = || {
+        let world = build_world();
+        let mut state = build_state();
+        for _ in 0..1000 {
+            let idx = state.build_macro_index();
+            tick_with_cascade(&mut state, &world, 4, Some(&idx));
+        }
+        hash_state(&state)
+    };
+    assert_eq!(run(), run(), "hai lần chạy cùng seed cho hash khác nhau");
+}
+
+/// Hash chốt. Cập nhật khi (và chỉ khi) động lực học thay đổi có chủ đích.
+#[test]
+fn test_golden_master_hash_is_pinned() {
+    let world = build_world();
+    let mut state = build_state();
+    for _ in 0..1000 {
+        let idx = state.build_macro_index();
+        tick_with_cascade(&mut state, &world, 4, Some(&idx));
+    }
+
+    // NOTE: chạy `cargo test golden_master -- --nocapture` để lấy giá trị hiện tại.
+    const EXPECTED_HASH: u64 = 8246691219880742226;
+
+    let actual = hash_state(&state);
+    assert_eq!(
+        actual, EXPECTED_HASH,
+        "\nGolden master đã đổi.\n  hash mới = {}\n\
+         Nếu đây là thay đổi có chủ đích, cập nhật EXPECTED_HASH và ghi lý do vào commit.",
+        actual
+    );
+}
+
+/// Seed khác phải cho hash khác — xác nhận seed thực sự được dùng.
+#[test]
+fn test_different_seed_gives_different_hash() {
+    let run = |seed: u64| {
+        let world = WorldConfig {
+            world_seed: Some(serde_json::json!(seed)),
+            ..build_world()
+        };
+        let mut state = build_state();
+        for _ in 0..1000 {
+            let idx = state.build_macro_index();
+            tick_with_cascade(&mut state, &world, 4, Some(&idx));
+        }
+        hash_state(&state)
+    };
+    assert_ne!(run(1), run(2), "hai seed cho cùng hash — seed không có tác dụng");
+}

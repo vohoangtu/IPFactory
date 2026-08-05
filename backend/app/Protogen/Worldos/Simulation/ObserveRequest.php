@@ -31,6 +31,14 @@ class ObserveRequest extends \Google\Protobuf\Internal\Message
      * Generated from protobuf field <code>bytes state_input = 4;</code>
      */
     protected $state_input = '';
+    /**
+     * P0 fix M4: without this, Observe always derived a different (default) seed than
+     * Advance/BatchAdvance for the same universe. Optional — omitting it keeps the old
+     * fallback (world_id 0 + universe_id), same as before this field existed.
+     *
+     * Generated from protobuf field <code>.worldos.simulation.WorldConfig world_config = 5;</code>
+     */
+    protected $world_config = null;
 
     /**
      * Constructor.
@@ -43,6 +51,10 @@ class ObserveRequest extends \Google\Protobuf\Internal\Message
      *     @type float $intensity
      *           1.0 = Full observation (Force collapse)
      *     @type string $state_input
+     *     @type \Worldos\Simulation\WorldConfig $world_config
+     *           P0 fix M4: without this, Observe always derived a different (default) seed than
+     *           Advance/BatchAdvance for the same universe. Optional — omitting it keeps the old
+     *           fallback (world_id 0 + universe_id), same as before this field existed.
      * }
      */
     public function __construct($data = NULL) {
@@ -138,6 +150,46 @@ class ObserveRequest extends \Google\Protobuf\Internal\Message
     {
         GPBUtil::checkString($var, False);
         $this->state_input = $var;
+
+        return $this;
+    }
+
+    /**
+     * P0 fix M4: without this, Observe always derived a different (default) seed than
+     * Advance/BatchAdvance for the same universe. Optional — omitting it keeps the old
+     * fallback (world_id 0 + universe_id), same as before this field existed.
+     *
+     * Generated from protobuf field <code>.worldos.simulation.WorldConfig world_config = 5;</code>
+     * @return \Worldos\Simulation\WorldConfig|null
+     */
+    public function getWorldConfig()
+    {
+        return $this->world_config;
+    }
+
+    public function hasWorldConfig()
+    {
+        return isset($this->world_config);
+    }
+
+    public function clearWorldConfig()
+    {
+        unset($this->world_config);
+    }
+
+    /**
+     * P0 fix M4: without this, Observe always derived a different (default) seed than
+     * Advance/BatchAdvance for the same universe. Optional — omitting it keeps the old
+     * fallback (world_id 0 + universe_id), same as before this field existed.
+     *
+     * Generated from protobuf field <code>.worldos.simulation.WorldConfig world_config = 5;</code>
+     * @param \Worldos\Simulation\WorldConfig $var
+     * @return $this
+     */
+    public function setWorldConfig($var)
+    {
+        GPBUtil::checkMessage($var, \Worldos\Simulation\WorldConfig::class);
+        $this->world_config = $var;
 
         return $this;
     }

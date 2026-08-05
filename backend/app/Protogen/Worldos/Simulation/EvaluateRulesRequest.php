@@ -21,6 +21,12 @@ class EvaluateRulesRequest extends \Google\Protobuf\Internal\Message
      * Generated from protobuf field <code>string rules_dsl = 2;</code>
      */
     protected $rules_dsl = '';
+    /**
+     * Seed tất định; 0 = chưa gán (engine sẽ dùng 0 làm seed).
+     *
+     * Generated from protobuf field <code>uint64 world_seed = 3;</code>
+     */
+    protected $world_seed = 0;
 
     /**
      * Constructor.
@@ -30,6 +36,8 @@ class EvaluateRulesRequest extends \Google\Protobuf\Internal\Message
      *
      *     @type string $state_json
      *     @type string $rules_dsl
+     *     @type int|string $world_seed
+     *           Seed tất định; 0 = chưa gán (engine sẽ dùng 0 làm seed).
      * }
      */
     public function __construct($data = NULL) {
@@ -77,6 +85,32 @@ class EvaluateRulesRequest extends \Google\Protobuf\Internal\Message
     {
         GPBUtil::checkString($var, True);
         $this->rules_dsl = $var;
+
+        return $this;
+    }
+
+    /**
+     * Seed tất định; 0 = chưa gán (engine sẽ dùng 0 làm seed).
+     *
+     * Generated from protobuf field <code>uint64 world_seed = 3;</code>
+     * @return int|string
+     */
+    public function getWorldSeed()
+    {
+        return $this->world_seed;
+    }
+
+    /**
+     * Seed tất định; 0 = chưa gán (engine sẽ dùng 0 làm seed).
+     *
+     * Generated from protobuf field <code>uint64 world_seed = 3;</code>
+     * @param int|string $var
+     * @return $this
+     */
+    public function setWorldSeed($var)
+    {
+        GPBUtil::checkUint64($var);
+        $this->world_seed = $var;
 
         return $this;
     }

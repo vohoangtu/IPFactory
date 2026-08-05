@@ -22,6 +22,43 @@ pub struct WorldConfig {
     pub sharding_config: Option<ShardMap>,
 }
 
+impl WorldConfig {
+    /// Seed tất định cho mọi lời gọi `crate::rng::*`.
+    ///
+    /// Ưu tiên `world_seed` do Laravel truyền xuống. Hỗ trợ số, chuỗi (băm bằng FNV-1a
+    /// 64-bit), và OBJECT — vì `World::$world_seed` ở Laravel được cast `array` và trên
+    /// thực tế luôn được ghi dưới dạng object JSON (`{"seed": 12345}` ở
+    /// `RunDemoScenario`, `{"entropy_hash": ...}` ở `SimulationPRNG`, có thể kèm thêm các
+    /// khoá khác như `inspiration_pool` không liên quan đến seed). Khi không có gì dùng
+    /// được, quay về `world_id + universe_id` — giữ nguyên hành vi cũ để không làm vỡ các
+    /// vũ trụ đang chạy mà chưa gán seed.
+    pub fn seed_u64(&self, universe_id: u64) -> u64 {
+        match &self.world_seed {
+            Some(serde_json::Value::Number(n)) => n.as_u64().unwrap_or(0),
+            Some(serde_json::Value::String(s)) => Self::hash_seed_string(s),
+            Some(serde_json::Value::Object(map)) => {
+                // Ưu tiên "seed" — khoá tường minh, dành riêng cho world seed. "entropy_hash"
+                // là khoá của `SimulationPRNG` (PHP), được sinh ra cho một PRNG khác nhưng
+                // cùng vai trò "nguồn entropy của world" nên chấp nhận làm phương án dự
+                // phòng khi "seed" vắng mặt. Các khoá khác (vd "inspiration_pool") không
+                // liên quan đến seed và bị bỏ qua.
+                match map.get("seed").or_else(|| map.get("entropy_hash")) {
+                    Some(serde_json::Value::Number(n)) => n.as_u64().unwrap_or(0),
+                    Some(serde_json::Value::String(s)) => Self::hash_seed_string(s),
+                    _ => self.world_id.wrapping_add(universe_id),
+                }
+            }
+            _ => self.world_id.wrapping_add(universe_id),
+        }
+    }
+
+    fn hash_seed_string(s: &str) -> u64 {
+        s.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+            (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3)
+        })
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UniverseState {
     pub universe_id: u64,
@@ -702,10 +739,105 @@ mod tests {
         z.structured_mass = 50.0;
         z.entropy = 0.5;
         z.update_material_stress();
-        
+
         // new formula weights: entropy(0.3), depletion(0.2), fragility(0.2), regional_scars(0.3)
         // 0.5*0.3 (entropy) + 0.5*0.2 (depletion) + 0.25*0.2 (fragility) + 0.0*0.3 (scars)
         // = 0.15 + 0.1 + 0.05 + 0.0 = 0.3
         assert!((z.material_stress - 0.3).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_seed_u64_from_number() {
+        let w = WorldConfig {
+            world_id: 5,
+            world_seed: Some(serde_json::json!(42)),
+            ..Default::default()
+        };
+        assert_eq!(w.seed_u64(99), 42);
+    }
+
+    #[test]
+    fn test_seed_u64_from_string_is_stable_and_distinct() {
+        let mk = |s: &str| WorldConfig {
+            world_id: 5,
+            world_seed: Some(serde_json::json!(s)),
+            ..Default::default()
+        };
+        let a = mk("alpha").seed_u64(1);
+        let b = mk("beta").seed_u64(1);
+        assert_eq!(a, mk("alpha").seed_u64(1), "cùng chuỗi phải cho cùng seed");
+        assert_ne!(a, b, "chuỗi khác phải cho seed khác");
+        assert_ne!(a, 0, "seed chuỗi không được suy biến về 0");
+    }
+
+    #[test]
+    fn test_seed_u64_fallback_uses_world_and_universe() {
+        let w = WorldConfig { world_id: 5, world_seed: None, ..Default::default() };
+        assert_eq!(w.seed_u64(7), 12);
+    }
+
+    /// M2: `World::$world_seed` ở Laravel luôn là OBJECT trên thực tế
+    /// (`['seed' => 12345]` ở RunDemoScenario). Trước fix, nhánh `_` bắt object này và
+    /// rơi về fallback world_id+universe_id — seed thật không bao giờ tới kernel.
+    #[test]
+    fn test_seed_u64_from_object_with_seed_key() {
+        let w = WorldConfig {
+            world_id: 5,
+            world_seed: Some(serde_json::json!({"seed": 12345})),
+            ..Default::default()
+        };
+        assert_eq!(w.seed_u64(99), 12345);
+    }
+
+    /// `SimulationPRNG::forUniverse` (PHP) ghi seed dưới khoá "entropy_hash", không phải
+    /// "seed". Chấp nhận khoá này làm phương án dự phòng.
+    #[test]
+    fn test_seed_u64_from_object_with_entropy_hash_key() {
+        let w = WorldConfig {
+            world_id: 5,
+            world_seed: Some(serde_json::json!({"entropy_hash": 777})),
+            ..Default::default()
+        };
+        assert_eq!(w.seed_u64(99), 777);
+    }
+
+    /// "seed" thắng "entropy_hash" khi cả hai cùng có mặt (precedence tường minh).
+    #[test]
+    fn test_seed_u64_object_seed_key_takes_precedence_over_entropy_hash() {
+        let w = WorldConfig {
+            world_id: 5,
+            world_seed: Some(serde_json::json!({"seed": 111, "entropy_hash": 999})),
+            ..Default::default()
+        };
+        assert_eq!(w.seed_u64(99), 111);
+    }
+
+    /// Object chỉ chứa các khoá không liên quan đến seed (vd "inspiration_pool" ở
+    /// PreCreateInjectionStep) phải rơi về fallback world_id+universe_id, không phải 0.
+    #[test]
+    fn test_seed_u64_object_without_seed_or_entropy_hash_falls_back() {
+        let w = WorldConfig {
+            world_id: 5,
+            world_seed: Some(serde_json::json!({"inspiration_pool": 3})),
+            ..Default::default()
+        };
+        assert_eq!(w.seed_u64(7), 12);
+    }
+
+    /// Object với "seed" dạng chuỗi phải băm giống hệt nhánh String cấp cao nhất — bảo
+    /// toàn hành vi băm chuỗi, không phải một đường băm khác.
+    #[test]
+    fn test_seed_u64_object_seed_string_matches_top_level_string_hash() {
+        let top_level = WorldConfig {
+            world_id: 5,
+            world_seed: Some(serde_json::json!("alpha")),
+            ..Default::default()
+        };
+        let nested = WorldConfig {
+            world_id: 5,
+            world_seed: Some(serde_json::json!({"seed": "alpha"})),
+            ..Default::default()
+        };
+        assert_eq!(top_level.seed_u64(1), nested.seed_u64(1));
     }
 }

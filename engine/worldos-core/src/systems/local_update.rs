@@ -1,5 +1,9 @@
 use std::collections::HashMap;
 use crate::constants;
+use crate::rng::{
+    rng_bernoulli, rng_signed, STREAM_CULTURAL_INNOVATION, STREAM_CULTURAL_MYTH,
+    STREAM_TECH_DISCOVERY,
+};
 use crate::types::{UniverseState, WorldConfig, StructuredScar, MacroAgentType};
 use crate::memory::ZoneActorIndex;
 
@@ -13,9 +17,9 @@ pub fn run(state: &mut UniverseState, world: &WorldConfig, macro_idx: Option<&Zo
     let eco_engine = crate::ecological_engine::EcologicalEngine::new(0.85);
 
     let tick = state.tick;
-    let world_id = world.world_id;
+    let world_seed = world.seed_u64(state.universe_id);
 
-    for (idx, z) in state.zones.iter_mut().enumerate() {
+    for z in state.zones.iter_mut() {
         // Ecological Update (§Phase 2)
         if let Some(event_desc) = eco_engine.update(&mut z.state) {
              state.scars.push(StructuredScar {
@@ -108,21 +112,29 @@ pub fn run(state: &mut UniverseState, world: &WorldConfig, macro_idx: Option<&Zo
         s.civ_fields.meaning = (s.cultural.myth_belief * 0.6 + (1.0 - s.material_stress) * 0.2 + s.entropy * 0.2).clamp(0.0, 1.0);
         s.civ_fields.clamp_mut();
 
-        // Deep Sim Phase 3: Cultural drift (deterministic)
-        let seed = world_id.wrapping_add(tick).wrapping_mul(31).wrapping_add(z.id as u64).wrapping_add(idx as u64);
-        let h1 = (seed % 10_000) as f64 / 10_000.0;
-        let h2 = (seed.wrapping_mul(17).wrapping_add(1) % 10_000) as f64 / 10_000.0;
-        let drift1 = (h1 - 0.5) * 2.0 * constants::CULTURAL_DRIFT_MAGNITUDE;
-        let drift2 = (h2 - 0.5) * 2.0 * constants::CULTURAL_DRIFT_MAGNITUDE;
-        z.state.cultural.innovation_openness = (z.state.cultural.innovation_openness + drift1).clamp(0.0, 1.0);
+        // Deep Sim Phase 3: Cultural drift (tất định, counter-based).
+        // Trước đây dùng hash tuyến tính `31*(w+t) + z.id + idx`, cho ra sóng răng cưa
+        // chu kỳ ~323 tick và đồng pha giữa mọi zone. Xem WORLDOS_MATHEMATICAL_MODEL.md §8.1.
+        let zone_key = z.id as u64;
+        let drift1 = rng_signed(world_seed, tick, zone_key, STREAM_CULTURAL_INNOVATION)
+            * constants::CULTURAL_DRIFT_MAGNITUDE;
+        let drift2 = rng_signed(world_seed, tick, zone_key, STREAM_CULTURAL_MYTH)
+            * constants::CULTURAL_DRIFT_MAGNITUDE;
+        z.state.cultural.innovation_openness =
+            (z.state.cultural.innovation_openness + drift1).clamp(0.0, 1.0);
         z.state.cultural.myth_belief = (z.state.cultural.myth_belief + drift2).clamp(0.0, 1.0);
 
-        // Deep Sim Phase 3: Tech discovery proxy
-        let discovery_roll = seed.wrapping_mul(13) % constants::TECH_DISCOVERY_MOD;
+        // Deep Sim Phase 3: Tech discovery — Bernoulli thật, không còn chu kỳ cố định.
+        let p_discovery = 1.0 / constants::TECH_DISCOVERY_MOD as f64;
         let ok_stress = z.state.material_stress < 0.75;
         let ok_pop = z.state.population_proxy > 0.1;
-        if discovery_roll == 0 && ok_stress && ok_pop {
-            z.state.knowledge_frontier = (z.state.knowledge_frontier + constants::TECH_DISCOVERY_DELTA).min(z.state.tech_ceiling);
+        if ok_stress
+            && ok_pop
+            && rng_bernoulli(world_seed, tick, zone_key, STREAM_TECH_DISCOVERY, p_discovery)
+        {
+            z.state.knowledge_frontier =
+                (z.state.knowledge_frontier + constants::TECH_DISCOVERY_DELTA)
+                    .min(z.state.tech_ceiling);
         }
     }
 
@@ -144,5 +156,136 @@ pub fn run(state: &mut UniverseState, world: &WorldConfig, macro_idx: Option<&Zo
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::types::{UniverseState, WorldConfig, ZoneState, ZoneStateSerial};
+
+    fn world_with_seed(seed: u64) -> WorldConfig {
+        WorldConfig {
+            world_id: 1,
+            world_seed: Some(serde_json::json!(seed)),
+            ..Default::default()
+        }
+    }
+
+    fn state_with_zones(n: u32) -> UniverseState {
+        let mut s = UniverseState::new(1);
+        for i in 0..n {
+            let mut z = ZoneState::new(100.0);
+            z.cultural.innovation_openness = 0.5;
+            z.cultural.myth_belief = 0.5;
+            z.population_proxy = 0.5;
+            z.update_material_stress();
+            s.zones.push(ZoneStateSerial { id: i, state: z, neighbors: vec![] });
+        }
+        s
+    }
+
+    /// HỒI QUY phát hiện #1: drift giữa các zone phải TRẢI RỘNG, không chỉ "khác nhau".
+    ///
+    /// Bản trước chỉ khẳng định "không phải mọi zone trôi cùng một lượng", mà hash cũ
+    /// lệch các zone đi 0.0001 — khác nhau, nhưng vẫn đồng bộ trên thực tế. Đo bằng
+    /// spread: hash cũ cho 0.000016, RNG mới cho tối thiểu 0.00227 trên 3000 tick.
+    #[test]
+    fn test_cultural_drift_is_spread_across_zones() {
+        let world = world_with_seed(12345);
+        let mut state = state_with_zones(6);
+        let before: Vec<f64> = state
+            .zones.iter().map(|z| z.state.cultural.innovation_openness).collect();
+
+        super::run(&mut state, &world, None);
+
+        let deltas: Vec<f64> = state
+            .zones.iter().enumerate()
+            .map(|(i, z)| z.state.cultural.innovation_openness - before[i])
+            .collect();
+
+        let max = deltas.iter().cloned().fold(f64::MIN, f64::max);
+        let min = deltas.iter().cloned().fold(f64::MAX, f64::min);
+        let spread = max - min;
+        assert!(
+            spread > 0.0005,
+            "drift chỉ trải trên {} giữa 6 zone — hash cũ cho 0.000016, tức vẫn đồng bộ",
+            spread
+        );
+    }
+
+    /// HỒI QUY phát hiện #1: drift theo thời gian không được là dốc tuyến tính.
+    ///
+    /// Sai phân bậc hai của một đường thẳng bằng 0. Hash cũ tăng đều +0.0031/tick nên
+    /// chỉ 0.6% số sai phân bậc hai vượt 1e-4; RNG mới cho 99%.
+    #[test]
+    fn test_cultural_drift_is_not_a_linear_ramp() {
+        const TICKS: usize = 2000;
+        let world = world_with_seed(12345);
+        let mut state = state_with_zones(1);
+
+        let mut drift = Vec::with_capacity(TICKS);
+        for t in 0..TICKS {
+            state.tick = t as u64;
+            let before = state.zones[0].state.cultural.innovation_openness;
+            super::run(&mut state, &world, None);
+            drift.push(state.zones[0].state.cultural.innovation_openness - before);
+        }
+
+        let curved = drift
+            .windows(3)
+            .filter(|w| (w[2] - 2.0 * w[1] + w[0]).abs() > 1e-4)
+            .count();
+        let fraction = curved as f64 / (drift.len() - 2) as f64;
+
+        assert!(
+            fraction > 0.80,
+            "chỉ {:.3} số sai phân bậc hai khác 0 — dốc tuyến tính cho 0.006, tức vẫn là sóng răng cưa",
+            fraction
+        );
+    }
+
+    /// HỒI QUY phát hiện #2: phát hiện công nghệ không được đúng chu kỳ 500 tick.
+    #[test]
+    fn test_tech_discovery_gaps_vary() {
+        let world = world_with_seed(999);
+        let mut state = state_with_zones(1);
+        state.zones[0].state.tech_ceiling = 1.0;
+        state.zones[0].state.population_proxy = 0.5;
+
+        let mut hits = Vec::new();
+        for t in 0..6000u64 {
+            state.tick = t;
+            let before = state.zones[0].state.knowledge_frontier;
+            super::run(&mut state, &world, None);
+            // Tăng trưởng nền là 0.001*(Θ-φ); bước nhảy khám phá là 0.01.
+            if state.zones[0].state.knowledge_frontier - before > 0.005 {
+                hits.push(t);
+            }
+        }
+        assert!(hits.len() >= 4, "quá ít lần khám phá: {}", hits.len());
+        let gaps: Vec<u64> = hits.windows(2).map(|w| w[1] - w[0]).collect();
+        let first = gaps[0];
+        assert!(
+            gaps.iter().any(|&g| g != first),
+            "mọi khoảng cách khám phá đều bằng {} — vẫn là máy đếm nhịp", first
+        );
+    }
+
+    /// Seed khác nhau phải cho quỹ đạo khác nhau.
+    #[test]
+    fn test_different_seeds_diverge() {
+        let mut a = state_with_zones(3);
+        let mut b = state_with_zones(3);
+        for t in 0..20u64 {
+            a.tick = t;
+            b.tick = t;
+            super::run(&mut a, &world_with_seed(1), None);
+            super::run(&mut b, &world_with_seed(2), None);
+        }
+        assert_ne!(
+            a.zones[0].state.cultural.innovation_openness,
+            b.zones[0].state.cultural.innovation_openness,
+            "hai seed cho kết quả giống hệt — seed không được dùng"
+        );
     }
 }

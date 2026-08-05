@@ -2,17 +2,16 @@
 
 namespace App\Modules\Simulation\Core\Runtime\Stages;
 
-use App\Modules\World\Models\Universe;
-use App\Modules\Simulation\Models\UniverseSnapshot;
 use App\Modules\Simulation\Core\Runtime\Contracts\SimulationStageInterface;
+use App\Modules\Simulation\Models\UniverseSnapshot;
 use App\Modules\Simulation\Services\Core\FfiActorEngine;
-use App\Modules\Simulation\Core\Runtime\State\WorldState;
+use App\Modules\World\Models\Universe;
 use Illuminate\Support\Facades\Log;
 
 /**
  * Phase 75: Vectorized Actor Stage (The Zenith Performance) 🚀
- * 
- * Uses Rayon-parallelized Rust FFI to process thousands of actors' physical 
+ *
+ * Uses Rayon-parallelized Rust FFI to process thousands of actors' physical
  * and behavioral traits (hunger, energy, fear, trauma) in milliseconds.
  */
 class VectorizedActorStage implements SimulationStageInterface
@@ -20,7 +19,8 @@ class VectorizedActorStage implements SimulationStageInterface
     public function __construct(
         protected FfiActorEngine $ffiActorEngine,
         protected \App\Modules\Simulation\Core\Runtime\State\StateManager $stateManager
-    ) {}
+    ) {
+    }
 
     public function run(Universe $universe, int $tick, ?UniverseSnapshot $savedSnapshot = null, array $context = []): void
     {
@@ -30,7 +30,7 @@ class VectorizedActorStage implements SimulationStageInterface
         }
 
         $actors = $state->getActorEntities();
-        $alive = array_filter($actors, fn($a) => $a->isAlive);
+        $alive = array_filter($actors, fn ($a) => $a->isAlive);
         if (empty($alive)) {
             return;
         }
@@ -63,16 +63,25 @@ class VectorizedActorStage implements SimulationStageInterface
             // 17-element trait vector per actor
             $tv = data_get($m, 'trait_vector');
             if (is_array($tv) && count($tv) === 17) {
-                foreach ($tv as $v) { $traitsMatrix[] = (float) $v; }
+                foreach ($tv as $v) {
+                    $traitsMatrix[] = (float) $v;
+                }
             } else {
-                for ($i = 0; $i < 17; $i++) { $traitsMatrix[] = 0.5; }
+                for ($i = 0; $i < 17; $i++) {
+                    $traitsMatrix[] = 0.5;
+                }
             }
         }
 
         // 2. Execute Parallel Rust FFI (Zenith Logic)
         try {
+            // P0 deterministic RNG: reuse universes.seed, the same canonical seed already
+            // consumed by ActorStage/RuleStage/PhysicsStage et al. for this universe.
+            $worldSeed = (int) ($universe->seed ?? 0);
+
             $results = $this->ffiActorEngine->processActorsSoa(
                 $tick,
+                $worldSeed,
                 $ids,
                 $zoneIds,
                 $hunger,
@@ -98,13 +107,13 @@ class VectorizedActorStage implements SimulationStageInterface
 
                 $res = $results[$idx];
                 $m = $actor->metrics ?? [];
-                
+
                 // Map results back to actor metrics
                 $m['needs']['hunger'] = $res['new_hunger'];
                 $m['energy'] = $res['new_energy'] * 100.0; // Denormalize
                 $m['trauma'] = $res['new_trauma']; // Persistence updated!
                 $m['behavior_state_id'] = $res['action_id'];
-                
+
                 // Simple action mapping
                 $m['behavior_state'] = match($res['action_id']) {
                     1 => 'eating',
@@ -123,6 +132,3 @@ class VectorizedActorStage implements SimulationStageInterface
         }
     }
 }
-
-
-

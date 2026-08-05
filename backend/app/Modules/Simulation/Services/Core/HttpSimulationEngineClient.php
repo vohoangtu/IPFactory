@@ -15,7 +15,8 @@ class HttpSimulationEngineClient implements SimulationEngineClientInterface
 {
     public function __construct(
         protected string $baseUrl
-    ) {}
+    ) {
+    }
 
     public function advance(int $universeId, int $ticks, array $stateInput = [], ?array $worldConfig = null): array
     {
@@ -180,12 +181,13 @@ class HttpSimulationEngineClient implements SimulationEngineClientInterface
         return $response->json();
     }
 
-    public function evaluateRules(array $state, ?string $rulesDsl = null): array
+    public function evaluateRules(array $state, ?string $rulesDsl = null, int $worldSeed = 0): array
     {
         $url = rtrim($this->baseUrl, '/').'/evaluate-rules';
         $payload = [
             'state' => $state,
             'rules_dsl' => $rulesDsl,
+            'world_seed' => $worldSeed,
         ];
 
         try {
@@ -216,6 +218,7 @@ class HttpSimulationEngineClient implements SimulationEngineClientInterface
 
     public function processActorsSoa(
         int $tick,
+        int $worldSeed,
         array $ids,
         array $zoneIds,
         array $hunger,
@@ -244,6 +247,7 @@ class HttpSimulationEngineClient implements SimulationEngineClientInterface
         $url = rtrim($this->baseUrl, '/').'/process-actors-soa';
         $payload = [
             'tick'               => $tick,
+            'world_seed'         => $worldSeed,
             'ids'                => $ids,
             'zone_ids'           => $zoneIds,
             'hunger'             => $hunger,
