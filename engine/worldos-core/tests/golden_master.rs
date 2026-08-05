@@ -104,7 +104,12 @@ fn test_golden_master_hash_is_pinned() {
     // universe_snapshots. Giờ scar có cường độ, tiêu tán dần, scar mạnh nhất được khải lộ
     // thành huyền thoại khi sổ đầy, và có trần cứng. Cùng kịch bản đó: 256 mục / 104 KB.
     // StructuredScar cũng có thêm trường `intensity` nên biểu diễn JSON đổi.
-    const EXPECTED_HASH: u64 = 4449407074919672764;
+    //
+    // Re-baseline: khải lộ hấp thụ đám scar còn lại, myth_belief phai dần, và can thiệp
+    // thần thánh tiêu thụ chính phẩm chất nó dùng. Ba thứ cùng biến trạng thái đóng băng
+    // thành chu trình: sổ scar lên xuống 41–59 thay vì dính trần 256, và myth_belief dao
+    // động 0.90–1.00 với phương sai giữa các zone 0.013–0.026 thay vì ghim 1.0 từ tick 500.
+    const EXPECTED_HASH: u64 = 4346312971012698334;
 
     let actual = hash_state(&state);
     assert_eq!(

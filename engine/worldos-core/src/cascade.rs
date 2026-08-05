@@ -170,6 +170,26 @@ pub fn tick_with_cascade(
         for (agent_id, trait_idx) in deity_interventions {
             events.push(SimEvent::DeityIntervention);
             state.perform_deity_intervention(i, trait_idx);
+
+            // Can thiệp TIÊU THỤ phẩm chất cực đoan đã dùng.
+            //
+            // Trước đây `perform_deity_intervention` chỉ sửa zone, không chạm agent, nên
+            // trait vẫn nằm trên ngưỡng và vòng quét bắn lại mỗi tick — mãi mãi. Đó là
+            // ghi một TRẠNG THÁI thường trực như thể nó là SỰ KIỆN lặp lại: đo được
+            // 135.663 scar divine_intervention trong 2000 tick, giữ sổ scar luôn ở trần.
+            //
+            // Tiêu thụ biến nó thành một chu trình phát triển: phẩm chất dâng lên → thần
+            // can thiệp → phẩm chất bị tiêu hao → thế giới đã đổi → phẩm chất phải dâng
+            // lại (qua trôi/tiến hoá) mới có lần can thiệp tiếp theo.
+            if let Some(agent) = state.zones[i]
+                .state
+                .agents
+                .iter_mut()
+                .find(|a| a.id == agent_id)
+            {
+                agent.trait_vector[trait_idx] =
+                    (agent.trait_vector[trait_idx] - constants::DEITY_TRAIT_SPEND).max(0.0);
+            }
             state.scars.push(crate::types::StructuredScar {
                 tick: state.tick,
                 category: "divine_intervention".to_string(),
@@ -742,5 +762,99 @@ mod tests {
             fired,
             "áp lực 0.7 không bao giờ chuyển pha trong 400 lần thử — ngưỡng cứng vẫn còn"
         );
+    }
+
+    /// Áp lực zone phải >= 0.4, nếu không `resolve_micro_mode` dọn sạch agent ngay
+    /// trong tick đó và vòng quét thần không còn ai để xét.
+    fn keep_agents_alive(state: &mut UniverseState) {
+        let z = &mut state.zones[0].state;
+        z.entropy = 0.6;
+        z.trauma = 0.5;
+        z.inequality = 0.5;
+        z.update_material_stress();
+    }
+
+    /// Can thiệp thần thánh phải là SỰ KIỆN, không phải trạng thái.
+    ///
+    /// Trước đây vòng quét bắn một scar mỗi tick cho mỗi agent có trait > 0.95, và
+    /// `perform_deity_intervention` chỉ sửa zone chứ không chạm trait — nên trait vẫn
+    /// nằm trên ngưỡng và nó bắn lại mãi mãi. Đo được: 135.663 scar
+    /// `divine_intervention` trong 2000 tick, giữ sổ scar luôn ở trần và làm cổng khải
+    /// lộ nổ mỗi tick thay vì là một cột mốc.
+    #[test]
+    fn test_deity_intervention_fires_once_not_every_tick() {
+        use crate::agent::{Agent, Archetype};
+
+        let world = seeded_world(4242);
+        let mut state = UniverseState::with_one_zone(1, 100.0);
+        let mut traits = [0.5; 17];
+        traits[8] = 0.99; // Intellect, vượt ngưỡng
+        state.zones[0].state.agents.push(Agent::new(1, traits, Archetype::Opportunist));
+        keep_agents_alive(&mut state);
+
+        for t in 0..40u64 {
+            state.tick = t;
+            tick_with_cascade(&mut state, &world, 20, None);
+        }
+
+        let divine = state
+            .scars
+            .iter()
+            .filter(|s| s.category == "divine_intervention")
+            .count();
+        assert!(
+            divine <= 2,
+            "40 tick sinh ra {} scar divine_intervention — vẫn ghi trạng thái như sự kiện",
+            divine
+        );
+    }
+
+    /// Can thiệp phải TIÊU THỤ phẩm chất cực đoan đã dùng.
+    #[test]
+    fn test_deity_intervention_spends_the_trait() {
+        use crate::agent::{Agent, Archetype};
+
+        let world = seeded_world(4242);
+        let mut state = UniverseState::with_one_zone(1, 100.0);
+        let mut traits = [0.5; 17];
+        traits[8] = 0.99;
+        state.zones[0].state.agents.push(Agent::new(1, traits, Archetype::Opportunist));
+        keep_agents_alive(&mut state);
+
+        state.tick = 1;
+        tick_with_cascade(&mut state, &world, 20, None);
+
+        let after = state.zones[0].state.agents[0].trait_vector[8];
+        assert!(
+            after < 0.95,
+            "trait vẫn ở {} sau can thiệp — không tiêu thụ gì, nên sẽ bắn lại ngay tick sau",
+            after
+        );
+    }
+
+    /// Nhưng phải bắn LẠI được khi phẩm chất dâng lên lần nữa — đây là chu trình
+    /// phát triển, không phải cổng dùng-một-lần.
+    #[test]
+    fn test_deity_intervention_can_fire_again_after_trait_recovers() {
+        use crate::agent::{Agent, Archetype};
+
+        let world = seeded_world(4242);
+        let mut state = UniverseState::with_one_zone(1, 100.0);
+        let mut traits = [0.5; 17];
+        traits[8] = 0.99;
+        state.zones[0].state.agents.push(Agent::new(1, traits, Archetype::Opportunist));
+        keep_agents_alive(&mut state);
+
+        state.tick = 1;
+        tick_with_cascade(&mut state, &world, 20, None);
+        let first = state.scars.iter().filter(|s| s.category == "divine_intervention").count();
+
+        // phẩm chất dâng lại
+        state.zones[0].state.agents[0].trait_vector[8] = 0.99;
+        state.tick = 2;
+        tick_with_cascade(&mut state, &world, 20, None);
+        let second = state.scars.iter().filter(|s| s.category == "divine_intervention").count();
+
+        assert!(second > first, "trait dâng lại mà thần không can thiệp nữa: {} -> {}", first, second);
     }
 }

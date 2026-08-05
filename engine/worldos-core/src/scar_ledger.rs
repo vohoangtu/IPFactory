@@ -36,8 +36,29 @@ const MYTH_GAIN_PER_INTENSITY: Fix = 0.15;
 /// Khải lộ thất bại thì scar còn lại bao nhiêu phần cường độ.
 const FAILED_REVELATION_RETENTION: Fix = 0.5;
 
+/// Huyền thoại phai mỗi tick nếu không được khải lộ mới nuôi.
+///
+/// Cùng nguyên tắc với scar: chuyện không được kể lại thì trôi khỏi trí nhớ tập thể.
+/// Không có số hạng này, `myth_belief` chỉ đi lên và ghim ở 1.0 từ tick ~500 (đo được),
+/// vì sổ scar nằm thường trực trên ngưỡng khải lộ nên khải lộ nổ mỗi tick. Ghim trần
+/// thì huyền thoại hết giá trị kể chuyện: mọi zone tin như nhau, tuyệt đối, mãi mãi.
+const MYTH_DECAY_PER_TICK: Fix = 0.995;
+
+/// Khải lộ thành công HẤP THỤ đám scar còn lại vào chính câu chuyện đó.
+///
+/// Chính sự tích luỹ mới làm nên huyền thoại — những vết hằn nhỏ là chất liệu của nó.
+/// Khi câu chuyện được kể, chúng được kể cùng, nên cường độ còn lại này. Không có
+/// bước hấp thụ thì sổ không bao giờ tụt xuống dưới ngưỡng: khải lộ nổ mỗi tick và
+/// hoá ra chuyện thường ngày thay vì cột mốc.
+const REVELATION_ABSORPTION: Fix = 0.4;
+
 /// Chạy một lượt vòng đời sổ scar. Gọi đúng một lần mỗi tick.
 pub fn tick_scar_ledger(state: &mut UniverseState, world_seed: u64) {
+    // 0. Huyền thoại phai dần — cân bằng lại với đầu vào từ khải lộ.
+    for z in &mut state.zones {
+        z.state.cultural.myth_belief *= MYTH_DECAY_PER_TICK;
+    }
+
     // 1. Tiêu tán + quên chuyện nhỏ.
     for scar in &mut state.scars {
         scar.intensity *= SCAR_DECAY_PER_TICK;
@@ -61,6 +82,11 @@ pub fn tick_scar_ledger(state: &mut UniverseState, world_seed: u64) {
                     }
                 }
                 state.scars.remove(idx);
+                // Đám scar còn lại được kể cùng câu chuyện ấy, rồi lùi về nền.
+                for other in &mut state.scars {
+                    other.intensity *= REVELATION_ABSORPTION;
+                }
+                state.scars.retain(|s| s.intensity >= SCAR_MIN_INTENSITY);
             } else {
                 state.scars[idx].intensity *= FAILED_REVELATION_RETENTION;
             }
@@ -210,5 +236,40 @@ mod tests {
             (s.scars.len(), s.zones[0].state.cultural.myth_belief)
         };
         assert_eq!(run(), run());
+    }
+
+    /// Huyền thoại không được nuôi thì phải phai — cùng nguyên tắc với scar.
+    ///
+    /// Nếu không, `myth_belief` chỉ đi lên: sổ scar luôn nằm trên ngưỡng khải lộ (đo
+    /// được: 256/256 mục từ tick ~500 vì cascade_event dội liên tục), nên khải lộ nổ
+    /// MỖI TICK và myth ghim ở 1.0 từ tick 500. Ghim trần thì huyền thoại mất hết giá
+    /// trị kể chuyện — mọi zone tin như nhau, tuyệt đối, mãi mãi.
+    #[test]
+    fn test_myth_belief_fades_without_new_revelations() {
+        let mut s = universe_with(vec![]);
+        s.zones[0].state.cultural.myth_belief = 1.0;
+        for t in 1..1000u64 {
+            s.tick = t;
+            tick_scar_ledger(&mut s, 42);
+        }
+        let m = s.zones[0].state.cultural.myth_belief;
+        assert!(m < 0.5, "myth_belief giữ nguyên ở {} dù không có khải lộ nào", m);
+    }
+
+    /// Nhưng khải lộ liên tục phải giữ được huyền thoại sống — cân bằng, không phải
+    /// một chiều xuống.
+    #[test]
+    fn test_repeated_revelations_sustain_myth() {
+        let mut s = universe_with(vec![]);
+        for t in 1..500u64 {
+            s.tick = t;
+            for _ in 0..3 {
+                s.scars.push(scar(t, 0.9, 0));
+            }
+            tick_scar_ledger(&mut s, 42);
+        }
+        let m = s.zones[0].state.cultural.myth_belief;
+        assert!(m > 0.2, "khải lộ liên tục mà myth vẫn tụt về {}", m);
+        assert!(m < 0.999, "myth vẫn ghim trần: {}", m);
     }
 }
