@@ -92,7 +92,12 @@ fn test_golden_master_hash_is_pinned() {
     // EmotionFieldEngine chuyển từ phép TRỪ sang phép NHÂN. Phép trừ không cho điểm
     // cân bằng trong nào (impulse < decay → về 0; impulse > decay → bão hoà 1), tức
     // trường chỉ mang hai giá trị. Xem emotion_field.rs.
-    const EXPECTED_HASH: u64 = 9353940857700689240;
+    //
+    // Re-baseline P1 Task 4: bỏ hai ngưỡng vực thẳm. Bùng nổ trí tuệ kích hoạt trơn
+    // (sigmoid quanh 0.6) thay vì `if score > 0.6`, nên zone dưới ngưỡng cũ giờ nhận
+    // boost nhỏ. Hazard bỏ điều kiện cứng `p >= COLLAPSE_THRESHOLD` — trước đây nó
+    // cộng thêm vào sigmoid làm P_eff ∈ [0.5, 1], tức sigmoid không làm mềm gì cả.
+    const EXPECTED_HASH: u64 = 15268061461437159642;
 
     let actual = hash_state(&state);
     assert_eq!(

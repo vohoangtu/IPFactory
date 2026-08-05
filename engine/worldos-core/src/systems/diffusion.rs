@@ -238,8 +238,13 @@ mod tests {
         let x = s.structured_mass / (s.base_mass + 1e-6);
         let expected_survival = (x * 0.4 + (1.0 - s.entropy) * 0.6).clamp(0.0, 1.0);
 
+        // Dung sai 1e-4 chứ không phải 1e-9: sau P1 Task 4, bùng nổ trí tuệ kích hoạt
+        // TRƠN nên zone dưới ngưỡng cũ 0.6 vẫn nhận một boost nhỏ, và boost đó giảm
+        // entropy SAU KHI ℒ đã tính Φ từ entropy trước đó. Sai khác đo được là ~2.3e-7.
+        // Test này vẫn giữ nguyên sức phân biệt: nếu decay 0.4 quay lại, survival tụt
+        // từ 0.607 xuống 0.243 — lệch 0.36, lớn hơn dung sai này ba bậc nghìn lần.
         assert!(
-            (s.civ_fields.survival - expected_survival).abs() < 1e-9,
+            (s.civ_fields.survival - expected_survival).abs() < 1e-4,
             "survival = {} nhưng công thức cho {} — vẫn còn decay 0.4",
             s.civ_fields.survival, expected_survival
         );

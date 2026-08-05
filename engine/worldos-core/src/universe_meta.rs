@@ -70,22 +70,34 @@ impl UniverseState {
         }
     }
     /// Level-8: Intelligence Explosion — high knowledge/energy/openness boosts growth.
+    /// Kích hoạt trơn thay cho ngưỡng cứng `score > 0.6`. Ngưỡng cứng tạo hành vi
+    /// nhị phân: hoặc không bao giờ chạm, hoặc chạm rồi bị hút hẳn về H→0, Θ→1.
+    /// Sigmoid cho dải trung gian, tức là dải câu chuyện.
     pub fn apply_intelligence_explosion(&mut self) {
+        const ACTIVATION_MIDPOINT: f64 = 0.6;
+        const ACTIVATION_STEEPNESS: f64 = 12.0;
+
         for z in &mut self.zones {
             let score = z.state.knowledge_frontier * 0.4
                 + (z.state.free_energy / (z.state.base_mass + 1e-6)).min(1.0) * 0.3
                 + z.state.cultural.innovation_openness * 0.3
                 - z.state.entropy * 0.3;
-            if score > 0.6 {
-                let boost = score * 0.02;
-                z.state.embodied_knowledge = (z.state.embodied_knowledge + boost).min(1.0);
-                z.state.knowledge_frontier = (z.state.knowledge_frontier + boost).min(z.state.tech_ceiling);
-                z.state.tech_ceiling = (z.state.tech_ceiling + boost * 0.5).min(1.0);
-                z.state.free_energy += boost * z.state.base_mass * 0.1;
 
-                // Feedback Loop: High intelligence organizes the system, reducing local entropy
-                z.state.entropy = (z.state.entropy - boost * 0.5).max(0.0);
+            let activation =
+                1.0 / (1.0 + (-ACTIVATION_STEEPNESS * (score - ACTIVATION_MIDPOINT)).exp());
+            let boost = score.max(0.0) * 0.02 * activation;
+            if boost <= 0.0 {
+                continue;
             }
+
+            z.state.embodied_knowledge = (z.state.embodied_knowledge + boost).min(1.0);
+            z.state.knowledge_frontier =
+                (z.state.knowledge_frontier + boost).min(z.state.tech_ceiling);
+            z.state.tech_ceiling = (z.state.tech_ceiling + boost * 0.5).min(1.0);
+            z.state.free_energy += boost * z.state.base_mass * 0.1;
+
+            // Feedback Loop: High intelligence organizes the system, reducing local entropy
+            z.state.entropy = (z.state.entropy - boost * 0.5).max(0.0);
         }
     }
     /// Level-8: Phase Transition — advance zone phase when thresholds are met.
@@ -244,5 +256,48 @@ mod tests {
         let mut state = UniverseState::with_one_zone(1, 100.0);
         state.sci = 0.25;
         assert!(!state.check_meta_cycle(), "vẫn đang dùng ngưỡng cũ 0.3");
+    }
+
+    /// Kích hoạt phải trơn: score ngay dưới 0.6 vẫn phải có boost nhỏ,
+    /// không phải nhảy vực từ 0.
+    #[test]
+    fn test_intelligence_explosion_activates_smoothly() {
+        use crate::types::{ZoneState, ZoneStateSerial};
+
+        let build = |frontier: f64| {
+            let mut s = UniverseState::new(1);
+            let mut z = ZoneState::new(100.0);
+            z.knowledge_frontier = frontier;
+            z.tech_ceiling = 1.0;
+            z.free_energy = 50.0;
+            z.cultural.innovation_openness = 0.8;
+            z.entropy = 0.1;
+            z.embodied_knowledge = 0.3;
+            s.zones.push(ZoneStateSerial { id: 0, state: z, neighbors: vec![] });
+            s
+        };
+
+        // score = 0.4*f + 0.3*min(1, 0.5) + 0.3*0.8 - 0.3*0.1 = 0.4f + 0.36
+        // f = 0.55 -> score = 0.58 (dưới ngưỡng cũ 0.6)
+        let mut below = build(0.55);
+        let before = below.zones[0].state.embodied_knowledge;
+        below.apply_intelligence_explosion();
+        let delta_below = below.zones[0].state.embodied_knowledge - before;
+
+        assert!(
+            delta_below > 0.0,
+            "score dưới 0.6 không nhận boost nào — vẫn là ngưỡng vực thẳm"
+        );
+
+        // Trên ngưỡng phải mạnh hơn hẳn.
+        let mut above = build(0.95);
+        let before2 = above.zones[0].state.embodied_knowledge;
+        above.apply_intelligence_explosion();
+        let delta_above = above.zones[0].state.embodied_knowledge - before2;
+
+        assert!(
+            delta_above > delta_below * 2.0,
+            "boost không tăng đủ nhanh theo score: {} vs {}", delta_above, delta_below
+        );
     }
 }

@@ -66,7 +66,10 @@ pub fn tick_with_cascade(
             STREAM_CASCADE_HAZARD,
         );
 
-        if p >= constants::COLLAPSE_THRESHOLD && roll < p_transition {
+        // Chỉ dùng sigmoid: điều kiện `p >= COLLAPSE_THRESHOLD` cộng thêm khiến
+        // P_eff ∈ [0.5, 1] — sigmoid không làm mềm ngưỡng mà chỉ điều biến nửa trên.
+        // Xem WORLDOS_MATHEMATICAL_MODEL.md §6.2.
+        if roll < p_transition {
             // Advance cascade: Normal → Famine → Riots → Collapse (probabilistic)
             let (next_phase, event) = match phase {
                 CascadePhase::Normal => (CascadePhase::Famine, SimEvent::Famine),
@@ -692,6 +695,40 @@ mod tests {
             forward_hits, reversed_hits,
             "đảo thứ tự khai báo zone trong Vec làm đổi zone (theo id) bị Black Swan đánh \
              trúng — vẫn chọn theo chỉ số mảng thay vì zone id"
+        );
+    }
+
+    /// HỒI QUY phát hiện #12: áp lực dưới ngưỡng vẫn phải có xác suất chuyển pha
+    /// khác 0 (nhỏ), thay vì bị chặn cứng về 0.
+    #[test]
+    fn test_pressure_below_threshold_can_still_transition() {
+        let world = seeded_world(31337);
+        let mut fired = false;
+
+        for trial in 0..400u64 {
+            let mut state = UniverseState::with_one_zone(1, 100.0);
+            state.tick = trial;
+            {
+                let z = &mut state.zones[0].state;
+                // Π ≈ 0.2*0.7 + 0.3*0.7 + 0.2*0.7 + 0.3*0.7 = 0.7 — dưới 0.85
+                z.inequality = 0.7;
+                z.entropy = 0.7;
+                z.trauma = 0.7;
+                z.material_stress = 0.7;
+            }
+            let p = state.pressure_at_zone(0, None);
+            assert!(p < constants::COLLAPSE_THRESHOLD, "kịch bản test sai: Π = {}", p);
+
+            tick_with_cascade(&mut state, &world, 20, None);
+            if state.zones[0].state.cascade_phase != CascadePhase::Normal {
+                fired = true;
+                break;
+            }
+        }
+
+        assert!(
+            fired,
+            "áp lực 0.7 không bao giờ chuyển pha trong 400 lần thử — ngưỡng cứng vẫn còn"
         );
     }
 }
