@@ -34,15 +34,33 @@ class SimulationPRNG
 
     /**
      * Initialize PRNG with Universe Seed.
+     *
+     * Thứ tự ưu tiên: `universes.seed` (seed đã ghi của chính universe, cùng
+     * nguồn mà actor kernel và rules DSL dùng) → `worlds.world_seed['seed']`
+     * (nguồn của zone kernel) → `entropy_hash` (khoá cũ) → băm id.
+     *
+     * Trước đây hàm này chỉ đọc `entropy_hash` — một khoá KHÔNG có code nào
+     * trong repo từng ghi — nên luôn rơi về `crc32(world_id . universe_id)` và
+     * bỏ qua hoàn toàn seed đã ghi: hai universe không phân biệt được bằng
+     * seed, và tạo lại universe với cùng id thì rút lại đúng chuỗi cũ bất kể
+     * seed là gì.
      */
     public static function forUniverse(Universe $universe): self
     {
-        $worldSeed = $universe->world?->world_seed['entropy_hash'] ?? crc32($universe->world_id . $universe->id);
-        if (is_string($worldSeed)) {
-            $worldSeed = crc32($worldSeed);
+        $seed = (int) ($universe->seed ?? 0);
+
+        if ($seed === 0) {
+            $worldSeed = $universe->world?->world_seed;
+            $worldSeed = is_array($worldSeed) ? $worldSeed : [];
+
+            $source = $worldSeed['seed']
+                ?? $worldSeed['entropy_hash']
+                ?? crc32($universe->world_id . $universe->id);
+
+            $seed = is_string($source) ? crc32($source) : (int) $source;
         }
-        $seed = (int) $worldSeed + $universe->current_tick;
-        return new self($seed);
+
+        return new self($seed + (int) $universe->current_tick);
     }
 
     /**
