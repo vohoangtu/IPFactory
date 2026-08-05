@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Simulation;
 
+use App\Modules\Simulation\Contracts\WorldRepositoryInterface;
+use App\Modules\Simulation\Services\Core\Grpc\GrpcRequestBuilder;
 use App\Modules\World\Models\Universe;
 use App\Modules\World\Models\World;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -91,6 +93,46 @@ final class SeedAssignedAtCreationTest extends TestCase
         $this->assertSame(
             ['seed' => 999, 'inspiration_pool' => 3],
             $world->fresh()->world_seed
+        );
+    }
+
+    /**
+     * Closes the last link of the zone-kernel chain with a real value: a world
+     * that was just created must produce a WorldConfig whose world_seed_json
+     * carries a usable seed. Every piece of this chain had a test already — the
+     * builder (M1), the repository mapping, WorldConfig::seed_u64() (M2) — but
+     * they all ran on hand-written fixtures, and the value that actually flowed
+     * through in production was empty.
+     */
+    public function test_a_created_world_delivers_a_real_seed_into_the_engine_request(): void
+    {
+        $world = World::factory()->create();
+
+        $entity = app(WorldRepositoryInterface::class)->findById($world->id);
+
+        $request = app(GrpcRequestBuilder::class)->buildAdvanceRequest(
+            universeId: 1,
+            ticks: 1,
+            stateInput: [],
+            worldConfig: [
+                'world_id' => $entity->id,
+                'origin' => 'generic',
+                'axioms' => [],
+                'world_seed' => $entity->worldSeed,
+            ],
+        );
+
+        $sent = json_decode($request->getWorldConfig()->getWorldSeedJson(), true);
+        $stored = $world->fresh()->world_seed['seed'] ?? null;
+
+        // Assert the stored seed is real BEFORE comparing: without this, a
+        // world with no seed gives null === null and the test passes against
+        // the very bug it is meant to catch.
+        $this->assertIsInt($stored, 'the world must have a seed stored to begin with');
+        $this->assertSame(
+            $stored,
+            $sent['seed'] ?? null,
+            'the seed stored on the world must be the seed the kernel receives'
         );
     }
 }
