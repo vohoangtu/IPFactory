@@ -4,6 +4,11 @@ use crate::types::Fix;
 /// Entropy increase per unit structured_mass gained: entropy += k1 * Δstructured (§4.1).
 pub const K1_ENTROPY_PER_STRUCTURED: Fix = 0.01;
 
+/// Hệ số nguồn cho trường thế (P1). Cân với decay 0.97: trạng thái ổn định
+/// P* = gain*signal/(1-0.97) = 2*signal khi gain = 0.06, nên signal ∈ [0,0.5]
+/// cho P* ∈ [0,1].
+pub const PRESSURE_SOURCE_GAIN: Fix = 0.06;
+
 /// Rate at which fields are preserved between ticks if not reinforced (§Level-9).
 /// KHÔNG áp cho civ_fields — Φ là đại lượng phái sinh, tính lại mỗi tick.
 pub const FIELD_PRESERVATION_RATE: Fix = 0.4;

@@ -82,7 +82,12 @@ fn test_golden_master_hash_is_pinned() {
     // 5 zone của fixture giờ mỗi zone một β và k1 riêng → quỹ đạo đổi.
     // Ổn định số vẫn giữ: β_max = 0.05 × 1.5 = 0.075, ψ_max = 2.5 (CascadePhase::Collapse)
     // → βψ_max = 0.1875 < 1, trong biên ổn định của lược đồ Euler.
-    const EXPECTED_HASH: u64 = 8473517865313501778;
+    //
+    // Re-baseline P1 Task 2: PotentialFieldEngine nhận số hạng nguồn. Trước đây chỉ có
+    // decay 0.97 + khuếch tán bảo toàn tổng, nên Σ P_i → 0 theo 0.97^t và cả 5 trường
+    // áp lực bằng 0 vĩnh viễn sau ~230 tick. Giờ chúng hội tụ về trạng thái ổn định
+    // phụ thuộc trạng thái zone thay vì về 0.
+    const EXPECTED_HASH: u64 = 13657902161725116469;
 
     let actual = hash_state(&state);
     assert_eq!(
