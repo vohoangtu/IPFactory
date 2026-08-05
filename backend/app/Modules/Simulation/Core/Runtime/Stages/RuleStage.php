@@ -51,6 +51,17 @@ final class RuleStage implements SimulationStageInterface
         }
 
         // 1. Evaluate DSL Rules (Axioms, History, etc.)
+        //
+        // CHÚ Ý: cờ worldos.rule_engine.enabled KHÔNG được đọc ở đây, và cũng không
+        // được đọc ở bất kỳ đâu khác — chỗ duy nhất từng đọc nó là
+        // RuleVmPostSnapshotHandler, handler đó không hề được đăng ký
+        // (PipelineServiceProvider ghi rõ "RuleVm already handled in RuleStage") nên
+        // đã xoá. Hệ quả: cờ hiện vô hiệu, Rule VM chạy bất kể cấu hình.
+        //
+        // Chưa gán cờ vào đây vì mặc định của nó là FALSE
+        // (config/worldos_simulation.php:102), nên tôn trọng cờ sẽ TẮT Rule VM ở
+        // mọi deployment không set WORLDOS_RULE_ENGINE_ENABLED — một thay đổi hành vi
+        // production cần người quyết định, không phải hệ quả phụ của việc vá test.
         $this->ruleVmService->evaluateAndApply($universe, $savedSnapshot);
 
         // 2. Process Meta-History Cycles (Phase 42)
