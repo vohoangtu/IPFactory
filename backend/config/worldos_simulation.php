@@ -99,7 +99,12 @@ return [
     | rules_path: optional path to .dsl file (e.g. engine/worldos-rules/rules/civilization.dsl).
     */
     'rule_engine' => [
-        'enabled' => (bool) env('WORLDOS_RULE_ENGINE_ENABLED', false),
+        // Default TRUE: Rule VM là một stage của pipeline mô phỏng (RuleStage), không
+        // phải tính năng tuỳ chọn. Trước đây default false nhưng KHÔNG chỗ nào đọc cờ
+        // (chỗ duy nhất từng đọc là RuleVmPostSnapshotHandler, một handler không được
+        // đăng ký), nên thực tế Rule VM luôn chạy. Giữ nguyên hành vi đó và cho cờ
+        // hoạt động thật: ai muốn tắt thì set WORLDOS_RULE_ENGINE_ENABLED=false.
+        'enabled' => (bool) env('WORLDOS_RULE_ENGINE_ENABLED', true),
         'rules_dsl' => env('WORLDOS_RULE_ENGINE_DSL'), // optional inline DSL
         'rules_path' => env('WORLDOS_RULE_ENGINE_RULES_PATH'), // optional path to .dsl file
         'use_deployed_from_table' => (bool) env('WORLDOS_RULE_ENGINE_USE_DEPLOYED_FROM_TABLE', false), // Doc §30: append latest deployed rule from rule_proposals
