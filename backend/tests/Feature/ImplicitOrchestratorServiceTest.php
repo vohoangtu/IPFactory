@@ -3,12 +3,12 @@
 namespace Tests\Feature;
 
 use Tests\TestCase;
-use App\Services\Orchestrator\ImplicitOrchestratorService;
-use App\Services\Simulation\UniverseRuntimeService;
+use App\Modules\Simulation\Services\Core\ImplicitOrchestratorService;
+use App\Modules\Simulation\Services\Meta\UniverseRuntimeService;
 use App\Modules\World\Models\World;
 use App\Modules\World\Models\Universe;
 use App\Modules\World\Models\Multiverse;
-use App\Services\Simulation\OriginSeeder;
+use App\Modules\Simulation\Services\Cosmology\OriginSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery;
 
@@ -37,7 +37,7 @@ class ImplicitOrchestratorServiceTest extends TestCase
         $runtime = Mockery::mock(UniverseRuntimeService::class);
         $originSeeder = Mockery::mock(OriginSeeder::class);
         $originSeeder->shouldReceive('seed')->byDefault();
-        $mutationService = Mockery::mock(\App\Services\Simulation\KernelMutationService::class);
+        $mutationService = Mockery::mock(\App\Modules\Simulation\Services\Ecology\KernelMutationService::class);
         $mutationService->shouldReceive('ensureGenome')->once()->with(Mockery::type(Universe::class))->andReturnNull();
 
         $service = new ImplicitOrchestratorService($runtime, $originSeeder, $mutationService);

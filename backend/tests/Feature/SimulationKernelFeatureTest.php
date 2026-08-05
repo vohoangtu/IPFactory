@@ -5,13 +5,13 @@ namespace Tests\Feature;
 use App\Modules\World\Models\Multiverse;
 use App\Modules\World\Models\Universe;
 use App\Modules\World\Models\World;
-use App\Simulation\Domain\SimulationTickResult;
-use App\Simulation\Domain\TickContext;
-use App\Simulation\Runtime\State\WorldState;
-use App\Simulation\EffectResolver;
-use App\Simulation\EngineRegistry;
-use App\Simulation\NullWorldEventBus;
-use App\Simulation\SimulationKernel;
+use App\Modules\Simulation\Core\Domain\SimulationTickResult;
+use App\Modules\Simulation\Core\Domain\TickContext;
+use App\Modules\Simulation\Core\Runtime\State\WorldState;
+use App\Modules\Simulation\Core\EffectResolver;
+use App\Modules\Simulation\Core\EngineRegistry;
+use App\Modules\Simulation\Core\NullWorldEventBus;
+use App\Modules\Simulation\Core\Runtime\WorldKernel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -39,11 +39,9 @@ class SimulationKernelFeatureTest extends TestCase
         ]);
         $ctx = new TickContext((int) ($universe->id ?? 0), 2, (int) ($universe->seed ?? 0));
 
-        $kernel = new SimulationKernel(
-            $this->app->make(EffectResolver::class),
-            $this->app->make(EngineRegistry::class),
-            new NullWorldEventBus()
-        );
+        // WorldKernel thay SimulationKernel: cùng runTick(WorldState, TickContext)
+        // nhưng dựng từ StateManager thay vì EffectResolver/EngineRegistry/EventBus.
+        $kernel = $this->app->make(WorldKernel::class);
         $result = $kernel->runTick($state, $ctx);
 
         $this->assertInstanceOf(SimulationTickResult::class, $result);

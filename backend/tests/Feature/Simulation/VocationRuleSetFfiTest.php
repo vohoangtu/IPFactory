@@ -3,7 +3,7 @@
 namespace Tests\Feature\Simulation;
 
 use Tests\TestCase;
-use App\Services\Simulation\FfiActorEngine;
+use App\Modules\Simulation\Services\Core\FfiActorEngine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 class VocationRuleSetFfiTest extends TestCase

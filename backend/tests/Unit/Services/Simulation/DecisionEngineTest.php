@@ -5,7 +5,7 @@ namespace Tests\Unit\Services\Simulation;
 use App\Contracts\UniverseEvaluatorInterface;
 use App\Modules\World\Models\Universe;
 use App\Modules\Simulation\Models\UniverseSnapshot;
-use App\Services\Simulation\DecisionEngine;
+use App\Modules\Simulation\Core\Engines\Meta\DecisionEngine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;

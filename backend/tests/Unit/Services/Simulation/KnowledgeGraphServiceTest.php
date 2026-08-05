@@ -2,9 +2,9 @@
 
 namespace Tests\Unit\Services\Simulation;
 
-use App\Contracts\Repositories\UniverseRepositoryInterface;
+use App\Modules\Simulation\Contracts\UniverseRepositoryInterface;
 use App\Modules\World\Models\Universe;
-use App\Services\Simulation\KnowledgeGraphService;
+use App\Modules\Simulation\Services\Core\KnowledgeGraphService;
 use Illuminate\Support\Facades\Config;
 use Mockery;
 use Tests\TestCase;

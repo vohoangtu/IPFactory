@@ -7,7 +7,7 @@ use App\Modules\Institutions\Models\InstitutionalEntity;
 use App\Modules\World\Models\Multiverse;
 use App\Modules\World\Models\Universe;
 use App\Modules\World\Models\World;
-use App\Services\Simulation\LegitimacyEliteService;
+use App\Modules\Simulation\Services\Society\LegitimacyEliteService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 

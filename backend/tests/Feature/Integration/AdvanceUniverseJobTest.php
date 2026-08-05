@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Integration;
 
-use App\Actions\Simulation\AdvanceSimulationAction;
+use App\Modules\Simulation\Actions\AdvanceSimulationAction;
 use App\Modules\World\Models\Universe;
 use App\Modules\World\Models\World;
 use App\Modules\Simulation\Jobs\AdvanceUniverseJob;

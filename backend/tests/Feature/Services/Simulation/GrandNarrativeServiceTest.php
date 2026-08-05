@@ -5,7 +5,7 @@ namespace Tests\Feature\Services\Simulation;
 use Tests\TestCase;
 use App\Modules\World\Models\Universe;
 use App\Modules\Simulation\Models\UniverseSnapshot;
-use App\Services\Simulation\GrandNarrativeService;
+use App\Modules\Simulation\Services\Narrative\GrandNarrativeService;
 use App\Modules\Intelligence\Services\Dashboard\StateMetricsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 

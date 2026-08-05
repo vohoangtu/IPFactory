@@ -2,11 +2,11 @@
 
 namespace Tests\Unit\Services\Simulation;
 
-use App\Contracts\Repositories\UniverseRepositoryInterface;
+use App\Modules\Simulation\Contracts\UniverseRepositoryInterface;
 use App\Events\Simulation\SimulationEventOccurred;
 use App\Modules\World\Models\Universe;
-use App\Services\Simulation\MarketEngine;
-use App\Simulation\Events\WorldEventType;
+use App\Modules\Simulation\Core\Engines\Social\MarketEngine;
+use App\Modules\Simulation\Core\Events\WorldEventType;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Event;
 use Mockery;

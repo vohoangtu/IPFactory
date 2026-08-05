@@ -5,7 +5,7 @@ namespace Tests\Feature\Services\Simulation;
 use App\Modules\World\Models\Multiverse;
 use App\Modules\World\Models\Universe;
 use App\Modules\World\Models\World;
-use App\Services\Simulation\ActorCognitiveService;
+use App\Modules\Simulation\Services\Society\ActorCognitiveService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 

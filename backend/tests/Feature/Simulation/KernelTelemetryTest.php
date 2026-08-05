@@ -7,9 +7,9 @@ use App\Modules\World\Models\Multiverse;
 use App\Modules\World\Models\Universe;
 use App\Modules\World\Models\World;
 use App\Modules\World\Models\UniverseBridge;
-use App\Simulation\SimulationKernel;
-use App\Simulation\Runtime\State\WorldState;
-use App\Simulation\Domain\TickContext;
+use App\Modules\Simulation\Core\Runtime\WorldKernel;
+use App\Modules\Simulation\Core\Runtime\State\WorldState;
+use App\Modules\Simulation\Core\Domain\TickContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
@@ -45,8 +45,8 @@ class KernelTelemetryTest extends TestCase
             'observer_bonus' => 1.0,
         ]);
 
-        /** @var SimulationKernel $kernel */
-        $kernel = app(SimulationKernel::class);
+        /** @var WorldKernel $kernel */
+        $kernel = app(WorldKernel::class);
         $state = new WorldState($universe->state_vector);
         $ctx = new TickContext($universe->id, 11, 12345);
 
@@ -122,8 +122,8 @@ class KernelTelemetryTest extends TestCase
             'is_active' => true,
         ]);
 
-        /** @var SimulationKernel $kernel */
-        $kernel = app(SimulationKernel::class);
+        /** @var WorldKernel $kernel */
+        $kernel = app(WorldKernel::class);
         $state = new WorldState($source->state_vector);
         $ctx = new TickContext($source->id, 100, 12345);
 

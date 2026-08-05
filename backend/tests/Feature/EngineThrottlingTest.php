@@ -2,12 +2,12 @@
 
 namespace Tests\Feature;
 
-use App\Simulation\Contracts\SimulationEngine;
-use App\Simulation\Domain\EngineResult;
-use App\Simulation\Domain\TickContext;
-use App\Simulation\EngineRegistry;
-use App\Simulation\Runtime\State\WorldState;
-use App\Simulation\SimulationKernel;
+use App\Modules\Simulation\Core\Contracts\SimulationEngine;
+use App\Modules\Simulation\Core\Domain\EngineResult;
+use App\Modules\Simulation\Core\Domain\TickContext;
+use App\Modules\Simulation\Core\EngineRegistry;
+use App\Modules\Simulation\Core\Runtime\State\WorldState;
+use App\Modules\Simulation\Core\Runtime\WorldKernel;
 use Tests\TestCase;
 
 class EngineThrottlingTest extends TestCase
@@ -88,7 +88,7 @@ class EngineThrottlingTest extends TestCase
         $registry->register($stochasticEngine);
         $registry->register($criticalFastEngine);
 
-        $kernel = app(SimulationKernel::class);
+        $kernel = app(WorldKernel::class);
         $state = new WorldState(['tick' => 1]);
         $ctx = new TickContext(1, 1, 123);
 

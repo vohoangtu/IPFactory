@@ -2,10 +2,10 @@
 
 namespace Tests\Unit\Services\Simulation;
 
-use App\Contracts\Repositories\UniverseRepositoryInterface;
+use App\Modules\Simulation\Contracts\UniverseRepositoryInterface;
 use App\Modules\World\Models\Universe;
-use App\Services\Simulation\CivilizationDiscoveryService;
-use App\Services\Orchestrator\ImplicitOrchestratorService;
+use App\Modules\Simulation\Services\Politics\CivilizationDiscoveryService;
+use App\Modules\Simulation\Services\Core\ImplicitOrchestratorService;
 use Illuminate\Support\Facades\Config;
 use Mockery;
 use Tests\TestCase;

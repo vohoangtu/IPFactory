@@ -8,16 +8,16 @@ use App\Modules\World\Models\Multiverse;
 use App\Modules\Simulation\Models\TickManifest;
 use App\Modules\World\Models\Universe;
 use App\Modules\World\Models\World;
-use App\Simulation\SimulationKernel;
-use App\Simulation\Runtime\State\WorldState;
-use App\Simulation\Domain\TickContext;
-use App\Simulation\Services\SimulationReplayService;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
+use App\Modules\Simulation\Core\Runtime\WorldKernel;
+use App\Modules\Simulation\Core\Runtime\State\WorldState;
+use App\Modules\Simulation\Core\Domain\TickContext;
+use App\Modules\Simulation\Core\Services\SimulationReplayService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class SimulationReplayTest extends TestCase
 {
-    use DatabaseTransactions;
+    use RefreshDatabase;
 
     public function test_tick_manifest_is_created_after_simulation_tick(): void
     {
@@ -50,7 +50,7 @@ class SimulationReplayTest extends TestCase
         ]);
 
         // 2. Run a tick via the kernel
-        $kernel = app(SimulationKernel::class);
+        $kernel = app(WorldKernel::class);
         $state = new WorldState(['zones' => []]);
         $ctx = new TickContext(
             universeId: $universe->id,

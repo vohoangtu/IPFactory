@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Simulation;
 
-use App\Actions\Simulation\AdvanceSimulationAction;
+use App\Modules\Simulation\Actions\AdvanceSimulationAction;
 use App\Contracts\SimulationEngineClientInterface;
 use App\Events\Simulation\SimulationEventOccurred;
 use App\Modules\World\Models\Multiverse;
@@ -111,6 +111,73 @@ class AdvanceSnapshotRuleVmIntegrationTest extends TestCase
                     'error_message' => null,
                 ];
             }
+
+            public function processActorsSoa(
+                int $tick,
+                int $worldSeed,
+                array $ids,
+                array $zoneIds,
+                array $hunger,
+                array $energy,
+                array $fear,
+                array $trauma,
+                array $heroicTypes,
+                array $lineageIds,
+                array $memes,
+                array $traitsMatrix,
+                array $behaviorStates = [],
+                array $behaviorGraphs = [],
+                array $archetypes = [],
+                array $socialGraph = [],
+                array $edicts = [],
+                array $factionIds = [],
+                array $factionLoyalty = [],
+                bool $isObserved = false,
+                array $narrativeContext = [],
+                array $factionRelations = [],
+                array $beliefDefinitions = [],
+                array $beliefAlignments = [],
+                array $techDefinitions = [],
+                array $actorTechLevels = []
+            ): array {
+                return array_fill(0, count($ids), [
+                    'action_id' => 0,
+                    'new_hunger' => 0.5,
+                    'new_energy' => 0.5,
+                    'new_trauma' => 0.0,
+                ]);
+            }
+
+            public function processFieldsV7(
+                array $fields,
+                array $neighborCounts,
+                array $neighborOffsets,
+                array $neighbors,
+                float $diffusionRate,
+                float $preservationRate
+            ): array {
+                return $fields;
+            }
+
+            public function computeMetabolismGrid(
+                array $populations,
+                array $biomasses,
+                array $industries,
+                float $efficiency,
+                float $baseEnergy
+            ): array {
+                return ['total_waste' => 0.0, 'net_energies' => []];
+            }
+
+            public function calculateVocationAlignment(array $actorMotivation, array $targetProfile): float
+            {
+                return 0.5;
+            }
+
+            public function getCombinedGravity(array $rulesets): float
+            {
+                return 1.0;
+            }
         };
 
         $this->app->instance(SimulationEngineClientInterface::class, $mockEngine);
@@ -184,6 +251,73 @@ class AdvanceSnapshotRuleVmIntegrationTest extends TestCase
             {
                 $this->holder->evaluateRulesCalled = true;
                 return ['ok' => true, 'outputs' => [], 'error_message' => null];
+            }
+
+            public function processActorsSoa(
+                int $tick,
+                int $worldSeed,
+                array $ids,
+                array $zoneIds,
+                array $hunger,
+                array $energy,
+                array $fear,
+                array $trauma,
+                array $heroicTypes,
+                array $lineageIds,
+                array $memes,
+                array $traitsMatrix,
+                array $behaviorStates = [],
+                array $behaviorGraphs = [],
+                array $archetypes = [],
+                array $socialGraph = [],
+                array $edicts = [],
+                array $factionIds = [],
+                array $factionLoyalty = [],
+                bool $isObserved = false,
+                array $narrativeContext = [],
+                array $factionRelations = [],
+                array $beliefDefinitions = [],
+                array $beliefAlignments = [],
+                array $techDefinitions = [],
+                array $actorTechLevels = []
+            ): array {
+                return array_fill(0, count($ids), [
+                    'action_id' => 0,
+                    'new_hunger' => 0.5,
+                    'new_energy' => 0.5,
+                    'new_trauma' => 0.0,
+                ]);
+            }
+
+            public function processFieldsV7(
+                array $fields,
+                array $neighborCounts,
+                array $neighborOffsets,
+                array $neighbors,
+                float $diffusionRate,
+                float $preservationRate
+            ): array {
+                return $fields;
+            }
+
+            public function computeMetabolismGrid(
+                array $populations,
+                array $biomasses,
+                array $industries,
+                float $efficiency,
+                float $baseEnergy
+            ): array {
+                return ['total_waste' => 0.0, 'net_energies' => []];
+            }
+
+            public function calculateVocationAlignment(array $actorMotivation, array $targetProfile): float
+            {
+                return 0.5;
+            }
+
+            public function getCombinedGravity(array $rulesets): float
+            {
+                return 1.0;
             }
         };
 

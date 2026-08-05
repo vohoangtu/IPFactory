@@ -3,10 +3,10 @@
 namespace Tests\Unit\Simulation;
 
 use App\Events\Simulation\SimulationEventOccurred;
-use App\Simulation\EventBus\DatabaseWorldEventBusBackend;
-use App\Simulation\Events\WorldEvent;
-use App\Simulation\Events\WorldEventType;
-use App\Simulation\WorldEventBus;
+use App\Modules\Simulation\Core\EventBus\DatabaseWorldEventBusBackend;
+use App\Modules\Simulation\Core\Events\WorldEvent;
+use App\Modules\Simulation\Core\Events\WorldEventType;
+use App\Modules\Simulation\Core\WorldEventBus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Mockery;

@@ -2,12 +2,12 @@
 
 namespace Tests\Unit\Services\Simulation;
 
-use App\Contracts\Repositories\UniverseRepositoryInterface;
+use App\Modules\Simulation\Contracts\UniverseRepositoryInterface;
 use App\Modules\World\Models\Universe;
 use App\Modules\Simulation\Models\UniverseSnapshot;
 use App\Modules\Institutions\Contracts\SupremeEntityRepositoryInterface;
 use App\Modules\Institutions\Entities\SupremeEntity;
-use App\Services\Simulation\CosmicEnergyPoolService;
+use App\Modules\Simulation\Services\Cosmology\CosmicEnergyPoolService;
 use Illuminate\Support\Facades\Config;
 use Mockery;
 use Tests\TestCase;

@@ -2,13 +2,13 @@
 
 namespace Tests\Unit\Actions\Simulation;
 
-use App\Actions\Simulation\ForkUniverseAction;
-use App\Contracts\Repositories\BranchEventRepositoryInterface;
-use App\Contracts\Repositories\UniverseRepositoryInterface;
+use App\Modules\Simulation\Actions\ForkUniverseAction;
+use App\Modules\Simulation\Contracts\BranchEventRepositoryInterface;
+use App\Modules\Simulation\Contracts\UniverseRepositoryInterface;
 use App\Modules\Simulation\Models\BranchEvent;
 use App\Modules\World\Models\Universe;
 use App\Modules\World\Models\World;
-use App\Services\Orchestrator\ImplicitOrchestratorService;
+use App\Modules\Simulation\Services\Core\ImplicitOrchestratorService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 use Mockery\MockInterface;
