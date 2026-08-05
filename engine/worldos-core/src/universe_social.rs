@@ -100,11 +100,26 @@ impl UniverseState {
         };
         (base + army_sum * constants::MACRO_ARMY_PRESSURE_COEFF).clamp(0.0, 1.0)
     }
-    /// Level-8: Civilization Attractor Field — attractors pull zone civ_fields by distance decay.
+    /// Level-8: Civilization Attractor Field — attractors pull zone civ_fields
+    /// by distance decay measured on the zone graph (BFS hops).
     pub fn apply_attractor_fields(&mut self) {
+        if self.attractors.is_empty() {
+            return;
+        }
+        let dist_map = crate::graph_distance::ZoneDistanceMap::build(&self.zones);
+
         for attractor in &self.attractors {
             for zone in &mut self.zones {
-                let distance = ((zone.id as i64 - attractor.zone_id as i64).abs() as f64) + 1.0;
+                // Zone không tới được attractor thì không chịu ảnh hưởng.
+                let hops = match dist_map.hops(zone.id, attractor.zone_id) {
+                    Some(h) => h,
+                    None => continue,
+                };
+                // Bán kính là ngưỡng cứng: ngoài tầm thì bỏ qua.
+                if (hops as f64) > attractor.radius {
+                    continue;
+                }
+                let distance = hops as f64 + 1.0;
                 let influence = (attractor.radius / distance).powf(attractor.decay);
                 zone.state.civ_fields.power += attractor.power * influence * 0.02;
                 zone.state.civ_fields.wealth += attractor.wealth * influence * 0.02;
@@ -130,5 +145,31 @@ mod tests {
 
         assert_eq!(state.zones[0].state.agents.len(), 1);
         assert_eq!(state.zones[0].state.agents[0].archetype, crate::agent::Archetype::Opportunist);
+    }
+
+    /// Zone kề attractor trên đồ thị phải chịu ảnh hưởng mạnh hơn zone xa,
+    /// bất kể chênh lệch ID.
+    #[test]
+    fn test_attractor_uses_graph_distance_not_id_distance() {
+        use crate::types::{CivilizationAttractor, ZoneState, ZoneStateSerial};
+        let mut state = UniverseState::new(1);
+        // ID cố tình đặt lệch: zone 50 kề attractor (zone 0), zone 1 thì ở xa 2 hop.
+        state.zones.push(ZoneStateSerial { id: 0,  state: ZoneState::new(100.0), neighbors: vec![50] });
+        state.zones.push(ZoneStateSerial { id: 50, state: ZoneState::new(100.0), neighbors: vec![0, 1] });
+        state.zones.push(ZoneStateSerial { id: 1,  state: ZoneState::new(100.0), neighbors: vec![50] });
+        state.attractors.push(CivilizationAttractor {
+            id: 1, zone_id: 0, power: 1.0, wealth: 0.0, knowledge: 0.0,
+            meaning: 0.0, survival: 0.0, radius: 4.0, decay: 1.0,
+        });
+
+        state.apply_attractor_fields();
+
+        let p50 = state.zones[1].state.civ_fields.power; // 1 hop
+        let p1 = state.zones[2].state.civ_fields.power;  // 2 hop
+        assert!(
+            p50 > p1,
+            "zone 50 (1 hop) phải chịu ảnh hưởng mạnh hơn zone 1 (2 hop): {} vs {}",
+            p50, p1
+        );
     }
 }
