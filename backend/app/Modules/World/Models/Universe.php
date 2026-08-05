@@ -21,7 +21,7 @@ class Universe extends Model
         'world_id', 'multiverse_id', 'saga_id', 'parent_universe_id', 'forked_at_tick',
         'current_tick', 'level', 'epoch', 'status', 'state_vector', 'name',
         'observation_load', 'last_observed_at', 'observer_bonus',
-        'structural_coherence', 'entropy', 'fitness_score',
+        'structural_coherence', 'entropy', 'fitness_score', 'seed',
     ];
 
     protected $casts = [
@@ -36,6 +36,25 @@ class Universe extends Model
         'fitness_score' => 'float',
         'axioms' => 'array',
     ];
+
+    /**
+     * P0 (determinism): every universe row must carry a recorded seed.
+     *
+     * The seed is what makes a run replayable — it is threaded to the actor
+     * kernel (VectorizedActorStage) and to the rules DSL (StateLoader ->
+     * RuleVmService). Before this hook only UniverseForkAction assigned one, so
+     * every genesis universe sat at the column default of 0 and they all shared
+     * a trajectory. Assigning here rather than in each of the six creation
+     * sites keeps it an invariant of the row.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (Universe $universe) {
+            if (empty($universe->seed)) {
+                $universe->seed = random_int(1, 2147483647);
+            }
+        });
+    }
 
     public function world(): BelongsTo
     {
