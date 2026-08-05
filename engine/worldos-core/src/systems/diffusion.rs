@@ -182,15 +182,9 @@ pub fn run(state: &mut UniverseState, world: &WorldConfig, _macro_idx: Option<&Z
         z.state.cultural.institutional_respect = (z.state.cultural.institutional_respect + culture_deltas[i].institutional_respect).clamp(0.0, 1.0);
         z.state.cultural.myth_belief = (z.state.cultural.myth_belief + culture_deltas[i].myth_belief).clamp(0.0, 1.0);
 
-        // Apply decay
-        z.state.civ_fields.survival *= constants::FIELD_PRESERVATION_RATE;
-        z.state.civ_fields.reproduction *= constants::FIELD_PRESERVATION_RATE;
-        z.state.civ_fields.wealth *= constants::FIELD_PRESERVATION_RATE;
-        z.state.civ_fields.power *= constants::FIELD_PRESERVATION_RATE;
-        z.state.civ_fields.knowledge *= constants::FIELD_PRESERVATION_RATE;
-        z.state.civ_fields.meaning *= constants::FIELD_PRESERVATION_RATE;
-        z.state.civ_fields.status *= constants::FIELD_PRESERVATION_RATE;
-        z.state.civ_fields.belonging *= constants::FIELD_PRESERVATION_RATE;
+        // Không decay Φ: nó là đại lượng phái sinh, được ℒ tính lại từ đầu mỗi tick
+        // (xem systems/local_update.rs "Civilization Field Genesis"). Nhân hệ số bảo tồn
+        // ở đây từng làm giá trị xuất ra API thấp hơn công thức ~60%.
 
         z.state.civ_fields.survival = (z.state.civ_fields.survival + civ_field_deltas[i].survival).clamp(0.0, 1.0);
         z.state.civ_fields.reproduction = (z.state.civ_fields.reproduction + civ_field_deltas[i].reproduction).clamp(0.0, 1.0);
@@ -215,5 +209,89 @@ fn phase_diffusion_factor(phase: CascadePhase) -> Fix {
         CascadePhase::Famine => constants::PHASE_DIFFUSION_FAMINE,
         CascadePhase::Riots => constants::PHASE_DIFFUSION_RIOTS,
         CascadePhase::Collapse => constants::PHASE_DIFFUSION_COLLAPSE,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::types::{UniverseState, WorldConfig, ZoneState, ZoneStateSerial};
+
+    /// Một zone cô lập (không láng giềng) không có số hạng khuếch tán,
+    /// nên Φ sau tick phải khớp ĐÚNG công thức sinh trong local_update.
+    #[test]
+    fn test_isolated_zone_civ_fields_match_genesis_formula() {
+        let world = WorldConfig { world_id: 1, ..Default::default() };
+        let mut state = UniverseState::new(1);
+        let mut z = ZoneState::new(100.0);
+        z.structured_mass = 40.0;
+        z.entropy = 0.25;
+        z.embodied_knowledge = 0.3;
+        z.knowledge_frontier = 0.2;
+        z.update_material_stress();
+        state.zones.push(ZoneStateSerial { id: 0, state: z, neighbors: vec![] });
+
+        state.tick(&world, None);
+
+        let s = &state.zones[0].state;
+        let x = s.structured_mass / (s.base_mass + 1e-6);
+        let expected_survival = (x * 0.4 + (1.0 - s.entropy) * 0.6).clamp(0.0, 1.0);
+
+        assert!(
+            (s.civ_fields.survival - expected_survival).abs() < 1e-9,
+            "survival = {} nhưng công thức cho {} — vẫn còn decay 0.4",
+            s.civ_fields.survival, expected_survival
+        );
+    }
+
+    /// Φ không được teo dần khi trạng thái vật chất đứng yên.
+    #[test]
+    fn test_civ_fields_do_not_decay_over_ticks() {
+        let world = WorldConfig { world_id: 1, ..Default::default() };
+        let mut state = UniverseState::new(1);
+        let mut z = ZoneState::new(100.0);
+        z.structured_mass = 40.0;
+        z.entropy = 0.25;
+        z.update_material_stress();
+        state.zones.push(ZoneStateSerial { id: 0, state: z, neighbors: vec![] });
+
+        state.tick(&world, None);
+        let after_first = state.zones[0].state.civ_fields.survival;
+        for _ in 0..10 {
+            state.tick(&world, None);
+        }
+        let after_ten = state.zones[0].state.civ_fields.survival;
+
+        assert!(
+            (after_ten - after_first).abs() < 0.05,
+            "survival trôi từ {} xuống {} — vẫn đang bị nhân hệ số bảo tồn",
+            after_first, after_ten
+        );
+    }
+
+    /// Khuếch tán vẫn phải hoạt động: zone Φ thấp cạnh zone Φ cao phải được kéo lên.
+    #[test]
+    fn test_civ_field_diffusion_still_works() {
+        let world = WorldConfig { world_id: 1, ..Default::default() };
+        let mut state = UniverseState::new(1);
+
+        let mut hi = ZoneState::new(100.0);
+        hi.structured_mass = 90.0;
+        hi.entropy = 0.05;
+        hi.update_material_stress();
+
+        let mut lo = ZoneState::new(100.0);
+        lo.structured_mass = 5.0;
+        lo.entropy = 0.8;
+        lo.update_material_stress();
+
+        state.zones.push(ZoneStateSerial { id: 0, state: hi, neighbors: vec![1] });
+        state.zones.push(ZoneStateSerial { id: 1, state: lo, neighbors: vec![0] });
+
+        state.tick(&world, None);
+
+        assert!(
+            state.zones[0].state.civ_fields.survival > state.zones[1].state.civ_fields.survival,
+            "zone giàu phải vẫn cao hơn zone nghèo sau khuếch tán"
+        );
     }
 }

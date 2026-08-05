@@ -5,6 +5,7 @@ use crate::types::Fix;
 pub const K1_ENTROPY_PER_STRUCTURED: Fix = 0.01;
 
 /// Rate at which fields are preserved between ticks if not reinforced (§Level-9).
+/// KHÔNG áp cho civ_fields — Φ là đại lượng phái sinh, tính lại mỗi tick.
 pub const FIELD_PRESERVATION_RATE: Fix = 0.4;
 
 /// Baseline entropy drift per tick: có drift thì entropy không thể là 0 (§4.1).
