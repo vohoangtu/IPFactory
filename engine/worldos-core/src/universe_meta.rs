@@ -146,7 +146,7 @@ impl UniverseState {
     }
     /// Check for Meta-Cycle trigger (§4.3): Major collapse when SCI is too low.
     pub fn check_meta_cycle(&mut self) -> bool {
-        if self.sci < 0.3 {
+        if self.sci < crate::constants::META_CYCLE_SCI_THRESHOLD {
             self.global_entropy = (self.global_entropy + 0.3).min(1.0);
             for z in &mut self.zones {
                 z.state.entropy = (z.state.entropy + 0.5).min(1.0);
@@ -222,5 +222,27 @@ mod tests {
         assert!(z.trauma >= 0.0 && z.trauma <= 1.0);
         assert!(z.knowledge_frontier <= z.tech_ceiling);
         assert!(matches!(z.phase, CivilizationPhase::Tribal | CivilizationPhase::Agrarian | CivilizationPhase::Kingdom | CivilizationPhase::Empire | CivilizationPhase::Industrial | CivilizationPhase::Information));
+    }
+
+    /// Ngưỡng meta-cycle phải đọc từ hằng số, không hard-code.
+    #[test]
+    fn test_meta_cycle_uses_declared_threshold() {
+        use crate::constants::META_CYCLE_SCI_THRESHOLD;
+
+        let mut just_above = UniverseState::with_one_zone(1, 100.0);
+        just_above.sci = META_CYCLE_SCI_THRESHOLD + 0.01;
+        assert!(!just_above.check_meta_cycle(), "trên ngưỡng không được kích hoạt");
+
+        let mut just_below = UniverseState::with_one_zone(1, 100.0);
+        just_below.sci = META_CYCLE_SCI_THRESHOLD - 0.01;
+        assert!(just_below.check_meta_cycle(), "dưới ngưỡng phải kích hoạt");
+    }
+
+    /// Chốt: SCI = 0.25 nằm giữa ngưỡng cũ (0.3) và mới (0.2) → KHÔNG được kích hoạt.
+    #[test]
+    fn test_sci_between_old_and_new_threshold_does_not_fire() {
+        let mut state = UniverseState::with_one_zone(1, 100.0);
+        state.sci = 0.25;
+        assert!(!state.check_meta_cycle(), "vẫn đang dùng ngưỡng cũ 0.3");
     }
 }

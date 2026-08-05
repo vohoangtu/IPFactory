@@ -69,21 +69,6 @@ impl Agent {
         }
     }
 
-    /// ActionUtility = BaseScore(Archetype, Context) + (TraitVector · ContextWeight) + Noise
-    pub fn calculate_utility(
-        &self,
-        base_score: f64,
-        context_weight: &TraitVector,
-        noise: f64,
-    ) -> f64 {
-        let dot_product: f64 = self.trait_vector.iter()
-            .zip(context_weight.iter())
-            .map(|(t, w)| t * w)
-            .sum();
-        
-        base_score + dot_product + noise
-    }
-
     pub fn push_memory(&mut self, event: String) {
         if self.memory.len() >= 5 {
             self.memory.remove(0);
@@ -92,21 +77,3 @@ impl Agent {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_trait_vector_utility() {
-        let mut traits = [0.0; 17];
-        traits[0] = 1.0; // Dominance
-        let agent = Agent::new(1, traits, Archetype::Warlord);
-
-        let mut weights = [0.0; 17];
-        weights[0] = 0.5; // Power context
-        
-        let utility = agent.calculate_utility(0.1, &weights, 0.05);
-        // 0.1 (base) + (1.0 * 0.5) + 0.05 (noise) = 0.65
-        assert!((utility - 0.65).abs() < 1e-6);
-    }
-}
