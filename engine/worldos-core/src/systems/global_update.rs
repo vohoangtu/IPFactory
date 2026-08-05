@@ -34,6 +34,7 @@ pub fn run(state: &mut UniverseState, _world: &WorldConfig) {
             state.scars.push(StructuredScar {
                 tick: state.tick,
                 category: "archetype_discovery".to_string(),
+                intensity: 0.45, // khám phá archetype: đáng nhớ, không chấn động
                 description: format!("Civilization Pattern Recognized: {}", discovery.name),
                 actor_id: None,
                 zone_id: None,

@@ -30,6 +30,7 @@ pub fn run(state: &mut UniverseState, world: &WorldConfig, macro_idx: Option<&Zo
              state.scars.push(StructuredScar {
                 tick,
                 category: "ecological_event".to_string(),
+                intensity: 0.50, // chuyển/sụp sinh thái: đổi cả biome
                 description: event_desc.clone(),
                 actor_id: None,
                 zone_id: Some(z.id),

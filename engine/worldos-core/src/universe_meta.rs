@@ -167,6 +167,7 @@ impl UniverseState {
             self.scars.push(StructuredScar {
                 tick: self.tick,
                 category: "meta_cycle".to_string(),
+                intensity: 1.00, // meta-cycle: sự kiện tận thế, mạnh nhất thang
                 description: format!("Phát động Meta-Cycle tại tick {}", self.tick),
                 actor_id: None,
                 zone_id: None,

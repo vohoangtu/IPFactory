@@ -89,6 +89,7 @@ pub fn tick_with_cascade(
                 state.scars.push(crate::types::StructuredScar {
                     tick: state.tick,
                     category: "system_state".to_string(),
+                intensity: 0.20, // ghi nhận trạng thái hệ, gần như hành chính
                     description: format!("Micro-Mode Triggered in Zone {}", i),
                     actor_id: None,
                     zone_id: Some(i as u32),
@@ -112,6 +113,7 @@ pub fn tick_with_cascade(
             state.scars.push(crate::types::StructuredScar {
                 tick: state.tick,
                 category: "cascade_event".to_string(),
+                intensity: 0.70, // đói/bạo loạn/sụp đổ: vết hằn xã hội sâu
                 description: format!("Transition to Phase: {}", phase_name(next_phase)),
                 actor_id: None,
                 zone_id: Some(i as u32),
@@ -171,6 +173,7 @@ pub fn tick_with_cascade(
             state.scars.push(crate::types::StructuredScar {
                 tick: state.tick,
                 category: "divine_intervention".to_string(),
+                intensity: 0.15, // bắn rất dày mỗi tick — phải yếu, nếu không sẽ ngập sổ
                 description: format!("Deity Intervention triggered by Trait {}", trait_idx),
                 actor_id: Some(agent_id),
                 zone_id: Some(i as u32),
@@ -218,6 +221,7 @@ pub fn tick_with_cascade(
             state.scars.push(crate::types::StructuredScar {
                 tick: state.tick,
                 category: "quantum_event".to_string(),
+                intensity: 0.35, // sự kiện lượng tử
                 description: format!("Wavefunction Collapse in Zone {}", i),
                 actor_id: None,
                 zone_id: Some(i as u32),
@@ -248,6 +252,7 @@ pub fn tick_with_cascade(
                 state.scars.push(crate::types::StructuredScar {
                     tick: state.tick,
                     category: "singularity".to_string(),
+                intensity: 0.95, // điểm kỳ dị: gần như không thể mạnh hơn
                     description: format!("COSMOGENESIS: A child universe is born in Zone {}", i),
                     actor_id: None,
                     zone_id: Some(i as u32),
@@ -294,6 +299,7 @@ pub fn tick_with_cascade(
         state.scars.push(crate::types::StructuredScar {
             tick: state.tick,
             category: "black_swan".to_string(),
+                intensity: 0.85, // thiên nga đen: hiếm và định hình lịch sử
             description: format!("Black Swan Event: {:?}", event),
             actor_id: None,
             zone_id: Some(picked_id),
@@ -310,6 +316,12 @@ pub fn tick_with_cascade(
     if events.len() > max_cascade {
         events.truncate(max_cascade);
     }
+
+    // Vòng đời sổ scar: tiêu tán, khải lộ, chặn trần. Chạy SAU khi mọi nguồn phát của
+    // tick này đã đẩy scar vào sổ. Không có bước này, `state.scars` là mảng chỉ-append:
+    // đo được 149.442 mục và 29,5 MB JSON ở tick 2000.
+    crate::scar_ledger::tick_scar_ledger(state, world_seed);
+
     events
 }
 

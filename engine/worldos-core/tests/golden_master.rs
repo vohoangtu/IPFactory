@@ -97,7 +97,14 @@ fn test_golden_master_hash_is_pinned() {
     // (sigmoid quanh 0.6) thay vì `if score > 0.6`, nên zone dưới ngưỡng cũ giờ nhận
     // boost nhỏ. Hazard bỏ điều kiện cứng `p >= COLLAPSE_THRESHOLD` — trước đây nó
     // cộng thêm vào sigmoid làm P_eff ∈ [0.5, 1], tức sigmoid không làm mềm gì cả.
-    const EXPECTED_HASH: u64 = 15268061461437159642;
+    //
+    // Re-baseline: sổ scar có vòng đời (scar_ledger.rs). Trước đây `state.scars` là mảng
+    // chỉ-append — đo được 149.442 mục và 29,5 MB JSON ở tick 2000, tăng tuyến tính vô
+    // hạn, và cái state đó được ghi vào universes.state_vector cùng MỌI hàng
+    // universe_snapshots. Giờ scar có cường độ, tiêu tán dần, scar mạnh nhất được khải lộ
+    // thành huyền thoại khi sổ đầy, và có trần cứng. Cùng kịch bản đó: 256 mục / 104 KB.
+    // StructuredScar cũng có thêm trường `intensity` nên biểu diễn JSON đổi.
+    const EXPECTED_HASH: u64 = 4449407074919672764;
 
     let actual = hash_state(&state);
     assert_eq!(

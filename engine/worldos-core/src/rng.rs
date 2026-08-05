@@ -63,6 +63,8 @@ pub const STREAM_RULES_DSL: u64 = 22;
 /// `(tick + chỉ_số_vòng_lặp) % 1000` — không trộn bit, chu kỳ CỐ ĐỊNH bất kể seed, và khoá
 /// theo chỉ số mảng (`i`) thay vì zone id bền vững. Xem `cascade.rs`.
 pub const STREAM_COSMOGENESIS: u64 = 23;
+/// Khải lộ scar thành huyền thoại (`scar_ledger.rs`).
+pub const STREAM_SCAR_REVELATION: u64 = 25;
 
 /// Giá trị 64-bit tất định từ bốn toạ độ.
 #[inline]
