@@ -38,7 +38,8 @@ pub const STREAM_ACTOR_HUNGER_DRIFT: u64 = 6;
 pub const STREAM_ACTOR_ENERGY_DRIFT: u64 = 7;
 pub const STREAM_ACTOR_TECH_DISCOVERY: u64 = 8;
 pub const STREAM_BREED_MUTATION: u64 = 9;
-/// Dành cho P1: dẫn tham số genome theo từng vùng.
+/// P1: dẫn tham số genome theo từng vùng (`zone_params.rs`). Dẫn ở tick 0 nên tham số
+/// cố định suốt vòng đời vũ trụ, không trôi theo thời gian.
 pub const STREAM_ZONE_PARAM: u64 = 10;
 pub const STREAM_HISTORY_COLLAPSE: u64 = 11;
 pub const STREAM_HISTORY_GOLDEN_AGE: u64 = 12;

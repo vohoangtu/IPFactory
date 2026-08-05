@@ -74,7 +74,15 @@ fn test_golden_master_hash_is_pinned() {
     // Φ là đại lượng phái sinh (ℒ tính lại mỗi tick), nên nhân thêm 0.4 chỉ làm mọi
     // giá trị civ_fields xuất ra thấp hơn công thức ~60% mà không mang nghĩa gì.
     // Quỹ đạo đổi là hệ quả có chủ đích: civ_fields giờ cao hơn ~2.5 lần.
-    const EXPECTED_HASH: u64 = 3487682643350115797;
+    //
+    // Re-baseline P1 Task 1: `diffusion_rate` và `entropy_coefficient` giờ biến thiên
+    // theo từng zone trong dải [0.5x, 1.5x] giá trị genome, dẫn tất định từ
+    // (world_seed, zone_id). Trước đây một genome duy nhất áp cho cả vũ trụ nên mọi
+    // zone có cùng động lực học vi mô và khuếch tán kéo tất cả về một giá trị chung.
+    // 5 zone của fixture giờ mỗi zone một β và k1 riêng → quỹ đạo đổi.
+    // Ổn định số vẫn giữ: β_max = 0.05 × 1.5 = 0.075, ψ_max = 2.5 (CascadePhase::Collapse)
+    // → βψ_max = 0.1875 < 1, trong biên ổn định của lược đồ Euler.
+    const EXPECTED_HASH: u64 = 8473517865313501778;
 
     let actual = hash_state(&state);
     assert_eq!(

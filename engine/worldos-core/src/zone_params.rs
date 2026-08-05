@@ -1,0 +1,112 @@
+//! Tham số genome biến thiên theo từng vùng.
+//!
+//! `KernelGenome` là một vector duy nhất cho cả vũ trụ, nên mọi zone có cùng động lực
+//! học vi mô. Kết hợp với khuếch tán (vốn là ánh xạ co về hằng số), hệ hội tụ về đồng
+//! nhất và mọi zone kể cùng một câu chuyện.
+//!
+//! Module này cho mỗi zone một biến thể riêng, dẫn tất định từ `(world_seed, zone_id)`.
+//! Không thêm trạng thái nào phải lưu — tái tạo được bất cứ lúc nào.
+
+use crate::rng::{rng_unit, STREAM_ZONE_PARAM};
+use crate::types::KernelGenome;
+
+/// Biên độ biến thiên: tham số của zone nằm trong `[0.5x, 1.5x]` giá trị genome.
+const PARAM_SPREAD: f64 = 0.5;
+
+#[derive(Debug, Clone, Copy)]
+pub struct ZoneParams {
+    pub diffusion_rate: f64,
+    pub entropy_coefficient: f64,
+}
+
+impl ZoneParams {
+    pub fn derive(genome: &KernelGenome, world_seed: u64, zone_id: u32) -> Self {
+        // tick = 0: tham số cố định suốt vòng đời vũ trụ, không trôi theo thời gian.
+        let z = zone_id as u64;
+        let m_diff = 1.0 + (rng_unit(world_seed, 0, z, STREAM_ZONE_PARAM) * 2.0 - 1.0) * PARAM_SPREAD;
+        let m_ent = 1.0
+            + (rng_unit(world_seed, 0, z.wrapping_add(1 << 32), STREAM_ZONE_PARAM) * 2.0 - 1.0)
+                * PARAM_SPREAD;
+
+        Self {
+            diffusion_rate: genome.diffusion_rate * m_diff,
+            entropy_coefficient: genome.entropy_coefficient * m_ent,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::KernelGenome;
+
+    #[test]
+    fn test_params_are_deterministic() {
+        let g = KernelGenome::default();
+        let a = ZoneParams::derive(&g, 42, 7);
+        let b = ZoneParams::derive(&g, 42, 7);
+        assert_eq!(a.diffusion_rate, b.diffusion_rate);
+        assert_eq!(a.entropy_coefficient, b.entropy_coefficient);
+    }
+
+    /// Điểm mấu chốt: hai zone khác nhau phải có tham số khác nhau.
+    #[test]
+    fn test_zones_get_distinct_params() {
+        let g = KernelGenome::default();
+        let vals: Vec<f64> = (0..8u32)
+            .map(|z| ZoneParams::derive(&g, 42, z).diffusion_rate)
+            .collect();
+        for i in 0..vals.len() {
+            for j in (i + 1)..vals.len() {
+                assert!(
+                    (vals[i] - vals[j]).abs() > 1e-6,
+                    "zone {} và {} có cùng diffusion_rate {}", i, j, vals[i]
+                );
+            }
+        }
+    }
+
+    /// Biến thiên phải quanh giá trị genome, trong dải [0.5x, 1.5x].
+    #[test]
+    fn test_params_stay_within_multiplier_band() {
+        let g = KernelGenome::default();
+        for z in 0..500u32 {
+            let p = ZoneParams::derive(&g, 42, z);
+            assert!(
+                p.diffusion_rate >= g.diffusion_rate * 0.5
+                    && p.diffusion_rate <= g.diffusion_rate * 1.5,
+                "zone {}: diffusion_rate {} ngoài dải", z, p.diffusion_rate
+            );
+            assert!(
+                p.entropy_coefficient >= g.entropy_coefficient * 0.5
+                    && p.entropy_coefficient <= g.entropy_coefficient * 1.5,
+                "zone {}: entropy_coefficient {} ngoài dải", z, p.entropy_coefficient
+            );
+        }
+    }
+
+    /// Trung bình trên nhiều zone phải hội tụ về giá trị genome — biến thiên
+    /// làm đa dạng, không làm lệch hệ thống.
+    #[test]
+    fn test_mean_across_zones_matches_genome() {
+        let g = KernelGenome::default();
+        let n = 2000u32;
+        let mean: f64 = (0..n)
+            .map(|z| ZoneParams::derive(&g, 1, z).diffusion_rate)
+            .sum::<f64>() / n as f64;
+        assert!(
+            (mean - g.diffusion_rate).abs() < g.diffusion_rate * 0.05,
+            "trung bình {} lệch khỏi genome {}", mean, g.diffusion_rate
+        );
+    }
+
+    /// Seed khác → phân bố tham số khác.
+    #[test]
+    fn test_different_seeds_give_different_layouts() {
+        let g = KernelGenome::default();
+        assert_ne!(
+            ZoneParams::derive(&g, 1, 0).diffusion_rate,
+            ZoneParams::derive(&g, 2, 0).diffusion_rate,
+        );
+    }
+}

@@ -7,7 +7,7 @@ use crate::memory::ZoneActorIndex;
 /// Processes entropy, tech, culture, population, and trade flow between zones (including ghost zones).
 pub fn run(state: &mut UniverseState, world: &WorldConfig, _macro_idx: Option<&ZoneActorIndex>) {
     let genome = world.genome.clone().unwrap_or_default();
-    let beta = genome.diffusion_rate;
+    let world_seed = world.seed_u64(state.universe_id);
     let n_len_total = state.zones.len();
     if n_len_total == 0 { return; }
 
@@ -105,7 +105,9 @@ pub fn run(state: &mut UniverseState, world: &WorldConfig, _macro_idx: Option<&Z
             }
         }
         
-        let beta_zone = beta * phase_factor;
+        // beta theo từng vùng — xem zone_params.rs
+        let zp = crate::zone_params::ZoneParams::derive(&genome, world_seed, zone.id);
+        let beta_zone = zp.diffusion_rate * phase_factor;
         entropy_deltas[i] = beta_zone * s_diff_sum / n_neigh;
         tech_deltas[i] = beta_zone * 0.5 * t_diff_sum / n_neigh;
         

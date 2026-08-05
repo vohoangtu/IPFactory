@@ -13,13 +13,18 @@ pub fn run(state: &mut UniverseState, world: &WorldConfig, macro_idx: Option<&Zo
     let genome = world.genome.clone().unwrap_or_default();
     
     // Phase 1: local zone update (entropy, organization, decay, ecology)
-    let k1 = genome.entropy_coefficient * constants::K1_ENTROPY_PER_STRUCTURED;
     let eco_engine = crate::ecological_engine::EcologicalEngine::new(0.85);
 
     let tick = state.tick;
     let world_seed = world.seed_u64(state.universe_id);
 
     for z in state.zones.iter_mut() {
+        // k1 dẫn theo TỪNG VÙNG (xem zone_params.rs): genome là một vector duy nhất cho
+        // cả vũ trụ nên trước đây mọi zone có cùng động lực học vi mô, và khuếch tán —
+        // vốn là ánh xạ co về hằng số — kéo tất cả về một giá trị chung.
+        let zp = crate::zone_params::ZoneParams::derive(&genome, world_seed, z.id);
+        let k1 = zp.entropy_coefficient * constants::K1_ENTROPY_PER_STRUCTURED;
+
         // Ecological Update (§Phase 2)
         if let Some(event_desc) = eco_engine.update(&mut z.state) {
              state.scars.push(StructuredScar {
