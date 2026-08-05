@@ -68,6 +68,8 @@ export interface Snapshot {
   id: number;
   universe_id: number;
   tick: number;
+  /** Phiên bản ngữ nghĩa; xem @/shared/lib/schemaVersion */
+  schema_version: number;
   label: string;
   created_at: string | null;
   summary: string;
@@ -111,6 +113,7 @@ interface BranchComparisonSide {
   current_tick: number;
   snapshot_id: number;
   tick: number;
+  schema_version: number;
   entropy: number;
   stability_index: number;
   metrics: Record<string, unknown>;
