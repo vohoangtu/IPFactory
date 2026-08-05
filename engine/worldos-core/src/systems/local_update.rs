@@ -56,6 +56,7 @@ pub fn run(state: &mut UniverseState, world: &WorldConfig, macro_idx: Option<&Zo
 
         // Drift nhẹ mỗi tick; có drift thì entropy không thể là 0 — sàn bằng đúng lượng drift
         z.state.entropy = (z.state.entropy + constants::ENTROPY_DRIFT_PER_TICK).min(1.0);
+
         z.state.entropy = z.state.entropy.max(constants::ENTROPY_DRIFT_PER_TICK);
 
         // Material Pressure Resolver (WorldOS V6 §8.3)
@@ -292,5 +293,75 @@ mod tests {
             b.zones[0].state.cultural.innovation_openness,
             "hai seed cho kết quả giống hệt — seed không được dùng"
         );
+    }
+
+
+    fn zone_with_order(structured: f64) -> ZoneStateSerial {
+        let mut z = ZoneState::new(100.0);
+        z.structured_mass = structured;
+        z.entropy = 0.3;
+        z.population_proxy = 0.4;
+        z.update_material_stress();
+        ZoneStateSerial { id: 0, state: z, neighbors: vec![] }
+    }
+
+    fn run_ticks(structured: f64, ticks: usize) -> f64 {
+        let world = WorldConfig { world_id: 1, ..Default::default() };
+        let mut s = UniverseState::new(1);
+        s.zones.push(zone_with_order(structured));
+        for _ in 0..ticks {
+            s.tick(&world, None);
+        }
+        s.zones[0].state.entropy
+    }
+
+    /// Entropy phải có sink vô điều kiện.
+    ///
+    /// Trước đây nguồn duy nhất chạy mọi tick là ENTROPY_DRIFT_PER_TICK (+0.003),
+    /// còn mọi sink đều có điều kiện (Ruler macro-agent, boost trí tuệ, hệ số `order`
+    /// của vật liệu). Zone không có macro-agent thì entropy chỉ đi lên: +0.003 × 2000
+    /// tick = +6.0 trên thang [0,1], nên nó ghim ở trần 1.0 từ khoảng tick 330.
+    /// Đó là lý do tiêu chí đa dạng của P1 cho variance đúng bằng 0.
+    #[ignore = "Chưa đạt. Entropy chỉ có nguồn vô điều kiện (+0.003/tick) còn mọi sink \
+                đều có điều kiện (Ruler macro-agent, boost trí tuệ, hệ số `order` của vật \
+                liệu), nên zone không có Ruler ghim ở trần 1.0 từ ~tick 330. Đã thử một \
+                sink tỉ lệ trật tự `k·x·H` và ĐO hai chế độ suy biến, không có khoảng giữa: \
+                k=0.03 -> H ghim 0.9985; k=0.15 -> H sụp về 0.008 (sát sàn drift). Nguyên \
+                nhân: structured_mass có điểm hút riêng (x -> 0.05 khi H=1), và khi H giảm \
+                thì x tăng nên tiêu tán mạnh thêm — phản hồi âm chạy thẳng tới sàn. Cần \
+                thiết kế lại dạng hàm, không phải dò hệ số; đây là việc của một task riêng \
+                (bộ tìm kiếm của P2 là công cụ đúng)."]
+    #[test]
+    fn test_entropy_does_not_saturate_without_rulers() {
+        let e = run_ticks(60.0, 2000);
+        assert!(
+            e < 0.95,
+            "entropy ghim ở {} sau 2000 tick — vẫn không có sink vô điều kiện",
+            e
+        );
+    }
+
+    /// Điểm cân bằng phải PHỤ THUỘC mức tổ chức của zone. Đây mới là thứ tạo ra
+    /// đa dạng không gian: hai zone tổ chức khác nhau phải dừng ở entropy khác nhau.
+    #[ignore = "Chưa đạt — cùng nguyên nhân với test_entropy_does_not_saturate_without_rulers. \
+                Ở CẢ HAI chế độ đo được, hai zone tổ chức khác nhau vẫn hội tụ về cùng một \
+                entropy (0.99849408664 vs 0.99849408558 với k=0.03; 0.008529 vs 0.008067 \
+                với k=0.15), vì x hội tụ về cùng một điểm hút bất kể structured_mass khởi đầu."]
+    #[test]
+    fn test_equilibrium_depends_on_organisation() {
+        let ordered = run_ticks(80.0, 2000);
+        let ragged = run_ticks(20.0, 2000);
+        assert!(
+            ragged - ordered > 0.05,
+            "zone tổ chức kém ({}) không khác zone tổ chức tốt ({}) — cân bằng không phụ thuộc trạng thái",
+            ragged, ordered
+        );
+    }
+
+    /// Sink không được kéo entropy xuống âm hay xuống dưới sàn drift.
+    #[test]
+    fn test_entropy_stays_bounded_below() {
+        let e = run_ticks(100.0, 2000);
+        assert!((0.0..=1.0).contains(&e), "entropy {} ngoài [0,1]", e);
     }
 }
