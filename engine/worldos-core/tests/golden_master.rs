@@ -87,7 +87,12 @@ fn test_golden_master_hash_is_pinned() {
     // decay 0.97 + khuếch tán bảo toàn tổng, nên Σ P_i → 0 theo 0.97^t và cả 5 trường
     // áp lực bằng 0 vĩnh viễn sau ~230 tick. Giờ chúng hội tụ về trạng thái ổn định
     // phụ thuộc trạng thái zone thay vì về 0.
-    const EXPECTED_HASH: u64 = 13657902161725116469;
+    //
+    // Re-baseline P1 Task 3: trường cảm xúc nhận xung từ trạng thái zone, và decay của
+    // EmotionFieldEngine chuyển từ phép TRỪ sang phép NHÂN. Phép trừ không cho điểm
+    // cân bằng trong nào (impulse < decay → về 0; impulse > decay → bão hoà 1), tức
+    // trường chỉ mang hai giá trị. Xem emotion_field.rs.
+    const EXPECTED_HASH: u64 = 9353940857700689240;
 
     let actual = hash_state(&state);
     assert_eq!(
