@@ -6,7 +6,7 @@ use App\Modules\Intelligence\Models\Actor;
 use App\Modules\World\Models\Multiverse;
 use App\Modules\World\Models\Universe;
 use App\Modules\World\Models\World;
-use App\Simulation\Runtime\Systems\CollectiveUnconsciousSystem;
+use App\Modules\Simulation\Core\Runtime\Systems\CollectiveUnconsciousSystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 

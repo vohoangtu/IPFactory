@@ -6,7 +6,7 @@ use App\Modules\World\Models\Multiverse;
 use App\Modules\World\Models\Universe;
 use App\Modules\Simulation\Models\UniverseSnapshot;
 use App\Modules\World\Models\World;
-use App\Services\Simulation\CivilizationDiscoveryService;
+use App\Modules\Simulation\Services\Politics\CivilizationDiscoveryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 

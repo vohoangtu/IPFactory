@@ -41,7 +41,13 @@ class RuleVmService implements \App\Contracts\RuleVmInterface
 
         $tick = (int) ($snapshot ? $snapshot->tick : $universe->current_tick);
         $rulesPath = Config::get('worldos.rule_engine.rules_path');
-        $payload = $rulesDsl ?? ($rulesPath ? $this->loadDslPayload($rulesPath) : null);
+        // worldos.rule_engine.rules_dsl tự mô tả là "optional inline DSL" nhưng trước
+        // đây không có code nào đọc nó — chỉ `rules_path` được dùng, nên cấu hình DSL
+        // nội tuyến im lặng không có tác dụng.
+        $inlineDsl = Config::get('worldos.rule_engine.rules_dsl');
+        $payload = $rulesDsl
+            ?? ($rulesPath ? $this->loadDslPayload($rulesPath) : null)
+            ?? ($inlineDsl ? $this->loadDslPayload($inlineDsl) : null);
         
         if (!$payload || $payload->isEmpty()) return;
 

@@ -6,8 +6,8 @@ use App\Modules\World\Models\Multiverse;
 use App\Modules\World\Models\Universe;
 use App\Modules\Simulation\Models\UniverseSnapshot;
 use App\Modules\World\Models\World;
-use App\Services\Simulation\HolographicCompressionService;
-use App\Simulation\Supervisor\Handlers\FinalSnapshotStatePostSnapshotHandler;
+use App\Modules\Simulation\Services\Core\HolographicCompressionService;
+use App\Modules\Simulation\Core\Supervisor\Handlers\FinalSnapshotStatePostSnapshotHandler;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 

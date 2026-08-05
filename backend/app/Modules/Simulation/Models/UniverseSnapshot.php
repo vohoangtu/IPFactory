@@ -13,7 +13,7 @@ class UniverseSnapshot extends Model
     use HasFactory;
 
     protected $fillable = [
-        'universe_id', 'tick', 'state_vector', 'entropy', 'stability_index', 'metrics',
+        'universe_id', 'tick', 'schema_version', 'state_vector', 'entropy', 'stability_index', 'metrics',
     ];
 
     protected $casts = [
@@ -21,6 +21,7 @@ class UniverseSnapshot extends Model
         'metrics' => 'array',
         'entropy' => 'float',
         'stability_index' => 'float',
+        'schema_version' => 'integer',
     ];
 
     public function universe(): BelongsTo

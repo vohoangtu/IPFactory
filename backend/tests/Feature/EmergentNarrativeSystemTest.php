@@ -8,9 +8,9 @@ use App\Modules\World\Models\Universe;
 use App\Modules\Simulation\Models\UniverseSnapshot;
 use App\Modules\Narrative\Services\NarrativeEngine;
 use App\Modules\Narrative\Services\NarrativeEventRegistry;
-use App\Simulation\Runtime\State\StateManager;
-use App\Simulation\Runtime\State\WorldState;
-use App\Simulation\Runtime\WorldKernel;
+use App\Modules\Simulation\Core\Runtime\State\StateManager;
+use App\Modules\Simulation\Core\Runtime\State\WorldState;
+use App\Modules\Simulation\Core\Runtime\WorldKernel;
 use Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -21,7 +21,12 @@ class EmergentNarrativeSystemTest extends TestCase
     public function test_emergent_narrative_loop_full_integration()
     {
         // 1. Setup Universe
-        $universe = Universe::create(['name' => 'Emergence Test Universe', 'seed' => 12345]);
+        $world = \App\Modules\World\Models\World::factory()->create();
+        $universe = Universe::create([
+            'world_id' => $world->id,
+            'name' => 'Emergence Test Universe',
+            'seed' => 12345,
+        ]);
         $state = new WorldState(['universe_id' => $universe->id, 'entropy' => 0.1]);
         
         // 2. Mock an Emergent Event

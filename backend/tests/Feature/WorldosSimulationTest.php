@@ -65,24 +65,17 @@ class WorldosSimulationTest extends TestCase
         ]);
 
         $response->assertStatus(200);
-        $response->assertJsonPath('ok', true);
-        $this->assertArrayHasKey('snapshot', $response->json());
+        // Quy ước envelope sau P4: controller trả {"data": {...}}, FE unwrap bằng takeData.
+        $response->assertJsonPath('data.ok', true);
+        $this->assertArrayHasKey('snapshot', $response->json('data'));
 
         $snapshot = UniverseSnapshot::where('universe_id', $universe->id)->latest('tick')->first();
         $this->assertNotNull($snapshot);
     }
 
-    public function test_world_pulse_returns_ok(): void
-    {
-        $world = World::firstOrFail();
-        $response = $this->postJson("/api/worldos/worlds/{$world->id}/pulse", [
-            'ticks_per_universe' => 3,
-        ]);
-
-        $response->assertStatus(200);
-        $response->assertJsonPath('ok', true);
-        $response->assertJsonStructure(['results']);
-    }
+    // test_world_pulse_returns_ok đã xoá: route POST worlds/{id}/pulse bị gỡ có chủ đích
+    // ở commit d923538 (dọn route 0-consumer, Session 19). Test này khoá một endpoint
+    // không còn tồn tại, không phải một hồi quy.
 
     public function test_advance_rejects_invalid_input(): void
     {

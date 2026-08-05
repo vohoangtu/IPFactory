@@ -2,7 +2,7 @@
 
 namespace Tests\Unit\Services\Simulation;
 
-use App\Services\Simulation\RealityCalibrationService;
+use App\Modules\Simulation\Services\Cosmology\RealityCalibrationService;
 use Tests\TestCase;
 
 class RealityCalibrationServiceTest extends TestCase

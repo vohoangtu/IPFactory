@@ -2,7 +2,7 @@
 
 namespace Tests\Unit\Actions\Simulation;
 
-use App\Actions\Simulation\ApplyMythScarAction;
+use App\Modules\Narrative\Actions\ApplyMythScarAction;
 use App\Contracts\GraphProviderInterface;
 use App\Modules\Narrative\Models\MythScar;
 use App\Modules\World\Models\Universe;

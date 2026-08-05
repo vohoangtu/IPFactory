@@ -4,11 +4,19 @@ import { Camera, Plus, RefreshCcw, Clock } from 'lucide-react';
 
 import SectionPanel from '@/shared/ui/SectionPanel';
 import EmptyState from '@/shared/ui/EmptyState';
+import { schemaBoundaryMessage } from '@/shared/lib/schemaVersion';
 import { useSnapshots, useCreateSnapshot } from '../hooks';
 
 export default function SnapshotPanel({ universeId }: { universeId: number }) {
   const { snapshots, isLoading } = useSnapshots(universeId);
   const createMutation = useCreateSnapshot();
+
+  // Danh sách này trải nhiều tick nên có thể trộn snapshot ghi trước và sau P3.
+  // Snapshot cũ mang civ_fields thấp hơn ~60%, đọc cạnh nhau sẽ thấy một bậc nhảy
+  // không phải do mô phỏng.
+  const boundaryWarning = schemaBoundaryMessage(
+    snapshots.map((snap) => snap.schema_version ?? 1),
+  );
 
   const handleCreate = () => {
     if (!universeId) return;
@@ -59,6 +67,12 @@ export default function SnapshotPanel({ universeId }: { universeId: number }) {
           Create
         </button>
       </div>
+
+      {boundaryWarning && (
+        <p className="mb-3 text-xs text-amber-500" role="status">
+          {boundaryWarning}
+        </p>
+      )}
 
       {/* List */}
       {isLoading ? (

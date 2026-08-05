@@ -63,7 +63,6 @@ final class MetaCosmicStage implements SimulationStageInterface
         protected \App\Modules\Intelligence\Services\SocietyMetricsCalculator $societyMetricsCalculator,
         protected \App\Modules\Intelligence\Services\DiplomaticEngine $diplomaticEngine,
         protected \App\Modules\Intelligence\Services\ZoneFieldCalculator $zoneFieldCalculator,
-        protected \App\Modules\Intelligence\Services\FieldDiffusionEngine $fieldDiffusionEngine,
         protected \App\Modules\Intelligence\Services\UniverseFitnessEvaluator $universeFitnessEvaluator,
         protected \App\Modules\Intelligence\Actions\UniverseMutationAction $universeMutationAction,
         protected \App\Modules\Intelligence\Actions\UniverseForkAction $universeForkAction,

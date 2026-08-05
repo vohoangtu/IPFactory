@@ -2,7 +2,7 @@
 
 namespace Tests\Unit\Services\Simulation;
 
-use App\Services\Simulation\SimulationTracer;
+use App\Modules\Simulation\Services\Core\SimulationTracer;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
 use Tests\TestCase;

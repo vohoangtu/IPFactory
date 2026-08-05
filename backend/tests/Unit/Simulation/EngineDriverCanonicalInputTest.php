@@ -7,8 +7,8 @@ use App\Modules\World\Models\Multiverse;
 use App\Modules\World\Models\Universe;
 use App\Modules\Simulation\Models\UniverseSnapshot;
 use App\Modules\World\Models\World;
-use App\Services\Simulation\HolographicCompressionService;
-use App\Simulation\Supervisor\EngineDriver;
+use App\Modules\Simulation\Services\Core\HolographicCompressionService;
+use App\Modules\Simulation\Core\Supervisor\EngineDriver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 

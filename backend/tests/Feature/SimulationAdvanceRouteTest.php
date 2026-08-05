@@ -29,7 +29,7 @@ class SimulationAdvanceRouteTest extends TestCase
     /**
      * Ghi chú hạ tầng: `User::factory()->create()` (như brief đề xuất) crash với
      * "Class App\User not found" — Factory::modelName() guess sai namespace vì
-     * User thật nằm ở App\Modules\WorldOS\Models\User, không phải App\Models\User
+     * User thật nằm ở App\Modules\WorldOS\Models\User, không phải App\Modules\WorldOS\Models\User
      * (xem UserFactory@newModel / Factory::modelName()). Toàn bộ 20 test hiện có
      * dùng User::factory()->create() trong repo đều FAIL vì lý do này (pre-existing
      * test-rot, ngoài phạm vi task 2b) — đã verify bằng cách chạy trực tiếp.

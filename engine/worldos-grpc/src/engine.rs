@@ -387,25 +387,6 @@ fn compute_trait_outputs(
     (actor_scars, current_traits, traits_mutated, final_hunger, final_trauma, saga_fear)
 }
 
-/// Compute updated belief alignments for a single actor.
-fn compute_belief_outputs(
-    i: usize,
-    count: usize,
-    belief_engine: &crate::belief::BeliefEngine,
-    traits_matrix: &[f32],
-    belief_alignments: &[f32],
-) -> Vec<f32> {
-    let _belief_count = belief_engine.update_alignments(&[], &[], 0).len();
-    let belief_count_actual = if count > 0 { belief_alignments.len() / count } else { 0 };
-    let actor_input_beliefs = if belief_count_actual > 0 {
-        &belief_alignments[i * belief_count_actual..(i + 1) * belief_count_actual]
-    } else {
-        &[] as &[f32]
-    };
-    let belief_traits = &traits_matrix[i * 17..(i + 1) * 17];
-    belief_engine.update_alignments(belief_traits, actor_input_beliefs, 1)
-}
-
 /// Assemble the final per-actor output struct.
 fn assemble_actor_outputs(
     i: usize,
@@ -547,6 +528,18 @@ pub fn run_process_actors_soa(
     );
     let tech_count = if count > 0 { new_tech_levels_matrix.len() / count } else { 0 };
 
+    // Lây lan niềm tin tính MỘT LẦN cho cả batch. Trước đây mỗi actor gọi
+    // update_alignments(..., actor_count = 1), mà compute_contagion_deltas return sớm
+    // khi actor_count <= 1 — toàn bộ phần lây lan là mã chết.
+    let new_belief_alignments = belief_engine.update_all(
+        &traits_matrix,
+        &belief_alignments,
+        count,
+        &social_graph,
+        &crate::belief::ContagionConfig::default(),
+    );
+    let belief_count = if count > 0 { new_belief_alignments.len() / count } else { 0 };
+
     if count == 0 {
         return ProcessActorsSoaResponse {
             ok: true,
@@ -680,9 +673,11 @@ pub fn run_process_actors_soa(
                     fear_surge, fear_mult, is_observed,
                 );
 
-            let actor_new_beliefs = compute_belief_outputs(
-                i, count, &belief_engine, &traits_matrix, &belief_alignments,
-            );
+            let actor_new_beliefs = if belief_count > 0 {
+                new_belief_alignments[i * belief_count..(i + 1) * belief_count].to_vec()
+            } else {
+                Vec::new()
+            };
 
             let output = assemble_actor_outputs(
                 i, &inputs, new_b_state, final_hunger, e_delta,

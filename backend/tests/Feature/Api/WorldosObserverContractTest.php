@@ -104,6 +104,7 @@ class WorldosObserverContractTest extends TestCase
 
         MythScar::create([
             'universe_id' => $this->parentUniverse->id,
+            'zone_id' => '0',
             'name' => 'Broken Rite',
             'description' => 'An unresolved mythic disturbance.',
             'severity' => 0.8,

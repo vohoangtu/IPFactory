@@ -3,8 +3,8 @@
 namespace Tests\Feature;
 
 use Tests\TestCase;
-use App\Actions\Simulation\PulseWorldAction;
-use App\Services\Simulation\UniverseRuntimeService;
+use App\Modules\Simulation\Actions\PulseWorldAction;
+use App\Modules\Simulation\Services\Meta\UniverseRuntimeService;
 use App\Modules\World\Models\World;
 use App\Modules\World\Models\Universe;
 use App\Modules\World\Models\Multiverse;
@@ -68,11 +68,11 @@ class PulseWorldActionTest extends TestCase
         $autonomicEngine = Mockery::mock(\App\Modules\Simulation\Services\Meta\WorldRegulatorEngine::class);
         $autonomicEngine->shouldReceive('process')->with($world)->once()->andReturnNull();
 
-        $temporalSync = Mockery::mock(\App\Services\Simulation\TemporalSyncService::class);
+        $temporalSync = Mockery::mock(\App\Modules\Simulation\Services\Meta\TemporalSyncService::class);
         $temporalSync->shouldReceive('advanceGlobalClock')->with($world, 10)->once();
         $temporalSync->shouldReceive('synchronize')->twice();
 
-        $anomalyGen = Mockery::mock(\App\Services\Simulation\AnomalyGeneratorService::class);
+        $anomalyGen = Mockery::mock(\App\Modules\Simulation\Services\Ecology\AnomalyGeneratorService::class);
         $anomalyGen->shouldReceive('generate')->andReturnNull();
 
         $action = new PulseWorldAction($runtime, $autonomicEngine, $temporalSync, $anomalyGen);

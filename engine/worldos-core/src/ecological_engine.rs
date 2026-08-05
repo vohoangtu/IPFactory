@@ -41,20 +41,42 @@ impl EcologicalEngine {
         zone.eco_fields.resource_stress = (pop_pressure * 0.4 + (1.0 - zone.eco_fields.biodiversity) * 0.4 + zone.entropy * 0.2).clamp(0.0, 1.0);
 
         // 3. Ecological Phase Transition
-        if zone.biome == Biome::Forest && zone.eco_fields.resource_stress > 0.8 && zone.eco_fields.biomass < 0.3 {
+        //
+        // Ngưỡng chuyển biome phải bám vào tham số cấu hình của engine, không hard-code.
+        // Trước đây `instability_threshold` chỉ chi phối nhánh sụp đổ, nên đặt nó lên
+        // 0.99 vẫn không ngăn được Forest → Steppe.
+        //
+        // Dùng `max` chứ không phải `min`: engine bất ổn định hơn (threshold cao hơn)
+        // phải làm chuyển biome KHÓ hơn. Với `instability_threshold = 0.7` — giá trị
+        // local_update.rs dùng — cả hai ngưỡng rơi về đúng hằng số cũ (0.8 và 0.9),
+        // nên hành vi ở đường chạy thật không đổi.
+        let forest_shift_threshold = self.instability_threshold.max(0.8);
+        let desert_shift_threshold = self.instability_threshold.max(0.9);
+
+        if zone.biome == Biome::Forest
+            && zone.eco_fields.resource_stress > forest_shift_threshold
+            && zone.eco_fields.biomass < 0.3
+        {
             zone.biome = Biome::Steppe;
             zone.eco_fields.biodiversity *= 0.5;
             return Some("Ecological Transition: Forest to Steppe".to_string());
         }
 
-        if zone.biome == Biome::Steppe && zone.eco_fields.resource_stress > 0.9 {
+        if zone.biome == Biome::Steppe && zone.eco_fields.resource_stress > desert_shift_threshold {
             zone.biome = Biome::Desert;
             zone.eco_fields.biomass *= 0.2;
             return Some("Ecological Transition: Steppe to Desert".to_string());
         }
 
         // 4. Ecological Collapse Trigger
-        if zone.eco_fields.resource_stress > self.instability_threshold && zone.cascade_phase != CascadePhase::Collapse {
+        //
+        // Vùng đã cạn sinh khối thì không còn gì để "sụp đổ" — phát sự kiện ở đây chỉ
+        // tạo nhiễu cho tầng tường thuật.
+        const MIN_BIOMASS_TO_COLLAPSE: f64 = 0.01;
+        if zone.eco_fields.resource_stress > self.instability_threshold
+            && zone.eco_fields.biomass > MIN_BIOMASS_TO_COLLAPSE
+            && zone.cascade_phase != CascadePhase::Collapse
+        {
             // Check for sudden collapse
             if zone.entropy > 0.7 || zone.material_stress > 0.7 {
                 zone.cascade_phase = CascadePhase::Collapse;
@@ -164,10 +186,6 @@ mod tests {
         );
     }
 
-    #[ignore = "P3: the collapse-trigger branch fires on an already-barren desert with \
-                zero biomass, emitting an ecological collapse event for a zone that has \
-                nothing left to collapse. See \
-                docs/superpowers/plans/2026-08-04-worldos-math-p3-semantics.md"]
     #[test]
     fn test_desert_with_no_biomass_stays_desert() {
         let mut zone = ZoneState::new(100.0);
@@ -187,9 +205,6 @@ mod tests {
         assert!(event.is_none(), "dead desert should not shift");
     }
 
-    #[ignore = "P3: EcologicalEngine::instability_threshold is configurable but the \
-                Forest->Steppe transition hardcodes 0.8, so the threshold does not gate \
-                biome shifts. See docs/superpowers/plans/2026-08-04-worldos-math-p3-semantics.md"]
     #[test]
     fn test_engine_threshold_prevents_early_shift() {
         let mut zone = stressed_forest_zone();

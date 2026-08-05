@@ -69,7 +69,12 @@ fn test_golden_master_hash_is_pinned() {
     }
 
     // NOTE: chạy `cargo test golden_master -- --nocapture` để lấy giá trị hiện tại.
-    const EXPECTED_HASH: u64 = 8246691219880742226;
+    //
+    // Re-baseline P3 Task 1: bỏ decay FIELD_PRESERVATION_RATE áp lên Φ trong pha 𝒟.
+    // Φ là đại lượng phái sinh (ℒ tính lại mỗi tick), nên nhân thêm 0.4 chỉ làm mọi
+    // giá trị civ_fields xuất ra thấp hơn công thức ~60% mà không mang nghĩa gì.
+    // Quỹ đạo đổi là hệ quả có chủ đích: civ_fields giờ cao hơn ~2.5 lần.
+    const EXPECTED_HASH: u64 = 3487682643350115797;
 
     let actual = hash_state(&state);
     assert_eq!(

@@ -217,7 +217,9 @@ class UniverseController extends Controller
     public function advance(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'universe_id' => 'required|integer',
+            // min:1 — id 0 không thể tồn tại; chặn ở biên thay vì tra DB rồi
+            // trả 200 kèm ok=false.
+            'universe_id' => 'required|integer|min:1',
             'ticks' => 'sometimes|integer|min:1|max:1000',
         ]);
 

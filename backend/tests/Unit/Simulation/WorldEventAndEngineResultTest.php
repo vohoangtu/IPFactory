@@ -2,9 +2,9 @@
 
 namespace Tests\Unit\Simulation;
 
-use App\Simulation\Domain\EngineResult;
-use App\Simulation\Events\WorldEvent;
-use App\Simulation\Events\WorldEventType;
+use App\Modules\Simulation\Core\Domain\EngineResult;
+use App\Modules\Simulation\Core\Events\WorldEvent;
+use App\Modules\Simulation\Core\Events\WorldEventType;
 use PHPUnit\Framework\TestCase;
 
 class WorldEventAndEngineResultTest extends TestCase

@@ -8,12 +8,12 @@ use App\Modules\World\Models\Universe;
 use App\Modules\Simulation\Models\UniverseSnapshot;
 use App\Modules\Narrative\Models\Chronicle;
 use App\Modules\Narrative\Models\HistoricalFact;
-use App\Simulation\Domain\EngineResult;
-use App\Simulation\Domain\TickContext;
-use App\Simulation\Engines\Social\TradeEngine;
-use App\Simulation\Runtime\State\ReadOnlyWorldState;
-use App\Simulation\Runtime\State\WorldState;
-use App\Simulation\SimulationKernel;
+use App\Modules\Simulation\Core\Domain\EngineResult;
+use App\Modules\Simulation\Core\Domain\TickContext;
+use App\Modules\Simulation\Core\Engines\Social\TradeEngine;
+use App\Modules\Simulation\Core\Runtime\State\ReadOnlyWorldState;
+use App\Modules\Simulation\Core\Runtime\State\WorldState;
+use App\Modules\Simulation\Core\Runtime\WorldKernel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -94,7 +94,7 @@ class PureEngineTest extends TestCase
         ]);
 
         // Mock an engine that returns an event with a causal link to the parent
-        $engine = new class implements \App\Simulation\Contracts\SimulationEngine {
+        $engine = new class implements \App\Modules\Simulation\Core\Contracts\SimulationEngine {
             public $parentId;
             public function handle(WorldState $state, TickContext $ctx): EngineResult {
                 $res = EngineResult::empty();
@@ -113,10 +113,10 @@ class PureEngineTest extends TestCase
         $engine->parentId = $parentChronicle->id;
 
         // Setup registry for the test
-        $registry = app(\App\Simulation\EngineRegistry::class);
+        $registry = app(\App\Modules\Simulation\Core\EngineRegistry::class);
         $registry->register($engine);
 
-        $kernel = app(SimulationKernel::class);
+        $kernel = app(WorldKernel::class);
         $worldState = new WorldState(['tick' => 10], [], [], [], []);
         $ctx = new TickContext($universe->id, 10, 123);
 

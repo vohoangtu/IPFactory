@@ -15,6 +15,13 @@ use App\Modules\Simulation\Services\Cosmology\SimulationClock;
  */
 final class SnapshotManager
 {
+    /**
+     * Phiên bản ngữ nghĩa của state_vector/metrics.
+     * 1 = trước P3 (civ_fields bị nhân FIELD_PRESERVATION_RATE, attractor đo theo ID zone)
+     * 2 = sau P3 (civ_fields là đại lượng phái sinh thuần, attractor đo bằng BFS)
+     */
+    public const SCHEMA_VERSION = 2;
+
     public function __construct(
         private readonly UniverseSnapshotRepository $snapshots,
         private readonly SnapshotLoader $snapshotLoader,
@@ -62,9 +69,11 @@ final class SnapshotManager
         $metrics['epoch'] = (int) floor($tick / SimulationClock::TICKS_PER_EPOCH);
         $metrics['active_phases'] = $this->clock->getEligiblePhases($tick);
         $metrics['is_macro_tick'] = ($tick % SimulationClock::TICKS_PER_CYCLE === 0);
+        $metrics['schema_version'] = self::SCHEMA_VERSION;
 
         return $this->snapshots->save($universe, [
             'tick' => $snapshot['tick'],
+            'schema_version' => self::SCHEMA_VERSION,
             'state_vector' => $stateVector,
             'entropy' => $snapshot['entropy'] ?? null,
             'stability_index' => $snapshot['stability_index'] ?? null,
@@ -94,10 +103,12 @@ final class SnapshotManager
         $metrics['epoch'] = (int) floor($tick / SimulationClock::TICKS_PER_EPOCH);
         $metrics['active_phases'] = $this->clock->getEligiblePhases($tick);
         $metrics['is_macro_tick'] = ($tick % SimulationClock::TICKS_PER_CYCLE === 0);
+        $metrics['schema_version'] = self::SCHEMA_VERSION;
 
         $snap = new UniverseSnapshot([
             'universe_id' => $universe->id,
             'tick' => $snapshotData['tick'],
+            'schema_version' => self::SCHEMA_VERSION,
             'state_vector' => $stateVector,
             'entropy' => $snapshotData['entropy'] ?? null,
             'stability_index' => $snapshotData['stability_index'] ?? null,

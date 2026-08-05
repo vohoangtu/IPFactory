@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Integration;
 
-use App\Services\Simulation\HttpSimulationEngineClient;
+use App\Modules\Simulation\Services\Core\HttpSimulationEngineClient;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 

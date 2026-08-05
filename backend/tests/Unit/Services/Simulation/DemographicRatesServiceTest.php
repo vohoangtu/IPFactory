@@ -2,10 +2,10 @@
 
 namespace Tests\Unit\Services\Simulation;
 
-use App\Contracts\Repositories\UniverseRepositoryInterface;
+use App\Modules\Simulation\Contracts\UniverseRepositoryInterface;
 use App\Modules\World\Models\Universe;
-use App\Services\Simulation\DemographicRatesService;
-use App\Services\Simulation\DemographicStages;
+use App\Modules\Simulation\Services\Society\DemographicRatesService;
+use App\Modules\Simulation\Services\Ecology\DemographicStages;
 use Illuminate\Support\Facades\Config;
 use Mockery;
 use Tests\TestCase;

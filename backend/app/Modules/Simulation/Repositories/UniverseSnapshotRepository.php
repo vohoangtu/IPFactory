@@ -20,17 +20,25 @@ class UniverseSnapshotRepository implements UniverseSnapshotRepositoryInterface
     public function save(Universe $universe, array $snapshot): UniverseSnapshot
     {
         try {
+            $attributes = [
+                'state_vector' => $snapshot['state_vector'] ?? [],
+                'entropy' => $snapshot['entropy'] ?? null,
+                'stability_index' => $snapshot['stability_index'] ?? null,
+                'metrics' => $snapshot['metrics'] ?? null,
+            ];
+
+            // Không truyền version thì để nguyên default 1 của cột: hàng ghi theo
+            // ngữ nghĩa trước P3 không được tự nâng cấp.
+            if (isset($snapshot['schema_version'])) {
+                $attributes['schema_version'] = (int) $snapshot['schema_version'];
+            }
+
             $model = UniverseSnapshot::updateOrCreate(
                 [
                     'universe_id' => $universe->id,
                     'tick' => $snapshot['tick'],
                 ],
-                [
-                    'state_vector' => $snapshot['state_vector'] ?? [],
-                    'entropy' => $snapshot['entropy'] ?? null,
-                    'stability_index' => $snapshot['stability_index'] ?? null,
-                    'metrics' => $snapshot['metrics'] ?? null,
-                ]
+                $attributes
             );
 
             $universe->update([

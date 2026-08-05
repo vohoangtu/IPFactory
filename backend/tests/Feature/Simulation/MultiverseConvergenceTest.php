@@ -6,8 +6,8 @@ use App\Modules\World\Models\Multiverse;
 use App\Modules\World\Models\Universe;
 use App\Modules\World\Models\UniverseBridge;
 use App\Modules\World\Models\World;
-use App\Services\Simulation\CollapsePropagatonService;
-use App\Services\Simulation\ConvergenceScoreService;
+use App\Modules\Simulation\Services\Core\CollapsePropagatonService;
+use App\Modules\Simulation\Services\Meta\ConvergenceScoreService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 

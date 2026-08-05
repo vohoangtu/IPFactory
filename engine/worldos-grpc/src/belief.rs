@@ -27,177 +27,207 @@ impl BeliefEngine {
         Self { definitions }
     }
 
-    /// Update belief alignments for all actors with social contagion.
+    /// Cập nhật alignment cho toàn bộ batch actor.
     ///
-    /// For each actor-belief pair, the alignment is updated based on:
-    /// 1. **Psychological fit** — how well the actor's traits match the belief's ideal weights.
-    /// 2. **Social contagion** — peer influence from actors with similar trait profiles.
-    pub fn update_alignments(
-        &self,
-        trait_matrix: &[f32],        // [ActorCount * TRAIT_COUNT]
-        current_alignments: &[f32],  // [ActorCount * BeliefCount]
-        actor_count: usize,
-    ) -> Vec<f32> {
-        debug_assert_eq!(
-            trait_matrix.len(),
-            actor_count * TRAIT_COUNT,
-            "trait_matrix length must equal actor_count * TRAIT_COUNT ({}); got len={} for actor_count={}",
-            TRAIT_COUNT,
-            trait_matrix.len(),
-            actor_count,
-        );
-        self.update_alignments_with_contagion(
-            trait_matrix,
-            current_alignments,
-            actor_count,
-            &ContagionConfig::default(),
-        )
-    }
-
-    /// Full alignment update including social contagion influence.
-    ///
-    /// Social contagion works by:
-    /// - Computing pairwise trait similarity between actors.
-    /// - For each actor, averaging the belief alignments of peers whose similarity
-    ///   exceeds `config.similarity_threshold`.
-    /// - Pulling the actor's alignment toward the peer average by `config.influence_strength`.
-    pub fn update_alignments_with_contagion(
+    /// Hai thành phần:
+    /// 1. **Psychological fit** — trait của actor khớp trọng số của niềm tin tới đâu.
+    /// 2. **Social contagion** — kéo về trung bình có trọng số của các peer **kề trên
+    ///    đồ thị xã hội**. Bản cũ so mọi cặp actor (`O(A²)`, không chạy nổi ở 10⁶ actor)
+    ///    và trên thực tế bị vô hiệu vì luôn được gọi với `actor_count = 1`.
+    pub fn update_all(
         &self,
         trait_matrix: &[f32],
         current_alignments: &[f32],
         actor_count: usize,
+        social_graph: &[crate::worldos::simulation::SocialEdge],
         config: &ContagionConfig,
     ) -> Vec<f32> {
         let belief_count = self.definitions.len();
-        if belief_count == 0 {
+        if belief_count == 0 || actor_count == 0 {
             return vec![];
         }
-
-        // Precompute peer influence for each belief.
-        let contagion_deltas = self.compute_contagion_deltas(
-            trait_matrix,
-            current_alignments,
-            actor_count,
-            belief_count,
-            config,
+        debug_assert_eq!(
+            trait_matrix.len(),
+            actor_count * TRAIT_COUNT,
+            "trait_matrix phải dài actor_count * {}; nhận len={} với actor_count={}",
+            TRAIT_COUNT, trait_matrix.len(), actor_count,
         );
 
-        let mut new_alignments = vec![0.0; actor_count * belief_count];
+        // ── 1. Gom peer theo cạnh: O(|E|) ────────────────────────────────
+        // peer_sum[i][j] = Σ sim(i,p) * alignment[p][j] ; peer_w[i] = Σ sim(i,p)
+        let mut peer_sum = vec![0.0f32; actor_count * belief_count];
+        let mut peer_w = vec![0.0f32; actor_count];
 
+        for e in social_graph {
+            let (a, b) = (e.source_id as usize, e.target_id as usize);
+            if a >= actor_count || b >= actor_count || a == b {
+                continue;
+            }
+            let sim = cosine_similarity(trait_matrix, a, b);
+            if sim < config.similarity_threshold {
+                continue;
+            }
+            let w = sim * e.weight.max(0.0);
+            if w <= 0.0 {
+                continue;
+            }
+            for j in 0..belief_count {
+                peer_sum[a * belief_count + j] += w * alignment_at(current_alignments, b, belief_count, j);
+                peer_sum[b * belief_count + j] += w * alignment_at(current_alignments, a, belief_count, j);
+            }
+            peer_w[a] += w;
+            peer_w[b] += w;
+        }
+
+        // ── 2. Áp fit + contagion ────────────────────────────────────────
+        let mut out = vec![0.0f32; actor_count * belief_count];
         for i in 0..actor_count {
             let actor_traits = &trait_matrix[i * TRAIT_COUNT..(i + 1) * TRAIT_COUNT];
-
             for (j, belief) in self.definitions.iter().enumerate() {
-                let current_val = current_alignments[i * belief_count + j];
+                let idx = i * belief_count + j;
+                let current = alignment_at(current_alignments, i, belief_count, j);
 
-                // 1. Psychological Fit
-                let mut fit_score = 0.0;
+                let mut fit = 0.0f32;
                 for k in 0..TRAIT_COUNT {
-                    let weight = belief.trait_weights.get(k).cloned().unwrap_or(0.0);
-                    let trait_val = actor_traits.get(k).cloned().unwrap_or(0.5);
-                    fit_score += weight * (trait_val - 0.5);
+                    let weight = belief.trait_weights.get(k).copied().unwrap_or(0.0);
+                    let tv = actor_traits.get(k).copied().unwrap_or(0.5);
+                    fit += weight * (tv - 0.5);
                 }
-                let fit_delta = (fit_score * 0.01).clamp(-0.05, 0.05);
-                let updated_val = current_val + fit_delta;
+                let fit_delta = (fit * 0.01).clamp(-0.05, 0.05);
 
-                // 2. Social Contagion — pull toward peer average alignment.
-                let contagion_idx = i * belief_count + j;
-                let contagion_delta = contagion_deltas[contagion_idx];
-                let final_val = (updated_val + contagion_delta).clamp(0.0, 1.0);
+                let contagion = if peer_w[i] > 0.0 && config.influence_strength > 0.0 {
+                    let peer_avg = peer_sum[idx] / peer_w[i];
+                    ((peer_avg - current) * config.influence_strength).clamp(-0.05, 0.05)
+                } else {
+                    0.0
+                };
 
-                new_alignments[i * belief_count + j] = final_val;
+                out[idx] = (current + fit_delta + contagion).clamp(0.0, 1.0);
             }
         }
 
-        new_alignments
+        out
+    }
+}
+
+/// Đọc alignment của (actor, belief) an toàn biên.
+///
+/// `belief_definitions` và `belief_alignments` là hai field độc lập của
+/// ProcessActorsSoaRequest: không có gì bắt buộc mảng alignment phải dài đúng
+/// `actor_count * definitions.len()`. Index thẳng làm sập server gRPC khi client gửi
+/// mảng ngắn — cùng loại lỗi với bound-check đã vá ở P0-5. Thiếu dữ liệu = 0.0.
+fn alignment_at(alignments: &[f32], actor: usize, belief_count: usize, belief: usize) -> f32 {
+    alignments.get(actor * belief_count + belief).copied().unwrap_or(0.0)
+}
+
+/// Cosine similarity giữa trait vector của hai actor, cắt về `[0, 1]`.
+fn cosine_similarity(trait_matrix: &[f32], a: usize, b: usize) -> f32 {
+    let ta = &trait_matrix[a * TRAIT_COUNT..(a + 1) * TRAIT_COUNT];
+    let tb = &trait_matrix[b * TRAIT_COUNT..(b + 1) * TRAIT_COUNT];
+    let mut dot = 0.0f32;
+    let mut na = 0.0f32;
+    let mut nb = 0.0f32;
+    for k in 0..TRAIT_COUNT {
+        let (x, y) = (ta[k], tb[k]);
+        dot += x * y;
+        na += x * x;
+        nb += y * y;
+    }
+    let denom = (na.sqrt() * nb.sqrt()).max(1e-6);
+    (dot / denom).clamp(0.0, 1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worldos::simulation::{BeliefDefinition, SocialEdge};
+
+    fn one_belief() -> Vec<BeliefDefinition> {
+        vec![BeliefDefinition {
+            trait_weights: vec![0.0; TRAIT_COUNT],
+            ..Default::default()
+        }]
     }
 
-    /// Compute social contagion deltas: how much each actor's alignment is pulled
-    /// toward the average of similar peers.
-    fn compute_contagion_deltas(
-        &self,
-        trait_matrix: &[f32],
-        current_alignments: &[f32],
-        actor_count: usize,
-        belief_count: usize,
-        config: &ContagionConfig,
-    ) -> Vec<f32> {
-        let mut deltas = vec![0.0; actor_count * belief_count];
-
-        if actor_count <= 1 || config.influence_strength <= 0.0 {
-            return deltas;
-        }
-
-        // Precompute pairwise trait similarity.
-        let similarities = self.compute_pairwise_similarities(trait_matrix, actor_count);
-
-        for i in 0..actor_count {
-            for j in 0..belief_count {
-                let my_alignment = current_alignments[i * belief_count + j];
-
-                // Compute weighted average alignment of similar peers.
-                let mut peer_sum = 0.0f32;
-                let mut peer_weight = 0.0f32;
-
-                for other in 0..actor_count {
-                    if other == i {
-                        continue;
-                    }
-                    let sim = similarities[i * actor_count + other];
-                    if sim < config.similarity_threshold {
-                        continue;
-                    }
-                    let other_alignment = current_alignments[other * belief_count + j];
-                    peer_sum += sim * other_alignment;
-                    peer_weight += sim;
-                }
-
-                if peer_weight > 0.0 {
-                    let peer_average = peer_sum / peer_weight;
-                    let pull = (peer_average - my_alignment) * config.influence_strength;
-                    let clamped_pull = pull.clamp(-0.05, 0.05); // Limit per-tick change.
-                    deltas[i * belief_count + j] = clamped_pull;
-                }
-            }
-        }
-
-        deltas
+    fn edge(a: i32, b: i32, w: f32) -> SocialEdge {
+        SocialEdge { source_id: a, target_id: b, weight: w, ..Default::default() }
     }
 
-    /// Compute pairwise trait similarity (cosine-like) between all actors.
-    fn compute_pairwise_similarities(
-        &self,
-        trait_matrix: &[f32],
-        actor_count: usize,
-    ) -> Vec<f32> {
-        let mut similarities = vec![0.0; actor_count * actor_count];
+    /// Lây lan phải thực sự xảy ra: actor có alignment thấp, nối với actor
+    /// alignment cao, phải được kéo lên.
+    #[test]
+    fn test_contagion_pulls_toward_connected_peer() {
+        let engine = BeliefEngine::new(one_belief());
+        let traits = vec![0.5f32; 2 * TRAIT_COUNT];
+        let alignments = vec![0.0f32, 1.0f32]; // actor 0 thấp, actor 1 cao
+        let graph = vec![edge(0, 1, 1.0), edge(1, 0, 1.0)];
 
-        for i in 0..actor_count {
-            let traits_i = &trait_matrix[i * TRAIT_COUNT..(i + 1) * TRAIT_COUNT];
-            for other in 0..actor_count {
-                if other == i {
-                    similarities[i * actor_count + other] = 1.0;
-                    continue;
-                }
-                let traits_other = &trait_matrix[other * TRAIT_COUNT..(other + 1) * TRAIT_COUNT];
+        let out = engine.update_all(&traits, &alignments, 2, &graph, &ContagionConfig::default());
 
-                // Cosine-like similarity bounded to [0, 1].
-                let mut dot = 0.0f32;
-                let mut norm_i = 0.0f32;
-                let mut norm_o = 0.0f32;
-                for k in 0..TRAIT_COUNT {
-                    let a = traits_i.get(k).cloned().unwrap_or(0.5);
-                    let b = traits_other.get(k).cloned().unwrap_or(0.5);
-                    dot += a * b;
-                    norm_i += a * a;
-                    norm_o += b * b;
-                }
-                let denom = (norm_i.sqrt() * norm_o.sqrt()).max(1e-6);
-                let sim = (dot / denom).max(0.0);
-                similarities[i * actor_count + other] = sim;
-            }
+        assert!(out[0] > 0.0, "actor 0 phải bị kéo lên, nhận {}", out[0]);
+        assert!(out[1] < 1.0, "actor 1 phải bị kéo xuống, nhận {}", out[1]);
+    }
+
+    /// Actor không có cạnh xã hội thì chỉ chịu psychological fit, không chịu lây lan.
+    #[test]
+    fn test_isolated_actor_gets_no_contagion() {
+        let engine = BeliefEngine::new(one_belief());
+        let traits = vec![0.5f32; 2 * TRAIT_COUNT];
+        let alignments = vec![0.2f32, 0.9f32];
+        let graph: Vec<SocialEdge> = vec![]; // không cạnh nào
+
+        let out = engine.update_all(&traits, &alignments, 2, &graph, &ContagionConfig::default());
+
+        // trait_weights toàn 0 → fit_delta = 0 → alignment không đổi
+        assert!((out[0] - 0.2).abs() < 1e-6, "actor cô lập không được đổi: {}", out[0]);
+    }
+
+    /// Ngưỡng tương đồng phải có tác dụng: peer quá khác thì không lây.
+    #[test]
+    fn test_similarity_threshold_blocks_dissimilar_peers() {
+        let engine = BeliefEngine::new(one_belief());
+        let mut traits = vec![0.0f32; 2 * TRAIT_COUNT];
+        // actor 0 dồn hết vào chiều 0; actor 1 dồn hết vào chiều 1 → cosine = 0
+        traits[0] = 1.0;
+        traits[TRAIT_COUNT + 1] = 1.0;
+        let alignments = vec![0.0f32, 1.0f32];
+        let graph = vec![edge(0, 1, 1.0)];
+        let config = ContagionConfig { influence_strength: 0.5, similarity_threshold: 0.5 };
+
+        let out = engine.update_all(&traits, &alignments, 2, &graph, &config);
+
+        assert!((out[0] - 0.0).abs() < 1e-6, "peer không tương đồng vẫn lây: {}", out[0]);
+    }
+
+    /// `belief_definitions` và `belief_alignments` là hai field độc lập của
+    /// ProcessActorsSoaRequest — không có gì ràng buộc
+    /// `alignments.len() == actor_count * definitions.len()`. Mảng ngắn không được
+    /// làm sập server gRPC (cùng loại lỗi với bound-check ở P0-5).
+    #[test]
+    fn test_short_alignment_array_does_not_panic() {
+        let engine = BeliefEngine::new(one_belief());
+        let traits = vec![0.5f32; 2 * TRAIT_COUNT];
+        let alignments = vec![0.3f32]; // đáng lẽ phải dài 2, chỉ có 1
+        let graph = vec![edge(0, 1, 1.0)];
+
+        let out = engine.update_all(&traits, &alignments, 2, &graph, &ContagionConfig::default());
+
+        assert_eq!(out.len(), 2, "vẫn phải trả đủ actor_count * belief_count phần tử");
+        assert!((0.0..=1.0).contains(&out[1]), "actor thiếu dữ liệu phải nhận giá trị hợp lệ");
+    }
+
+    /// Kết quả bị chặn trong [0, 1].
+    #[test]
+    fn test_alignments_stay_bounded() {
+        let engine = BeliefEngine::new(one_belief());
+        let traits = vec![0.9f32; 3 * TRAIT_COUNT];
+        let alignments = vec![1.0f32, 1.0f32, 1.0f32];
+        let graph = vec![edge(0, 1, 5.0), edge(1, 2, 5.0), edge(2, 0, 5.0)];
+
+        let out = engine.update_all(&traits, &alignments, 3, &graph, &ContagionConfig::default());
+
+        for (i, v) in out.iter().enumerate() {
+            assert!((0.0..=1.0).contains(v), "actor {}: {} ngoài [0,1]", i, v);
         }
-
-        similarities
     }
 }

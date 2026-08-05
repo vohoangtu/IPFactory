@@ -24,6 +24,7 @@ class ChronicleAnimationTest extends TestCase
             'name' => 'Test World',
             'slug' => 'test-world-' . uniqid(),
             'world_seed' => json_encode([]),
+            'global_tick' => 0,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
