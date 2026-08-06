@@ -23,7 +23,8 @@ const UNIFORMITY_EPSILON: f64 = 0.001;
 /// diversity 0,40–1,85), rồi sửa thành `tanh(tv·2000)` bằng cách giải
 /// `3·tanh(k·1,83e-4) = 1,0`. Task 9c đo lại chính cái fixture sinh ra `1,83e-4` đó
 /// (`ring(5, 9)`, genome mặc định) và thấy nó **giờ cho `1,47e-1`** — cao gấp **800 lần**,
-/// vì genome mặc định đã đổi hai lần kể từ Task 7. Điểm neo đã đi mất từ lâu.
+/// vì genome mặc định đã đổi BA lần kể từ Task 7 (Task 9, Task 9b round 0, Task 9b fix
+/// round 1). Điểm neo đã đi mất từ lâu.
 ///
 /// Tệ hơn: dưới genome hiện hành, `1,83e-4` KHÔNG PHẢI là biên độ của một thế giới sống.
 /// Mọi fixture quanh biên độ đó (`ring(8,7)` = 1,81e-4; `ring(5,7)` = 1,90e-4) là thế giới
@@ -524,7 +525,7 @@ mod tests {
     ///
     /// **Số liệu đã ĐO LẠI ở Task 9c** dưới genome mặc định hiện hành — bản trước ghi
     /// "yếu nhất: seed=9, n=5 → 1.83e-4", đo từ thời Task 7 và giờ SAI: chính `ring(5,9)`
-    /// nay cho `1.47e-1`, cao gấp 800 lần, vì genome mặc định đã đổi hai lần kể từ đó. Quét
+    /// nay cho `1.47e-1`, cao gấp 800 lần, vì genome mặc định đã đổi BA lần kể từ đó. Quét
     /// lại trên n ∈ {4,5,8} × seed ∈ {1,2,3,5,7,9,11,17,42}: yếu nhất là `ring(8,7)` →
     /// `1.81e-4`, tức vẫn gấp ~18 lần sàn `1e-5`. Sàn giữ nguyên để nhất quán với guard
     /// ring-world tương đương ở `heterogeneity.rs`
@@ -646,7 +647,7 @@ mod tests {
     ///
     /// Bản trước dùng `1.83e-4` làm "quỹ đạo sống yếu nhất đo được", trích từ `ring(5, 9)`
     /// ở Task 7. Task 9c đo lại: (a) chính fixture đó giờ cho `1.47e-1`, cao gấp **800 lần**,
-    /// vì genome mặc định đã đổi hai lần kể từ đó; (b) mọi fixture còn cho biên độ `~1.8e-4`
+    /// vì genome mặc định đã đổi BA lần kể từ đó; (b) mọi fixture còn cho biên độ `~1.8e-4`
     /// dưới genome hiện hành là thế giới CHẾT — `phase_entropy` đúng bằng 0 sau 2000 tick,
     /// chênh entropy không gian ≤ 0,047, |Δentropy|/tick ~1e-3. Nói cách khác test này từng
     /// khẳng định "một thế giới chết phải thắng một thế giới chết hơn, cách biệt > 0,3", và

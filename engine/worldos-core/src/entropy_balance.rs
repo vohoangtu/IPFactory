@@ -31,11 +31,19 @@
 //! **Phạm vi của cận này:** nó CHÍNH XÁC cho ánh xạ cô lập `next_entropy` — tức chỉ cho
 //! riêng cặp (drift, sink) trong file này, coi `drift` là nguồn duy nhất. Nó **KHÔNG**
 //! là cận cho entropy thực tế của kernel, vì kernel còn cộng thêm nguồn (2) ở trên cùng
-//! áp lực vật liệu, va chạm lượng tử, black swan và khuếch tán từ zone láng giềng. Đo
-//! được: ở mặc định `(λ_base, κ) = (0.013, 6.0)`, cận trên mỗi zone của công thức là
-//! `drift/λ_base ≈ 0.23` và cận dưới `≈ 0.033`, nhưng kernel thật cho `mean H ≈ 0.147`
-//! với seed cá biệt chạm `max = 1.0`. Chênh lệch đó là các nguồn ngoài ánh xạ này, không
-//! phải sai sót của công thức.
+//! áp lực vật liệu, va chạm lượng tử, black swan và khuếch tán từ zone láng giềng.
+//!
+//! Số minh hoạ dưới đây lấy ở `(λ_base, κ) = (0.013, 6.0)` — trọng tâm cửa sổ đo được ở
+//! Task 4, tức mặc định **tại thời điểm Task 5**. Task 9/9b hiệu chuẩn lại và mặc định
+//! hiện hành là `(0.030719800418673737, 2.3390024979827944)`; giữ nguyên cặp cũ ở đây vì
+//! đó là cặp mà phép đo `mean H ≈ 0.147` được thực hiện, và đổi số mà không đo lại thì
+//! thành bịa. Với genome hiện hành, cận dạng đóng mỗi zone là `drift/λ_base ≈ 0.098`
+//! (trên) và `≈ 0.029` (dưới), CHƯA tính biến thiên theo vùng.
+//!
+//! Đo được ở `(0.013, 6.0)`: cận trên mỗi zone của công thức là `drift/λ_base ≈ 0.23` và
+//! cận dưới `≈ 0.033`, nhưng kernel thật cho `mean H ≈ 0.147` với seed cá biệt chạm
+//! `max = 1.0`. Chênh lệch đó là các nguồn ngoài ánh xạ này, không phải sai sót của công
+//! thức.
 //!
 //! Hành vi ĐO ĐƯỢC của hệ ghép `(H, x)` trong kernel — lưới `λ_base × κ`, vị trí cửa sổ
 //! nội, và tâm cửa sổ dùng làm mặc định:

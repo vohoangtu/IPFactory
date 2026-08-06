@@ -856,7 +856,8 @@ Task 7 solved `3·tanh(k · 1.83e-4) = 1.0` for `k = 2000`, where `1.83e-4` was 
 "the weakest measured living trajectory."
 
 **Re-measured under the current default genome, `ring(5,9)` gives `1.47e-1`** — 800× higher. The
-default genome has changed twice since Task 7; the anchor moved and nobody re-read it.
+default genome has changed three times since Task 7 (Task 9, Task 9b round 0, Task 9b fix
+round 1); the anchor moved and nobody re-read it.
 
 Worse: **`1.83e-4` is not a living magnitude *under the current genome*.** Every fixture still
 producing it (`ring(8,7)` 1.81e-4, `ring(5,7)` 1.90e-4) is frozen by both boundary markers. The

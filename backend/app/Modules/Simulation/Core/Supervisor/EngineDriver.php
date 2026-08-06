@@ -127,6 +127,16 @@ final class EngineDriver
         ];
     }
 
+    /**
+     * SÀN THỨ BA TRONG BA. Ai đi tìm chỗ che entropy sụp cần biết đủ cả ba:
+     *   1. engine/worldos-core/src/systems/local_update.rs — sàn cũ trong vòng mô phỏng,
+     *      ĐÃ GỠ ở P2 Task 5. Chính nó che mất chế độ sụp sàn mà P1 đo nhầm.
+     *   2. engine/worldos-core/src/universe.rs::to_snapshot — sàn `ENTROPY_DRIFT_PER_TICK`
+     *      trên đường snapshot phía Rust.
+     *   3. đây — sàn `config('worldos.entropy_floor')` áp SAU khi engine đã trả về, nên nó
+     *      thắng cả hai cái trên. Vô hại khi entropy ngồi ở ~0.15 (P2), nhưng nếu entropy
+     *      thật sụp về 0 thì cả ba tầng cùng nói dối và không có tầng nào ghi log.
+     */
     private function ensureEntropyFloor(array &$snapshotData): void
     {
         $tick = (int) ($snapshotData['tick'] ?? 0);
