@@ -10,13 +10,17 @@
 use crate::rng::{rng_unit, STREAM_ZONE_PARAM};
 use crate::types::KernelGenome;
 
-/// Biên độ biến thiên mặc định: tham số của zone nằm trong `[0.5x, 1.5x]` giá trị genome.
-///
-/// Trước P2 đây là `const PARAM_SPREAD` được đọc thẳng trong `derive()`. Giờ `derive()`
-/// đọc `genome.param_spread`, còn hằng này là **nguồn duy nhất** của mặc định đó —
-/// `types.rs::default_param_spread()` trả về CHÍNH nó, nên đổi hằng này sẽ làm
-/// `genome_tests::test_new_dimensions_default_to_the_constants_they_replace` đỏ.
-pub const DEFAULT_PARAM_SPREAD: f64 = 0.5;
+// Trước P2, biên độ biến thiên là `const PARAM_SPREAD: f64 = 0.5` đọc thẳng trong
+// `derive()`. P2 nâng nó thành `genome.param_spread` và để lại `DEFAULT_PARAM_SPREAD` làm
+// nguồn của `serde(default)` bên `types.rs`. Vòng review cuối xoá hằng đó: theo quyết định
+// của chủ dự án, khoá genome thiếu nhận giá trị ĐÃ HIỆU CHUẨN chứ không phải hằng tiền-P2,
+// nên `KernelGenome::default()` là nguồn duy nhất và hằng này không còn ai đọc.
+//
+// Doc cũ ở đây tự quảng cáo một guard: "đổi hằng này thì
+// `genome_tests::test_new_dimensions_default_to_the_constants_they_replace` đỏ". Test đó đã
+// bị đổi tên VÀ đảo chiều (`assert_ne!`) từ Task 9b — cái tên trong doc không còn tồn tại.
+// Guard thật lúc đó nằm ở `test_legacy_genome_json_deserialises_with_defaults` (đo được:
+// hạ hằng xuống 0.4 làm nó đỏ), chứ không phải test được nêu tên.
 
 #[derive(Debug, Clone, Copy)]
 pub struct ZoneParams {
@@ -85,12 +89,12 @@ mod tests {
     /// Biến thiên phải quanh giá trị genome, trong dải `[1 - spread, 1 + spread]`.
     ///
     /// Dải lấy TỪ `g.param_spread`, không phải literal `0.5`/`1.5`. Bản cũ viết cứng
-    /// `0.5`/`1.5` — đúng khi `param_spread` còn là hằng `DEFAULT_PARAM_SPREAD = 0.5`, sai
-    /// từ P2 Task 2 khi nó thành chiều genome thứ 8 với cận search `[0.0, 1.0]`. Hệ quả
-    /// đo được (Task 9b): test cũ ĐỎ với mọi genome có `param_spread > 0.5` dù `derive()`
-    /// hoàn toàn đúng, tức nó ràng buộc nhầm genome thay vì kiểm tra hàm; và với genome
-    /// hiện hành (`param_spread = 0.3777`) nó khẳng định một dải RỘNG HƠN dải thật, tức
-    /// nó còn YẾU hơn cần thiết. Bản này chặt hơn ở cả hai phía cho mọi genome.
+    /// `0.5`/`1.5` — đúng khi `param_spread` còn là hằng tiền-P2 `0.5`, sai từ P2 Task 2
+    /// khi nó thành chiều genome thứ 8 với cận search `[0.0, 1.0]`. Hệ quả đo được
+    /// (Task 9b): test cũ ĐỎ với mọi genome có `param_spread > 0.5` dù `derive()` hoàn toàn
+    /// đúng, tức nó ràng buộc nhầm genome thay vì kiểm tra hàm; và với genome hiện hành
+    /// (`param_spread = 0.8649`) nó khẳng định một dải HẸP HƠN dải thật `[0.135x, 1.865x]`,
+    /// tức nó đỏ oan. Bản này chặt đúng ở cả hai phía cho mọi genome.
     #[test]
     fn test_params_stay_within_multiplier_band() {
         let g = KernelGenome::default();

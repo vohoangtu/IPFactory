@@ -17,13 +17,20 @@ fn advance_request_roundtrip() {
             origin: "test".to_string(),
             axiom_json: "{}".to_string(),
             world_seed_json: "{}".to_string(),
+            // All TEN dimensions, none left to `..Default::default()`: the wire contract
+            // is the thing under test, and a defaulted field cannot demonstrate that its
+            // field number survives encode/decode.
             genome: Some(KernelGenome {
                 diffusion_rate: 0.1,
                 entropy_coefficient: 0.2,
                 mutation_rate: 0.3,
                 attractor_gravity: 0.4,
                 complexity_bonus: 0.5,
-                ..Default::default()
+                entropy_sink_rate: 0.6,
+                entropy_order_coupling: 0.7,
+                param_spread: 0.8,
+                myth_decay_per_tick: 0.9,
+                scar_decay_per_tick: 0.95,
             }),
         }),
     };
@@ -38,6 +45,21 @@ fn advance_request_roundtrip() {
     let dec_cfg = decoded.world_config.unwrap();
     assert_eq!(orig_cfg.world_id, dec_cfg.world_id);
     assert_eq!(orig_cfg.origin, dec_cfg.origin);
+
+    // P2: the genome was never asserted at all before, so proto field numbers 6-10
+    // could have been dropped or renumbered and this test would still have been green.
+    let orig_g = orig_cfg.genome.expect("genome was set");
+    let dec_g = dec_cfg.genome.expect("genome must survive the round trip");
+    assert_eq!(orig_g.diffusion_rate, dec_g.diffusion_rate);
+    assert_eq!(orig_g.entropy_coefficient, dec_g.entropy_coefficient);
+    assert_eq!(orig_g.mutation_rate, dec_g.mutation_rate);
+    assert_eq!(orig_g.attractor_gravity, dec_g.attractor_gravity);
+    assert_eq!(orig_g.complexity_bonus, dec_g.complexity_bonus);
+    assert_eq!(orig_g.entropy_sink_rate, dec_g.entropy_sink_rate);
+    assert_eq!(orig_g.entropy_order_coupling, dec_g.entropy_order_coupling);
+    assert_eq!(orig_g.param_spread, dec_g.param_spread);
+    assert_eq!(orig_g.myth_decay_per_tick, dec_g.myth_decay_per_tick);
+    assert_eq!(orig_g.scar_decay_per_tick, dec_g.scar_decay_per_tick);
 }
 
 #[test]

@@ -18,15 +18,11 @@
 use crate::rng::{rng_unit, STREAM_SCAR_REVELATION};
 use crate::types::{Fix, KernelGenome, UniverseState};
 
-/// Hệ số tiêu tán mỗi tick. 0.995 → scar cường độ 1.0 sống ~780 tick, 0.05 sống ~183 tick.
-///
-/// Từ P2 giá trị chạy thực tế là `genome.scar_decay_per_tick`; hằng này là **nguồn duy
-/// nhất** của mặc định đó — `types.rs::default_scar_decay()` trả về CHÍNH nó. Đổi hằng
-/// này là đổi mặc định genome, và
-/// `genome_tests::test_new_dimensions_default_to_the_constants_they_replace` sẽ đỏ.
-/// Ràng buộc đó là có chủ đích: trước fix round 1 hàm default trả về literal `0.995`
-/// riêng, nên test kia so literal với literal và không thể đỏ.
-pub const SCAR_DECAY_PER_TICK: Fix = 0.995;
+// Hệ số tiêu tán mỗi tick đến từ `genome.scar_decay_per_tick` (P2). Hằng tiền-P2 là
+// `SCAR_DECAY_PER_TICK = 0.995` (scar cường độ 1.0 sống ~780 tick, 0.05 sống ~183 tick);
+// nó tồn tại tới vòng review cuối chỉ để cấp `serde(default)` cho `types.rs`, và bị xoá
+// cùng lúc với `default_scar_decay()` khi chủ dự án chốt rằng khoá genome thiếu nhận giá
+// trị ĐÃ HIỆU CHUẨN. Giá trị vận hành hiện tại: xem `KernelGenome::default()`.
 
 /// Dưới ngưỡng này thì scar bị quên hẳn.
 pub const SCAR_MIN_INTENSITY: Fix = 0.02;
@@ -98,18 +94,16 @@ const MYTH_GAIN_PER_INTENSITY: Fix = 0.15;
 /// Khải lộ thất bại thì scar còn lại bao nhiêu phần cường độ.
 const FAILED_REVELATION_RETENTION: Fix = 0.5;
 
-/// Huyền thoại phai mỗi tick nếu không được khải lộ mới nuôi.
-///
-/// Cùng nguyên tắc với scar: chuyện không được kể lại thì trôi khỏi trí nhớ tập thể.
-/// Không có số hạng này, `myth_belief` chỉ đi lên và ghim ở 1.0 từ tick ~500 (đo được),
-/// vì sổ scar nằm thường trực trên ngưỡng khải lộ nên khải lộ nổ mỗi tick. Ghim trần
-/// thì huyền thoại hết giá trị kể chuyện: mọi zone tin như nhau, tuyệt đối, mãi mãi.
-///
-/// Từ P2 giá trị chạy thực tế là `genome.myth_decay_per_tick`; hằng này là **nguồn duy
-/// nhất** của mặc định đó — `types.rs::default_myth_decay()` trả về CHÍNH nó. Cùng ràng
-/// buộc như `SCAR_DECAY_PER_TICK` ở trên. Phải `pub` để `types.rs` gọi được; đó chính là
-/// thứ làm nó hết dead code, nên không còn `#[allow(dead_code)]`.
-pub const MYTH_DECAY_PER_TICK: Fix = 0.995;
+// Huyền thoại phai mỗi tick nếu không được khải lộ mới nuôi.
+//
+// Cùng nguyên tắc với scar: chuyện không được kể lại thì trôi khỏi trí nhớ tập thể.
+// Không có số hạng này, `myth_belief` chỉ đi lên và ghim ở 1.0 từ tick ~500 (đo được),
+// vì sổ scar nằm thường trực trên ngưỡng khải lộ nên khải lộ nổ mỗi tick. Ghim trần
+// thì huyền thoại hết giá trị kể chuyện: mọi zone tin như nhau, tuyệt đối, mãi mãi.
+//
+// Từ P2 giá trị chạy thực tế là `genome.myth_decay_per_tick`. Hằng tiền-P2 là
+// `MYTH_DECAY_PER_TICK = 0.995`, xoá ở vòng review cuối cùng lý do như
+// `SCAR_DECAY_PER_TICK` phía trên.
 
 /// Khải lộ thành công HẤP THỤ đám scar còn lại vào chính câu chuyện đó.
 ///

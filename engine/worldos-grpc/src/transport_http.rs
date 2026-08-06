@@ -20,23 +20,58 @@ pub struct AdvanceHttpRequest {
     pub world_config: Option<AdvanceHttpWorldConfig>,
 }
 
+/// JSON shape of `world_config.genome` on the HTTP transport.
+///
+/// This carries all TEN genome dimensions, not five. The five-field version was the
+/// production merge blocker of P2: `deployment/docker-compose.prod.yml` sets
+/// `SIMULATION_ENGINE_GRPC_URL: http://engine:50052`, and `AppServiceProvider` resolves an
+/// `http://` URL to `HttpSimulationEngineClient` — so THIS is the transport production
+/// actually ticks through, while the gRPC path (`transport_grpc` + `engine::build_world_config`)
+/// is the one that carried all ten. Dropping the last five here meant every production tick
+/// ran with `entropy_sink_rate = 0` (entropy pins at the 1.0 ceiling — the exact defect this
+/// branch exists to fix), `param_spread = 0` (every zone identical, undoing P1) and
+/// `myth/scar_decay_per_tick = 0` (`scar_ledger` multiplies by zero, so the ledger is wiped
+/// every tick — a regression against the pre-branch consts of 0.995, not a neutral default).
+///
+/// `#[serde(default)]` is on the CONTAINER, so a payload that omits any subset of keys —
+/// a legacy universe whose `kernel_genome` column predates P2 — gets the calibrated value
+/// for the missing ones. That is the same rule `GrpcRequestBuilder.php` applies with
+/// `?? KernelMutationService::DEFAULT_GENOME[...]`, and the same rule
+/// `worldos_core::KernelGenome`'s own serde defaults apply. One answer to "what does a
+/// missing genome key mean", on every path.
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct AdvanceHttpKernelGenome {
     pub diffusion_rate: f64,
     pub entropy_coefficient: f64,
     pub mutation_rate: f64,
     pub attractor_gravity: f64,
     pub complexity_bonus: f64,
+    pub entropy_sink_rate: f64,
+    pub entropy_order_coupling: f64,
+    pub param_spread: f64,
+    pub myth_decay_per_tick: f64,
+    pub scar_decay_per_tick: f64,
 }
 
 impl Default for AdvanceHttpKernelGenome {
+    /// Derived from the kernel, never re-typed. The previous hand-written literals
+    /// (0.05 / 1.0 / 0.05 / 1.0 / 1.0) were the PRE-calibration genome and had silently
+    /// become a fifth source of default-genome truth, contradicting the one Task 1
+    /// established.
     fn default() -> Self {
+        let g = worldos_core::types::KernelGenome::default();
         Self {
-            diffusion_rate: 0.05,
-            entropy_coefficient: 1.0,
-            mutation_rate: 0.05,
-            attractor_gravity: 1.0,
-            complexity_bonus: 1.0,
+            diffusion_rate: g.diffusion_rate,
+            entropy_coefficient: g.entropy_coefficient,
+            mutation_rate: g.mutation_rate,
+            attractor_gravity: g.attractor_gravity,
+            complexity_bonus: g.complexity_bonus,
+            entropy_sink_rate: g.entropy_sink_rate,
+            entropy_order_coupling: g.entropy_order_coupling,
+            param_spread: g.param_spread,
+            myth_decay_per_tick: g.myth_decay_per_tick,
+            scar_decay_per_tick: g.scar_decay_per_tick,
         }
     }
 }
@@ -83,18 +118,24 @@ fn http_world_config_to_grpc(wc: Option<AdvanceHttpWorldConfig>) -> Option<World
             origin: wc.origin,
             axiom_json: wc.axiom.map(|v| v.to_string()).unwrap_or_else(|| "{}".to_string()),
             world_seed_json: wc.world_seed.map(|v| v.to_string()).unwrap_or_else(|| "{}".to_string()),
-            // P2: the JSON DTO (AdvanceHttpKernelGenome) is not part of the Rust → proto →
-            // Laravel DTO → frontend types chain this task widens, so it still only carries
-            // five dimensions. The other five fall back to the proto message's own
-            // Default::default() (all 0.0), same as before this task — unlike the PHP/gRPC
-            // path, nothing here regresses because nothing here previously carried real values.
+            // P2: all TEN dimensions are listed explicitly and none falls back to
+            // `..Default::default()`. That fallback is the PROST default (every f64 = 0.0),
+            // not the kernel's — and once the five new dimensions became load-bearing it
+            // stopped being behaviour-preserving. Anything missing from the request has
+            // already been filled by `AdvanceHttpKernelGenome`'s container-level serde
+            // default (the calibrated genome) before we get here, so this mapping is
+            // total by construction. `transport_http::tests` pins all three cases.
             genome: Some(KernelGenome {
                 diffusion_rate: g.diffusion_rate,
                 entropy_coefficient: g.entropy_coefficient,
                 mutation_rate: g.mutation_rate,
                 attractor_gravity: g.attractor_gravity,
                 complexity_bonus: g.complexity_bonus,
-                ..Default::default()
+                entropy_sink_rate: g.entropy_sink_rate,
+                entropy_order_coupling: g.entropy_order_coupling,
+                param_spread: g.param_spread,
+                myth_decay_per_tick: g.myth_decay_per_tick,
+                scar_decay_per_tick: g.scar_decay_per_tick,
             }),
         }
     })
@@ -552,4 +593,151 @@ pub fn router() -> Router {
         .route("/compute-metabolism", post(compute_metabolism_http))
         .route("/calculate-vocation-alignment", post(calculate_vocation_alignment_http))
         .route("/get-combined-gravity", post(get_combined_gravity_http))
+}
+
+// ═══════════════════════════════════════════════════════
+// Tests — genome mapping across the HTTP transport
+// ═══════════════════════════════════════════════════════
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Parse the JSON body exactly as axum would, then run the real conversion.
+    /// Nothing here is hand-constructed: a hand-built `AdvanceHttpKernelGenome` would
+    /// bypass serde and therefore bypass half of what is being tested.
+    fn genome_from_request_json(body: &str) -> KernelGenome {
+        let req: AdvanceHttpRequest =
+            serde_json::from_str(body).expect("body must deserialise the way axum deserialises it");
+        http_world_config_to_grpc(req.world_config)
+            .expect("world_config was present, so a WorldConfig must come back")
+            .genome
+            .expect("genome must be populated")
+    }
+
+    fn wrap(genome_json: &str) -> String {
+        format!(
+            r#"{{"universe_id":7,"ticks":1,"world_config":{{
+                "world_id":1,"origin":"test","axiom":null,"world_seed":null,
+                "genome":{}}}}}"#,
+            genome_json
+        )
+    }
+
+    /// A caller that sends all ten dimensions must get all ten through — none replaced
+    /// by a default underneath it.
+    ///
+    /// Values are deliberately unlike both the kernel default and 0.0, so neither the
+    /// prost default nor a silent `KernelGenome::default()` substitution can pass.
+    #[test]
+    fn test_http_transport_carries_all_ten_genome_dimensions() {
+        let g = genome_from_request_json(&wrap(
+            r#"{"diffusion_rate":0.011,"entropy_coefficient":1.22,"mutation_rate":0.033,
+                "attractor_gravity":1.44,"complexity_bonus":1.55,
+                "entropy_sink_rate":0.0166,"entropy_order_coupling":3.77,
+                "param_spread":0.488,"myth_decay_per_tick":0.9939,
+                "scar_decay_per_tick":0.99411}"#,
+        ));
+
+        assert_eq!(g.diffusion_rate, 0.011);
+        assert_eq!(g.entropy_coefficient, 1.22);
+        assert_eq!(g.mutation_rate, 0.033);
+        assert_eq!(g.attractor_gravity, 1.44);
+        assert_eq!(g.complexity_bonus, 1.55);
+        assert_eq!(
+            g.entropy_sink_rate, 0.0166,
+            "entropy_sink_rate dropped on the HTTP path → lambda = 0 → entropy pins at 1.0"
+        );
+        assert_eq!(
+            g.entropy_order_coupling, 3.77,
+            "entropy_order_coupling dropped → organised zones no longer sink faster"
+        );
+        assert_eq!(
+            g.param_spread, 0.488,
+            "param_spread dropped → every zone gets identical multipliers"
+        );
+        assert_eq!(
+            g.myth_decay_per_tick, 0.9939,
+            "myth_decay_per_tick dropped → myth_belief multiplied by 0 every tick"
+        );
+        assert_eq!(
+            g.scar_decay_per_tick, 0.99411,
+            "scar_decay_per_tick dropped → the whole scar ledger is wiped on tick 1"
+        );
+    }
+
+    /// A legacy universe whose `kernel_genome` column predates P2 sends only five keys.
+    /// Per the project owner's ruling, those universes receive the CALIBRATED genome for
+    /// the missing dimensions — not zeros, and not the pre-P2 constants.
+    ///
+    /// Zeros here are the production defect, so the assertions name them explicitly.
+    #[test]
+    fn test_legacy_five_key_genome_falls_back_to_the_calibrated_defaults() {
+        let d = worldos_core::types::KernelGenome::default();
+        let g = genome_from_request_json(&wrap(
+            r#"{"diffusion_rate":0.05,"entropy_coefficient":1.0,"mutation_rate":0.05,
+                "attractor_gravity":1.0,"complexity_bonus":1.0}"#,
+        ));
+
+        // The five keys that WERE sent survive untouched.
+        assert_eq!(g.diffusion_rate, 0.05);
+        assert_eq!(g.entropy_coefficient, 1.0);
+
+        assert_eq!(g.entropy_sink_rate, d.entropy_sink_rate);
+        assert_eq!(g.entropy_order_coupling, d.entropy_order_coupling);
+        assert_eq!(g.param_spread, d.param_spread);
+        assert_eq!(g.myth_decay_per_tick, d.myth_decay_per_tick);
+        assert_eq!(g.scar_decay_per_tick, d.scar_decay_per_tick);
+
+        assert_ne!(g.entropy_sink_rate, 0.0, "lambda = 0 re-pins entropy at the ceiling");
+        assert_ne!(g.scar_decay_per_tick, 0.0, "a zero decay wipes the scar ledger every tick");
+        assert_ne!(g.myth_decay_per_tick, 0.0, "a zero decay zeroes myth_belief every tick");
+    }
+
+    /// `world_config` present but `genome` absent entirely. `unwrap_or_default()` must
+    /// yield the kernel's calibrated genome, not a locally re-typed literal set.
+    #[test]
+    fn test_absent_genome_falls_back_to_the_kernel_default_not_a_local_literal() {
+        let d = worldos_core::types::KernelGenome::default();
+        let req: AdvanceHttpRequest = serde_json::from_str(
+            r#"{"universe_id":7,"ticks":1,"world_config":{
+                "world_id":1,"origin":"test","axiom":null,"world_seed":null}}"#,
+        )
+        .expect("body must deserialise");
+        let g = http_world_config_to_grpc(req.world_config)
+            .expect("world_config present")
+            .genome
+            .expect("genome must be populated even when absent from the request");
+
+        assert_eq!(g.diffusion_rate, d.diffusion_rate);
+        assert_eq!(g.entropy_coefficient, d.entropy_coefficient);
+        assert_eq!(g.mutation_rate, d.mutation_rate);
+        assert_eq!(g.attractor_gravity, d.attractor_gravity);
+        assert_eq!(g.complexity_bonus, d.complexity_bonus);
+        assert_eq!(g.entropy_sink_rate, d.entropy_sink_rate);
+        assert_eq!(g.entropy_order_coupling, d.entropy_order_coupling);
+        assert_eq!(g.param_spread, d.param_spread);
+        assert_eq!(g.myth_decay_per_tick, d.myth_decay_per_tick);
+        assert_eq!(g.scar_decay_per_tick, d.scar_decay_per_tick);
+    }
+
+    /// `/observe` and `/batch-advance` share `http_world_config_to_grpc` with `/advance`,
+    /// and their request DTOs must keep parsing the same ten-key genome shape. If someone
+    /// gives one endpoint a private genome DTO again, this stops compiling or reds.
+    #[test]
+    fn test_observe_parses_the_same_ten_key_genome_shape() {
+        let body = r#"{"universe_id":7,"zone_index":0,"intensity":0.5,"state_input":"{}",
+            "world_config":{"world_id":1,"origin":"test","axiom":null,"world_seed":null,
+            "genome":{"diffusion_rate":0.011,"entropy_coefficient":1.22,"mutation_rate":0.033,
+                "attractor_gravity":1.44,"complexity_bonus":1.55,"entropy_sink_rate":0.0166,
+                "entropy_order_coupling":3.77,"param_spread":0.488,
+                "myth_decay_per_tick":0.9939,"scar_decay_per_tick":0.99411}}}"#;
+        let req: ObserveHttpRequest = serde_json::from_str(body).expect("observe body must parse");
+        let g = http_world_config_to_grpc(req.world_config)
+            .expect("world_config present")
+            .genome
+            .expect("genome must be populated");
+        assert_eq!(g.entropy_sink_rate, 0.0166);
+        assert_eq!(g.scar_decay_per_tick, 0.99411);
+    }
 }

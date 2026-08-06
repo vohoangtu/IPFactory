@@ -142,7 +142,32 @@ pub struct ZoneStateSerial {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ZoneId(pub u32);
 
+/// Vector tham số vận hành của một vũ trụ — mười chiều kể từ P2.
+///
+/// **Khoá thiếu = giá trị ĐÃ HIỆU CHUẨN, không phải hằng tiền-P2.** `#[serde(default)]` đặt
+/// ở mức CONTAINER, nên mọi khoá vắng mặt trong JSON rơi về `KernelGenome::default()` bên
+/// dưới — tức bộ genome mà `bin/calibrate` chọn ra.
+///
+/// Đây là QUYẾT ĐỊNH CỦA CHỦ DỰ ÁN ở vòng review cuối P2, và nó đảo lại chủ ý ghi ở Task 2
+/// ("state_vector cũ được ghi dưới luật 'không có sink', nên đọc lại nó phải cho đúng hành
+/// vi cũ"). Lý do đảo:
+///
+///   1. `GrpcRequestBuilder.php` **đã** làm đúng như vậy từ Task 1 —
+///      `$genome['x'] ?? KernelMutationService::DEFAULT_GENOME['x']`, với DEFAULT_GENOME là
+///      genome đã hiệu chuẩn. `transport_http.rs` giờ cũng vậy. Ba câu trả lời khác nhau cho
+///      cùng câu hỏi "khoá thiếu nghĩa là gì" chính là khiếm khuyết Task 1 tồn tại để đóng.
+///   2. `SnapshotManager::SCHEMA_VERSION = 3` và cảnh báo ranh giới ở frontend CHỈ có nghĩa
+///      dưới cách đọc này: chúng tồn tại vì ngữ nghĩa ĐỔI với vũ trụ đang chạy. Nếu vũ trụ cũ
+///      giữ nguyên động lực học cũ thì không có ranh giới nào để cảnh báo.
+///   3. Mặc định 0.0 cho `entropy_sink_rate` không "trung tính": λ = 0 ghim entropy ở trần
+///      1.0 — đúng khiếm khuyết nhánh này tồn tại để sửa.
+///
+/// Hệ quả: `zone_params::DEFAULT_PARAM_SPREAD`, `scar_ledger::{SCAR,MYTH}_DECAY_PER_TICK`
+/// mất người dùng cuối cùng và đã bị xoá. Giá trị tiền-P2 của chúng (0.5 / 0.995 / 0.995)
+/// được ghi lại ở mô tả ranh giới schema 2→3 phía frontend và ở
+/// docs/superpowers/specs/2026-08-06-genome-calibration-results.md.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct KernelGenome {
     pub diffusion_rate: Fix,
     pub entropy_coefficient: Fix,
@@ -151,44 +176,18 @@ pub struct KernelGenome {
     pub complexity_bonus: Fix,
 
     // --- P2: năm chiều mới ---
-    // Mỗi field có serde default BẰNG ĐÚNG hằng nó thay thế, nên state_vector cũ
-    // (không có các khoá này) deserialise ra hành vi y hệt trước đây.
-    /// λ_base — tốc độ sink entropy vô điều kiện. 0.0 = tắt sink (hành vi tiền-P2).
-    ///
-    /// `serde(default)` cố ý vẫn là 0.0 chứ KHÔNG phải mặc định mới: state_vector cũ
-    /// được ghi dưới luật "không có sink", nên đọc lại nó phải cho đúng hành vi cũ.
-    /// Vũ trụ mới lấy mặc định qua `KernelGenome::default()` bên dưới.
-    #[serde(default)]
+    /// λ_base — tốc độ sink entropy vô điều kiện. 0.0 = tắt sink (hành vi tiền-P2, và
+    /// KHÔNG còn là mặc định của bất kỳ đường nào).
     pub entropy_sink_rate: Fix,
     /// κ — mức tổ chức của zone khuếch đại sink bao nhiêu. 0.0 = không phụ thuộc tổ chức.
-    ///
-    /// Cùng lý do như `entropy_sink_rate`: `serde(default)` = 0.0 giữ tương thích ngược.
-    #[serde(default)]
     pub entropy_order_coupling: Fix,
-    /// Biên độ biến thiên tham số theo vùng. Trước P2 là hằng PARAM_SPREAD trong zone_params.rs.
-    #[serde(default = "default_param_spread")]
+    /// Biên độ biến thiên tham số theo vùng. Trước P2 là hằng `PARAM_SPREAD = 0.5` trong
+    /// zone_params.rs.
     pub param_spread: Fix,
-    /// Trước P2 là hằng MYTH_DECAY_PER_TICK trong scar_ledger.rs.
-    #[serde(default = "default_myth_decay")]
+    /// Trước P2 là hằng `MYTH_DECAY_PER_TICK = 0.995` trong scar_ledger.rs.
     pub myth_decay_per_tick: Fix,
-    /// Trước P2 là hằng SCAR_DECAY_PER_TICK trong scar_ledger.rs.
-    #[serde(default = "default_scar_decay")]
+    /// Trước P2 là hằng `SCAR_DECAY_PER_TICK = 0.995` trong scar_ledger.rs.
     pub scar_decay_per_tick: Fix,
-}
-
-// Ba hàm dưới đây trả về CHÍNH hằng số mà chiều genome tương ứng thay thế, chứ không
-// phải một literal chép lại. Trước fix round 1 chúng trả literal, nên
-// `test_new_dimensions_default_to_the_constants_they_replace` so literal với literal:
-// đổi hằng ở zone_params.rs/scar_ledger.rs thì test vẫn xanh trong khi đúng cái ràng
-// buộc mang tên nó đã đứt. Giờ ràng buộc là thật.
-fn default_param_spread() -> Fix {
-    crate::zone_params::DEFAULT_PARAM_SPREAD
-}
-fn default_myth_decay() -> Fix {
-    crate::scar_ledger::MYTH_DECAY_PER_TICK
-}
-fn default_scar_decay() -> Fix {
-    crate::scar_ledger::SCAR_DECAY_PER_TICK
 }
 
 impl Default for KernelGenome {
@@ -211,12 +210,13 @@ impl Default for KernelGenome {
     ///
     /// Xem docs/superpowers/specs/2026-08-06-genome-calibration-results.md.
     ///
-    /// `param_spread`, `myth_decay_per_tick`, `scar_decay_per_tick` KHÔNG còn bằng
-    /// hằng số chúng từng thay thế (`default_param_spread()` v.v. bên dưới) — đó là
-    /// điểm khác Default cũ. Các hàm `default_*()` GIỮ NGUYÊN giá trị hằng cũ một
-    /// cách CÓ CHỦ Ý: chúng chỉ phục vụ deserialize state_vector CŨ (JSON thiếu 5
-    /// khoá P2), và phải tái tạo đúng hành vi cũ của những vũ trụ đó — không liên
-    /// quan tới việc vũ trụ MỚI khởi tạo bằng giá trị nào.
+    /// `param_spread`, `myth_decay_per_tick`, `scar_decay_per_tick` KHÔNG còn bằng hằng số
+    /// chúng từng thay thế (0.5 / 0.995 / 0.995) — đó là điểm khác Default cũ.
+    ///
+    /// Kể từ vòng review cuối, ĐÂY LÀ NGUỒN DUY NHẤT của "khoá genome thiếu thì lấy gì":
+    /// `#[serde(default)]` mức container ở trên trỏ thẳng vào hàm này, nên vũ trụ cũ và vũ
+    /// trụ mới nhận CÙNG một bộ giá trị. Xem doc của struct để biết vì sao chủ ý ban đầu
+    /// (giữ hành vi tiền-P2 cho vũ trụ cũ) bị đảo.
     fn default() -> Self {
         Self {
             diffusion_rate: 0.007502435500062972,
@@ -934,10 +934,7 @@ mod genome_tests {
     /// của genome mặc định KHÔNG còn bằng hằng chúng từng thay thế — search 10 chiều
     /// (`bin/calibrate`) tìm ra bộ giá trị điểm J cao hơn hẳn (J = 3.856349 so với
     /// 0.700462 của genome Task 9, chấm bằng cùng hàm mục tiêu đã sửa ở Task 9b).
-    /// `default_param_spread()`/`default_myth_decay()`/`default_scar_decay()` vẫn
-    /// trả đúng hằng cũ — chúng phục vụ deserialize state_vector CŨ (thiếu 5 khoá P2),
-    /// không phục vụ `KernelGenome::default()` nữa. Test này giờ PIN giá trị đã hiệu
-    /// chuẩn, và cố ý khẳng định nó LỆCH khỏi các hàm `default_*()`.
+    /// Test này PIN giá trị đã hiệu chuẩn, và cố ý khẳng định nó LỆCH khỏi hằng tiền-P2.
     ///
     /// Xem docs/superpowers/specs/2026-08-06-genome-calibration-results.md.
     #[test]
@@ -946,11 +943,12 @@ mod genome_tests {
         assert_eq!(g.param_spread, 0.8649165706270756);
         assert_eq!(g.myth_decay_per_tick, 0.9954972432926025);
         assert_eq!(g.scar_decay_per_tick, 0.99283193035378);
-        assert_ne!(
-            g.param_spread,
-            default_param_spread(),
-            "genome mặc định đã hiệu chuẩn, không còn trùng hằng zone_params.rs cũ"
-        );
+        // Hằng tiền-P2, viết thẳng ở đây vì chúng KHÔNG còn tồn tại trong mã: mục đích của
+        // dòng này là khẳng định schema 2→3 thật sự đổi ngữ nghĩa, chứ không phải một
+        // đợt hiệu chuẩn tình cờ rơi trúng giá trị cũ.
+        assert_ne!(g.param_spread, 0.5, "param_spread vẫn là hằng tiền-P2");
+        assert_ne!(g.myth_decay_per_tick, 0.995, "myth_decay vẫn là hằng tiền-P2");
+        assert_ne!(g.scar_decay_per_tick, 0.995, "scar_decay vẫn là hằng tiền-P2");
     }
 
     /// Mặc định của sink là genome thắng cuộc của search Task 9b, không phải trọng tâm
@@ -963,18 +961,57 @@ mod genome_tests {
         let g = KernelGenome::default();
         assert_eq!(g.entropy_sink_rate, 0.030719800418673737);
         assert_eq!(g.entropy_order_coupling, 2.3390024979827944);
-        // λ_base phải lớn hơn drift, nếu không cân bằng drift/λ nằm trên 1.0 và
-        // zone lại ghim trần — đó là điều kiện nội của dạng hàm này.
-        assert!(
-            g.entropy_sink_rate > crate::constants::ENTROPY_DRIFT_PER_TICK,
-            "λ_base phải > drift, nếu không H* = drift/λ > 1"
-        );
     }
 
-    /// HỒI QUY R4: state_vector cũ không có 5 khoá mới. Deserialise phải thành công
-    /// và rơi về đúng mặc định, không phải lỗi hay 0.
+    /// Bất biến `λ > drift`, đo Ở CẤP ZONE — cấp mà kernel thật sự chạy.
+    ///
+    /// Bản trước so `g.entropy_sink_rate > ENTROPY_DRIFT_PER_TICK`, tức `0.0307 > 0.003`:
+    /// hai hằng, luôn đúng, không thể đỏ. Tệ hơn, nó đặt TÊN cho một bất biến rộng hơn thứ
+    /// nó kiểm. `zone_params::derive` nhân λ_base với `1 + (u·2−1)·param_spread`, nên λ
+    /// thật của một zone thấp tới `λ_base·(1 − param_spread)`. Với genome hiện hành đó là
+    /// `0.0307 × 0.1351 = 0.004150`, chỉ 1.38× drift — sát hơn hai bậc so với con số mà
+    /// assertion cũ khoe. Zone nào rơi xuống dưới drift sẽ ghim lại ở trần 1.0 mà không
+    /// test nào biết.
+    ///
+    /// Ở đây kiểm CẢ HAI: cận dưới dạng đóng, và λ thật của 500 zone dẫn qua `derive`.
     #[test]
-    fn test_legacy_genome_json_deserialises_with_defaults() {
+    fn test_every_zone_keeps_its_sink_rate_above_drift() {
+        let g = KernelGenome::default();
+        let drift = crate::constants::ENTROPY_DRIFT_PER_TICK;
+
+        let worst_case = g.entropy_sink_rate * (1.0 - g.param_spread);
+        assert!(
+            worst_case > drift,
+            "cận dưới per-zone λ_base·(1−param_spread) = {} <= drift {} → zone nghèo sink nhất \
+             ghim lại ở trần 1.0 (λ_base {}, param_spread {})",
+            worst_case,
+            drift,
+            g.entropy_sink_rate,
+            g.param_spread
+        );
+
+        for z in 0..500u32 {
+            let zp = crate::zone_params::ZoneParams::derive(&g, 42, z);
+            assert!(
+                zp.sink_rate > drift,
+                "zone {}: λ thật {} <= drift {} → H* = drift/λ >= 1, zone này ghim trần",
+                z,
+                zp.sink_rate,
+                drift
+            );
+        }
+    }
+
+    /// HỒI QUY R4, ĐÃ ĐẢO CHIỀU theo quyết định của chủ dự án ở vòng review cuối:
+    /// state_vector cũ (thiếu 5 khoá P2) phải deserialise thành công và nhận genome ĐÃ
+    /// HIỆU CHUẨN cho những khoá thiếu — không phải 0.0, cũng không phải hằng tiền-P2.
+    ///
+    /// So với `KernelGenome::default()` chứ không với literal: nếu ai đó gắn lại
+    /// `#[serde(default = "…")]` riêng cho một field, hai vế lệch nhau và test đỏ. Đó là
+    /// đúng thứ regression cần chặn — bản cũ so với literal `0.5`/`0.995`/`0.0` nên nó
+    /// khoá chặt CHIỀU NGƯỢC LẠI với quyết định.
+    #[test]
+    fn test_legacy_genome_json_deserialises_to_the_calibrated_defaults() {
         let legacy = r#"{
             "diffusion_rate": 0.05,
             "entropy_coefficient": 1.0,
@@ -983,10 +1020,29 @@ mod genome_tests {
             "complexity_bonus": 1.0
         }"#;
         let g: KernelGenome = serde_json::from_str(legacy).expect("genome cũ phải đọc được");
-        assert_eq!(g.param_spread, 0.5);
-        assert_eq!(g.myth_decay_per_tick, 0.995);
-        assert_eq!(g.scar_decay_per_tick, 0.995);
-        assert_eq!(g.entropy_sink_rate, 0.0);
-        assert_eq!(g.entropy_order_coupling, 0.0);
+        let d = KernelGenome::default();
+
+        // Năm khoá CÓ trong JSON giữ nguyên giá trị đã ghi.
+        assert_eq!(g.diffusion_rate, 0.05);
+        assert_eq!(g.entropy_coefficient, 1.0);
+        assert_eq!(g.mutation_rate, 0.05);
+        assert_eq!(g.attractor_gravity, 1.0);
+        assert_eq!(g.complexity_bonus, 1.0);
+
+        // Năm khoá THIẾU lấy genome đã hiệu chuẩn.
+        assert_eq!(g.param_spread, d.param_spread);
+        assert_eq!(g.myth_decay_per_tick, d.myth_decay_per_tick);
+        assert_eq!(g.scar_decay_per_tick, d.scar_decay_per_tick);
+        assert_eq!(g.entropy_sink_rate, d.entropy_sink_rate);
+        assert_eq!(g.entropy_order_coupling, d.entropy_order_coupling);
+
+        assert_ne!(
+            g.entropy_sink_rate, 0.0,
+            "λ = 0 là hành vi tiền-P2: entropy ghim lại ở trần 1.0"
+        );
+        assert_ne!(
+            g.scar_decay_per_tick, 0.0,
+            "decay = 0 xoá sạch sổ scar ngay tick đầu"
+        );
     }
 }
