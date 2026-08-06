@@ -320,18 +320,28 @@ fn settle_fixed_order(lambda_base: f64, kappa: f64, order: f64, ticks: u64) -> (
     (h, order)
 }
 
-/// Bất biến bắt buộc: lambda_base phải lớn hơn drift, nếu không H* >= 1 và ta lại về trần.
+/// Bất biến bắt buộc: lambda PER-ZONE phải lớn hơn drift, nếu không H* >= 1 và ta lại về trần.
 #[test]
 fn test_sink_rate_must_exceed_drift() {
     let g = KernelGenome::default();
-    // Mặc định là 0.0 (sink tắt) nên bất biến này chỉ áp khi sink được bật.
-    if g.entropy_sink_rate > 0.0 {
-        assert!(
-            g.entropy_sink_rate > 0.003,
-            "entropy_sink_rate {} <= drift 0.003 → cân bằng nằm ngoài [0,1]",
-            g.entropy_sink_rate
-        );
-    }
+
+    // Bản trước bọc khẳng định này trong `if g.entropy_sink_rate > 0.0`, kèm chú thích
+    // "mặc định là 0.0 (sink tắt)". Cả hai đã sai từ Task 5: mặc định là 0.0307. Hệ quả
+    // nghiêm trọng hơn cái chú thích lạc hậu — nếu mặc định TỤT LẠI về 0.0 (đúng chế độ
+    // hỏng mà C1 vừa tìm thấy trên đường HTTP), test này XANH BẰNG CÁCH BỎ QUA. Một guard
+    // tự tắt khi thứ nó canh hỏng thì không phải guard.
+    //
+    // Và cận phải là cận PER-ZONE: `ZoneParams::derive` nhân λ_base với
+    // `1 + (u·2−1)·param_spread`, nên zone nghèo nhất chạy ở `λ_base·(1 − param_spread)`.
+    let worst_zone_lambda = g.entropy_sink_rate * (1.0 - g.param_spread);
+    assert!(
+        worst_zone_lambda > 0.003,
+        "λ per-zone nhỏ nhất = {} <= drift 0.003 → cân bằng nằm ngoài [0,1] \
+         (λ_base {}, param_spread {})",
+        worst_zone_lambda,
+        g.entropy_sink_rate,
+        g.param_spread
+    );
 
     // Lưới của test chính (fix vòng 1) CỐ TÌNH quét cả lambda_base <= drift (xuống tới 0.001)
     // để tìm biên dính-trần thật — những ô đó ĐƯỢC KỲ VỌNG suy biến, không phải vi phạm bất

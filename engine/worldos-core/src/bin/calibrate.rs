@@ -71,6 +71,13 @@ const B_SCAR_DECAY: (f64, f64) = (
 
 const PSI_MAX: f64 = 2.5;
 
+/// Bội số drift mà λ PER-ZONE nhỏ nhất phải vượt.
+///
+/// 1.34 là con số đã dùng ngầm ở `sample_genome` từ Task 8 (`DRIFT * 1.34 = 0.00402`, xấp
+/// xỉ mép dưới đo được của cửa sổ nội trong bảng lưới Task 4). Khác biệt ở đây: nó được áp
+/// cho λ NHỎ NHẤT MỘT ZONE CÓ THỂ NHẬN, không phải cho λ_base danh nghĩa.
+const SINK_DRIFT_MARGIN: f64 = 1.34;
+
 /// Biên an toàn nhân vào κ nội suy — chừa đệm cho sai số nội suy giữa hai điểm lưới đo
 /// liền kề (bước lưới: 0.002 theo λ_base, 2.0 theo κ) và cho sai số của chính phép đo
 /// (`is_interior` gần ngưỡng floor 0.02 ở vài ô biên).
@@ -123,7 +130,20 @@ fn lerp(u: f64, lo: f64, hi: f64) -> f64 {
 pub fn sample_genome(search_seed: u64, trial: u64) -> KernelGenome {
     let u = |k: u64| rng_unit(search_seed, trial, k, STREAM_SEARCH);
 
-    let param_spread = lerp(u(7), B_SPREAD.0, B_SPREAD.1);
+    // param_spread có HAI ràng buộc ghép đôi, không một. Cận trên của chính nó đến từ bất
+    // biến entropy: `ZoneParams::derive` nhân λ_base với `1 + (u·2−1)·param_spread`, nên
+    // zone nghèo nhất chạy ở `λ_base·(1 − param_spread)`, và ĐÓ mới là đại lượng phải vượt
+    // drift. Với `B_SPREAD.1 = 1.0` không ràng buộc, search đề cử được genome mà một zone
+    // có λ dưới drift: zone đó ghim lại ở trần 1.0 trong khi mọi chỉ số tổng hợp vẫn đẹp,
+    // và không có gì phát hiện. Chặn spread sao cho ngay cả λ_base LỚN NHẤT có thể
+    // (`B_SINK.1`) vẫn giữ được bất biến, rồi mới nâng cận dưới của λ_base theo spread đã
+    // rút — cùng cấu trúc "rút trước, thu hẹp sau" như cặp diffusion/spread bên dưới,
+    // KHÔNG phải rút rồi loại (loại mẫu làm lệch phân bố về phía spread nhỏ).
+    //
+    // Nhân 0.99 để cận dưới của λ_base nằm THỰC SỰ dưới `B_SINK.1` ở mép spread, thay vì
+    // trùng khít và phụ thuộc vào làm tròn dấu phẩy động.
+    let spread_hi = B_SPREAD.1.min(1.0 - (DRIFT * SINK_DRIFT_MARGIN) / (B_SINK.1 * 0.99));
+    let param_spread = lerp(u(7), B_SPREAD.0, spread_hi);
 
     // Ràng buộc GHÉP ĐÔI: cận trên thật của diffusion_rate phụ thuộc param_spread vừa rút.
     // Lấy min của cận danh nghĩa và cận ổn định để bất đẳng thức luôn giữ, thay vì rút
@@ -133,7 +153,12 @@ pub fn sample_genome(search_seed: u64, trial: u64) -> KernelGenome {
 
     // λ_base trước, κ sau: cận trên của κ phụ thuộc λ_base vừa rút (hình nêm), cùng cấu
     // trúc ghép đôi thứ tự như diffusion_rate/param_spread ở trên.
-    let entropy_sink_rate = lerp(u(5), B_SINK.0.max(DRIFT * 1.34), B_SINK.1);
+    //
+    // Cận dưới là cận dưới PER-ZONE quy về λ_base: cần `λ_base·(1 − spread) > DRIFT·margin`
+    // ⇔ `λ_base > DRIFT·margin/(1 − spread)`. Trước đây chỗ này viết `DRIFT * 1.34` trần
+    // trụi — tức bất biến chỉ được áp cho λ_base danh nghĩa, bỏ qua biến thiên theo vùng.
+    let sink_lo = B_SINK.0.max(DRIFT * SINK_DRIFT_MARGIN / (1.0 - param_spread));
+    let entropy_sink_rate = lerp(u(5), sink_lo, B_SINK.1);
     let coupling_hi = kappa_max_at(entropy_sink_rate).min(B_COUPLING.1);
     let entropy_order_coupling = lerp(u(6), B_COUPLING.0, coupling_hi);
 
@@ -479,19 +504,59 @@ mod tests {
         }
     }
 
-    /// Bất biến cân bằng entropy: lambda_base PHẢI lớn hơn drift, nếu không
-    /// H* = drift/lambda >= 1 và ta quay lại đúng chỗ P1 mắc kẹt.
+    /// Bất biến cân bằng entropy, đo Ở CẤP ZONE — cấp mà kernel thật sự chạy.
+    ///
+    /// Bản trước khẳng định `g.entropy_sink_rate > DRIFT`. Cận dưới của `lerp` là
+    /// `B_SINK.0.max(DRIFT*1.34) = 0.005`, nên vế trái luôn ≥ 0.005 và vế phải luôn 0.003:
+    /// hai hằng, không thể đỏ, và nó bỏ sót đúng thứ nguy hiểm. `ZoneParams::derive` nhân
+    /// λ_base với `1 + (u·2−1)·param_spread`, nên λ thật của zone nghèo nhất là
+    /// `λ_base·(1 − param_spread)`. Với `B_SPREAD.1 = 1.0` và không có ràng buộc ghép đôi,
+    /// search đề cử được genome mà zone đó có λ DƯỚI drift và ghim lại ở trần 1.0.
+    ///
+    /// Test này khẳng định cận per-zone, và dựng lại điều kiện ĐỘC LẬP (`DRIFT` trần trụi,
+    /// không nhân `SINK_DRIFT_MARGIN`) chứ không đọc lại hằng mà sampler dùng — hạ margin
+    /// xuống 1.0 vẫn phải xanh, nhưng bỏ ghép đôi thì đỏ.
     #[test]
-    fn test_sampled_sink_rate_always_exceeds_drift() {
+    fn test_every_sampled_zone_keeps_its_sink_rate_above_drift() {
         for trial in 0..500u64 {
             let g = sample_genome(17, trial);
+            let worst_zone_lambda = g.entropy_sink_rate * (1.0 - g.param_spread);
             assert!(
-                g.entropy_sink_rate > DRIFT,
-                "trial {}: lambda {} <= drift {}",
+                worst_zone_lambda > DRIFT,
+                "trial {}: λ per-zone nhỏ nhất = {} <= drift {} (λ_base {}, param_spread {}) \
+                 → zone đó ghim lại ở trần 1.0",
                 trial,
+                worst_zone_lambda,
+                DRIFT,
                 g.entropy_sink_rate,
-                DRIFT
+                g.param_spread
             );
+        }
+    }
+
+    /// Ghép đôi λ_base × param_spread phải giữ với MỌI zone dẫn thật qua
+    /// `ZoneParams::derive`, không chỉ với cận dạng đóng ở trên.
+    ///
+    /// Lý do có cả hai: dạng đóng giả định hệ số nhân nhỏ nhất đúng bằng `1 − spread`. Nếu
+    /// `derive` đổi cách sinh hệ số (thêm chiều, đổi phân bố), dạng đóng thành sai mà vẫn
+    /// xanh. Test này đọc λ mà kernel thật cấp cho zone.
+    #[test]
+    fn test_derived_zone_params_keep_sink_above_drift() {
+        for trial in 0..60u64 {
+            let g = sample_genome(23, trial);
+            for z in 0..64u32 {
+                let zp = worldos_core::zone_params::ZoneParams::derive(&g, 7, z);
+                assert!(
+                    zp.sink_rate > DRIFT,
+                    "trial {} zone {}: λ dẫn được {} <= drift {} (λ_base {}, spread {})",
+                    trial,
+                    z,
+                    zp.sink_rate,
+                    DRIFT,
+                    g.entropy_sink_rate,
+                    g.param_spread
+                );
+            }
         }
     }
 
