@@ -7,10 +7,22 @@ incus exec ipfactory -- sh -c 'export PATH=$PATH:/root/.cargo/bin; cd /work/engi
 ```
 
 `--trials 200 --ticks 2000 --seeds 3` — the exact parameters named in the plan. `--search-seed`
-was left at its default (`20260806`), so the run is reproducible from this command alone. World
-seeds swept are `1, 2, 3` (`--seeds 3` means "use seeds 1..=3", per `bin/calibrate.rs`). Each of
-the 200 sampled genomes plus the baseline genome is scored by averaging `J` across all 3 world
-seeds on an 8-zone ring, 2000 ticks each — 603 total 2000-tick simulations.
+was left at its default (`20260806`), so the 200 sampled trials are reproducible from this
+command alone. World seeds swept are `1, 2, 3` (`--seeds 3` means "use seeds 1..=3", per
+`bin/calibrate.rs`). Each of the 200 sampled genomes plus the baseline genome is scored by
+averaging `J` across all 3 world seeds on an 8-zone ring, 2000 ticks each — 603 total 2000-tick
+simulations.
+
+**The `"baseline"` row is *not* reproducible from this command alone once this document's own
+commit lands.** `main()` scores `KernelGenome::default()` as the baseline — and this task's
+commit changes that default to the Rank 1 genome. Run this exact command today, on the commit
+that adopts the results below, and it will report `baseline J = 1.463870` (the new default
+scoring itself) and 0% improvement, not the numbers in this document. To reproduce the baseline
+row as recorded here, either check out the parent commit
+(`51f22161c907f9cfa97c18eddb40b3ef853ecd16`, the tip just before this task's commit) before
+running the command, or construct the baseline genome by hand from the ten literal values pinned
+in the "Baseline" section below and score it directly — do not rely on `KernelGenome::default()`
+after this commit to mean "the pre-Task-9 genome."
 
 Wall clock: the search itself completed in **~3 seconds** once the release binary was built (the
 binary was already built from Task 8; a from-scratch `cargo build --release` adds under a minute).
@@ -37,7 +49,17 @@ which was the default before this task ran):
 
 ## Top 5 genomes
 
-Sorted descending by `J`, out of 200 sampled trials (search seed `20260806`):
+Sorted descending by `J`, out of 200 sampled trials (search seed `20260806`).
+
+**Caveat on the quality columns below (`zone_diversity`, `temporal_variance`, `event_density`,
+`phase_entropy`, `collapsed_to_uniform`):** `score_genome()` in `bin/calibrate.rs` averages `J`
+across all 3 world seeds, but assigns `last = q` on every loop iteration and returns whichever
+`TrajectoryQuality` belongs to the **last seed scored (world seed 3 only)** — it is not a 3-seed
+mean. So `J` itself is a genuine 3-seed average, but every other column beside it in this section
+is single-seed evidence. This is `bin/calibrate.rs` code from Task 8, not changed by this task,
+but it is worth flagging loudly here because the Rank-1-vs-Rank-2 comparison below leans on
+exactly these columns ("~4x the zone_diversity, ~116x the temporal_variance") — that comparison
+is one seed vs one seed, sitting next to a three-seed-averaged `J`.
 
 ### Rank 1 — J = 1.463870 (chosen)
 
@@ -133,9 +155,10 @@ This is the genome the search itself judged best; no override was applied.
 
 Before finalizing, Rank 2 was checked as a deliberate alternative: it scores only ~3% lower on
 `J` (1.419295 vs 1.463870) but has ~4x the `zone_diversity` and ~116x the `temporal_variance` of
-Rank 1 in the calibration harness — on paper, closer to what the two quarantined heterogeneity
-tests (below) are trying to measure. Both genomes were run against those two tests directly
-(temporarily, not committed) to check whether the "more alive" genome actually helps:
+Rank 1 in the calibration harness (single-seed columns — see the caveat above) — on paper,
+closer to what the two quarantined heterogeneity tests (below) are trying to measure. Both
+genomes were run against those two tests directly (temporarily, not committed) to check whether
+the "more alive" genome actually helps:
 
 | test | Rank 1 (chosen) | Rank 2 (rejected alternative) | pre-calibration baseline |
 |---|---|---|---|
@@ -144,11 +167,58 @@ tests (below) are trying to measure. Both genomes were run against those two tes
 
 Rank 2 does beat Rank 1 on the first metric (2/10 vs 0/10) but **neither clears the acceptance
 threshold on either test**, and Rank 2 is *worse* than Rank 1 on the second metric while also
-scoring lower `J`. Since neither genome resolves the quarantined tests, there is no secondary
-win to trade the primary objective away for — picking Rank 2 over Rank 1 here would mean
-overriding the objective function Tasks 6/7 built specifically to encode "what a good story
-looks like," in exchange for a metric that still fails its bar either way. Rank 1 — the genome
-the search actually ranked highest — is the honest choice.
+scoring lower `J`.
+
+**Fix round 1 correction: it is not just that neither genome resolves the quarantined tests — `J`
+itself actively penalises the mechanism those tests need, and that is the specific, mechanical
+reason Rank 1 outscored Rank 2.** `is_cascade_or_shock()` in `quality.rs` counts
+`Famine`/`Riots`/`Collapse`/`Crisis` (4 of its 8 matched `SimEvent` variants) as cascade events —
+these are exactly the events cascade-phase bifurcation emits, the same mechanism named in
+`test_zone_entropy_stays_heterogeneous_across_seeds`'s own `#[ignore]` note as the one seed's real
+source of spatial diversity. `objective()`'s only channel for `event_density` is a two-sided log
+penalty around a target of 20/1000 ticks:
+
+```
+ratio = (event_density + 1) / (target_event_density + 1)
+density_term = w.event_density * -|ln(ratio)|
+
+Rank 1: event_density=56.0  → ratio=57/21=2.7143  → density_term = -|ln(2.7143)| = -0.9985
+Rank 2: event_density=401.0 → ratio=402/21=19.143  → density_term = -|ln(19.143)| = -2.9518
+
+Rank 2 pays 2.9518 - 0.9985 = 1.9533 points more density penalty than Rank 1,
+while the total J gap between them is only 1.463870 - 1.419295 = 0.044575.
+```
+
+Rank 2 — the one genome of the top 5 that doubled the spatial-heterogeneity pass rate — lost by
+~0.045 while carrying ~1.95 points of *extra* penalty for the very event burst that heterogeneity
+requires. **Remove the density term from `objective()` and Rank 2 outscores Rank 1 outright**
+(`J` without the density term: Rank 1 ≈ 2.4624, Rank 2 ≈ 4.3711). The earlier draft of this
+section said `J` "does not directly reward bifurcation" — true but too soft; the mechanism is
+that `J` actively *penalises* bifurcation's measurable side effect, and that penalty, not some
+neutral indifference, is what discarded the more heterogeneous genome.
+
+There is a second, independent gap in `objective()`, worth recording separately because it means
+the fix isn't just "reweight the density term." `phase_shannon_entropy()` — the function backing
+`ObjectiveWeights::phase_entropy`, `J`'s only other term that looks like it could reward zone
+heterogeneity — computes Shannon entropy over `z.state.phase`, which is `CivilizationPhase`
+(Tribal/Agrarian/Kingdom/…). The mechanism the quarantined test needs is `z.state.cascade_phase`
+(`CascadePhase`: Normal/Famine/Riots/Collapse) — a *different field*, named explicitly in that
+test's own `#[ignore]` note. So `J` contains **no term at all** that reads `cascade_phase`
+diversity across zones; the one term shaped like it might is measuring an unrelated field.
+
+Combined, these two findings mean the outcome above was not an unlucky roll of the search: `J`
+as currently defined structurally selects against the mechanism the quarantined tests need, on
+top of not measuring it. **Do not re-run `bin/calibrate` against the current `objective()`
+expecting a different top-ranked genome to move these two tests — it will not, by construction.**
+The project owner has decided to fix the objective function in a follow-up task (adding a term
+that reads `cascade_phase` and/or reweighting `event_density`'s penalty against the
+`Famine`/`Riots`/`Collapse`/`Crisis` subset specifically); this section is the diagnosis that
+follow-up task should build on.
+
+Rank 1 remains the adopted genome. Neither Rank 1 nor Rank 2 clears either quarantined threshold,
+so there is no secondary win available to trade the primary, already-passing acceptance criterion
+(`J` +41.6% ≥ 20%) away for by picking Rank 2 instead — but the reason Rank 2 lost is now stated
+correctly: `J`'s own construction, not an absence of reward.
 
 ## Adoption
 
@@ -209,10 +279,15 @@ measurement (Task 5) found the one seed that cleared the spatial threshold was t
 whose zones split across cascade phases, so phase bifurcation — not the sink parameters — drives
 that diversity. Rank 1's `entropy_order_coupling` (3.567, lower than the old default's 6.0)
 and its particular `diffusion_rate`/`param_spread` combination did not happen to trigger phase
-splits on any of these 10 seeds. The search covered the dimensions that *can* cause bifurcation,
-but the objective `J` does not directly reward it, so a genome that maximizes `J` is not
-guaranteed to maximize phase bifurcation. This is the same conclusion the task brief anticipated,
-now confirmed empirically for the actual winning genome.
+splits on any of these 10 seeds.
+
+This is not a coincidental miss. As detailed under "Why not Rank 2" above, `objective()`
+penalises the cascade events bifurcation produces (`event_density`'s log penalty hits
+`Famine`/`Riots`/`Collapse`/`Crisis` directly) and has no term that reads `cascade_phase` at all
+(`phase_shannon_entropy()` reads the unrelated `CivilizationPhase` field). A genome search
+against the current `J` will not reliably find bifurcating genomes even though the search space
+covers the dimensions that can cause bifurcation — `J` was never given a way to notice it, and
+actively costs a genome for the side effect.
 
 ### `src/systems/local_update.rs::test_equilibrium_depends_on_organisation`
 
