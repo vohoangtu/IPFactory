@@ -375,6 +375,17 @@ export interface KernelGenome {
   scar_decay_per_tick: number;
 }
 
+/**
+ * Kết quả so hai genome cạnh nhau — trả về từ
+ * `GET /apex/universes/{left}/genome-comparison`.
+ */
+export interface GenomeComparison {
+  left: KernelGenome;
+  right: KernelGenome;
+  left_label: string;
+  right_label: string;
+}
+
 // ── Universe Dossier ─────────────────────────
 
 export interface UniverseMetrics {
