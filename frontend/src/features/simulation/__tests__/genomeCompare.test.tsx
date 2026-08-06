@@ -44,4 +44,27 @@ describe('GenomeCompare', () => {
     expect(screen.getByText('Baseline')).not.toBeNull();
     expect(screen.getByText('Ứng viên')).not.toBeNull();
   });
+
+  // Fix round 1: universe đã mutate qua GenomeAdaptationService/UniverseMutationAction có thể
+  // mang khoá cũ (cohesion_bonus/cognitive_bias) mà genome mặc định đã hiệu chuẩn không có.
+  // Backend giờ lọc khoá đó ra trước khi trả về, nhưng component phải tự vệ độc lập — một
+  // lệch hình dạng không được sập panel.
+  it('không sập khi genome bên trái mang khoá mà genome bên phải không có', () => {
+    const leftWithExtra = { ...baseline, cohesion_bonus: 1.2 } as unknown as KernelGenome;
+
+    expect(() =>
+      render(<GenomeCompare left={leftWithExtra} right={baseline} leftLabel="A" rightLabel="B" />),
+    ).not.toThrow();
+    expect(screen.getByText('cohesion_bonus')).not.toBeNull();
+  });
+
+  // Chiều hướng ngược lại: Object.keys(left) một mình sẽ bỏ sót lặng lẽ khoá chỉ có ở bên phải
+  // — im lặng còn tệ hơn sập, vì người dùng đọc bảng ra hai genome giống hệt nhau. Union khoá
+  // cả hai vế đảm bảo khoá đó vẫn hiện ra.
+  it('không bỏ sót lặng lẽ khoá chỉ tồn tại ở genome bên phải', () => {
+    const rightWithExtra = { ...baseline, cohesion_bonus: 1.2 } as unknown as KernelGenome;
+
+    render(<GenomeCompare left={baseline} right={rightWithExtra} leftLabel="A" rightLabel="B" />);
+    expect(screen.getByText('cohesion_bonus')).not.toBeNull();
+  });
 });
