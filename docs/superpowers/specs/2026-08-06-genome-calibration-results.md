@@ -328,3 +328,276 @@ quarantined tests are still exactly the same two, for the reasons measured above
 $ php artisan test --filter=GenomeDefaultParityTest
 Tests: 3 passed (33 assertions)
 ```
+
+---
+
+# Round 2 — P2 Task 9b: objective fixed, genome recalibrated
+
+Everything above this line documents the **Task 9** round and is left unedited as the
+historical record. This section supersedes it: the objective function it was produced with
+had two measured defects, so its `J` numbers are not comparable to the ones below.
+
+## What Task 9b measured before changing anything
+
+A `--probe` mode was added to `bin/calibrate` (it reuses `sample_genome` and `score_genome`,
+so the probe walks the *exact* search distribution the calibration walks). For each sampled
+genome it also runs the two quarantined acceptance tests' own fixtures verbatim —
+`heterogeneity_score()` replicates `tests/heterogeneity.rs` (10 seeds, `max_cascade = 4`,
+8-zone ring, 2000 ticks, variance at the final tick, threshold 0.05) and
+`organisation_gap()` replicates `local_update::tests::test_equilibrium_depends_on_organisation`
+(single zone, no neighbours, bare `state.tick()`, `structured_mass` 20 vs 80).
+
+```bash
+incus exec ipfactory -- sh -c 'export PATH=$PATH:/root/.cargo/bin; cd /work/engine && \
+  ./target/release/calibrate --probe --trials 1000 --ticks 2000 --seeds 3' > probe_a.tsv
+incus exec ipfactory -- sh -c 'export PATH=$PATH:/root/.cargo/bin; cd /work/engine && \
+  ./target/release/calibrate --probe --trials 1000 --ticks 2000 --seeds 3 --search-seed 777001' > probe_b.tsv
+```
+
+2000 genomes total across two independent search seeds; ~70 s per 1000 trials.
+
+### Q1 — the real `event_density` distribution, and where 20 sits in it
+
+| | search seed 20260806 | search seed 777001 |
+|---|---|---|
+| min | 31.0 | 31.0 |
+| p10 | 45.0 | 43.0 |
+| median | 446.8 | 540.5 |
+| p90 | 2203.1 | 2216.2 |
+| max | 3881.0 | 3777.0 |
+| **trials below `target_event_density = 20.0`** | **0 / 1000** | **0 / 1000** |
+
+`20.0` lies **below the entire realizable range**, on both seeds. The "two-sided" penalty
+`-|ln((d+1)/(target+1))|` is therefore monotone decreasing across every point the search can
+reach — in practice it says only "fewer events is better."
+
+And it is the **largest** term in `J`. Decomposing all 1000 trials at their measured inputs:
+
+| term | min | median | max | range |
+|---|---|---|---|---|
+| `diversity` | +0.0008 | +0.0596 | +1.2424 | 1.24 |
+| `temporal` | +0.7963 | +3.0000 | +3.0000 | 2.20 (saturated above the median) |
+| **`density`** | **−5.2196** | **−3.0569** | **−0.4212** | **4.80** |
+| `phase` | −0.0000 | −0.0000 | +0.8705 | 0.87 |
+
+This is the Task 7 lesson inverted: there a term was too *small* to be heard at real
+magnitudes; here one is large enough to drown the other three.
+
+### Q2 — `event_density` vs the heterogeneity score
+
+Linear correlation is near zero and slightly negative (Pearson −0.154 / −0.123 on the two
+seeds; Spearman −0.109 / −0.091). The real relationship is an **inverted U**, which a linear
+coefficient hides:
+
+| `event_density` decile | mean het_pass (of 10) | mean het_var | mean non-density part of `J` |
+|---|---|---|---|
+| [31, 45] | 0.04 | 0.00070 | 1.11 |
+| [45, 51] | 0.28 | 0.00352 | 1.38 |
+| [60, 105] | 0.26 | 0.00400 | 2.30 |
+| **[105, 445]** | **0.36** | **0.00643** | **3.42** |
+| [448, 883] | 0.27 | 0.00424 | 3.36 |
+| [1148, 1693] | 0.07 | 0.00129 | 3.25 |
+| [2217, 3881] | 0.02 | 0.00076 | 3.24 |
+
+Both tails are measurably bad, so a two-sided penalty is justified — but its anchor has to be
+inside the hump, and 20 is far below the lower edge of the data.
+
+The last column is the load-bearing one for choosing the new anchor: the sum of `J`'s three
+**non-density** terms rises from 1.11 to a plateau of ~3.3–3.5 and peaks at 3.509 in the
+log-bin centred on `ed_geo = 361`. So the low side is already penalised by the other terms
+(mostly `temporal_variance`), and the high side is penalised by nothing else at all.
+
+### Q3 — cascade-phase diversity vs the heterogeneity score — **hypothesis refuted**
+
+The Task 9b plan's premise was that `J` needed a term rewarding `cascade_phase` diversity.
+The data rejects it on two independent grounds:
+
+| | seed 20260806 | seed 777001 |
+|---|---|---|
+| Pearson(`cascade_phase_entropy`, het_pass) | **−0.178** | **−0.146** |
+| Spearman(`cascade_phase_entropy`, het_pass) | **−0.122** | **−0.106** |
+| Pearson(`cascade_phase_entropy`, `event_density`) | **+0.984** | **+0.983** |
+| Spearman(`cascade_phase_entropy`, `event_density`) | **+0.995** | **+0.994** |
+
+1. It is **not a new axis** — it is `event_density` in different units. Adding it to `J`
+   would have been a relabelled loosening of the density term.
+2. It correlates with the **wrong sign** against the score it was meant to reward.
+
+Meanwhile `phase_entropy` — the `CivilizationPhase` field the Task 9 diagnosis dismissed as
+"an unrelated field" — is the **strongest rank predictor of heterogeneity variance in the
+whole measured set** (Spearman **+0.691** / **+0.656**), ahead of `zone_diversity`
+(+0.505 / +0.549). And `J` itself was **positively** correlated with the heterogeneity score
+(Spearman +0.456 / +0.418 on het_pass, +0.646 / +0.601 on het_var) under the *old* objective.
+
+**The Task 9 diagnosis was therefore wrong at the population level.** It generalised from
+n = 2 (Rank 1 vs Rank 2). `J` did not "actively penalise the mechanism"; it had a badly
+anchored density term that cost high-event genomes, which is a different and smaller claim.
+
+**No `cascade_phase_entropy` term was added to `objective()`.** The metric is kept on
+`TrajectoryQuality` and reported by `bin/calibrate` purely as a diagnostic, so this negative
+result stays re-checkable.
+
+## What changed
+
+### 1. `target_event_density`: 20.0 → 313.0
+
+313.0 is the **geometric mean of the measured distribution** (2000 pooled samples). Independent
+cross-check: `J`'s non-density terms peak at `ed_geo = 361`, within 15%. Two different
+derivations — one purely distributional, one purely internal to the objective — land in
+300–360.
+
+The penalty was deliberately **left symmetric**. The data shows the asymmetry is already
+supplied by the other terms (they fall off below the target and are flat above it); making the
+density term asymmetric as well would double-count the low side. This is the opposite of the
+direction the Task 9b plan suggested, and the table in Q2 is why.
+
+Caveat recorded in the code: this constant is a property of the measured *search space*, not a
+physical constant. Changing the bounds in `sample_genome` obliges a re-measurement.
+
+### 2. `B_SCAR_DECAY` lower bound: 0.98 → 0.9930
+
+Found while validating the first search: the unconstrained winner
+(`scar_decay_per_tick = 0.98017`) turned `scar_ledger::tests::test_strong_scars_outlive_weak_ones`
+**red**. That test asserts an intensity-1.0 scar is still > 0.1 after 299 pure-decay ticks —
+`d^299 > 0.1`, i.e. `d > 0.992329`. The Task 8 search bound started at 0.98, so **63.2% of the
+sampled range produced genomes that break an already-green engine test**, and nothing caught it.
+
+The search must not propose points outside the feasible region — the same principle as the
+existing Euler-stability and λ/κ-wedge couplings. `test_sampled_scar_decay_keeps_strong_scars_in_living_memory`
+in `bin/calibrate.rs` now guards it, reconstructing the condition independently rather than
+reading the constant.
+
+### 3. `zone_params::tests::test_params_stay_within_multiplier_band` — stale test corrected
+
+It hardcoded the band as `[0.5x, 1.5x]`, correct only while `param_spread` was the constant
+`DEFAULT_PARAM_SPREAD = 0.5`. Since Task 2 made it the 8th genome dimension with search bounds
+`[0.0, 1.0]`, the test failed for every genome with `param_spread > 0.5` even though `derive()`
+was correct — and for the then-current genome (`0.3777`) it asserted a band *wider* than the
+real one, i.e. it was weaker than it should have been. It now derives the band from
+`g.param_spread` and also covers `sink_rate`. Bite-checked: pinning `derive()` back to a
+literal `0.5` now fails the test, which the old version could not detect.
+
+## Search results
+
+```bash
+incus exec ipfactory -- sh -c 'export PATH=$PATH:/root/.cargo/bin; cd /work/engine && \
+  cargo run --release -p worldos-core --bin calibrate -- --trials 1000 --ticks 2000 --seeds 3'
+```
+
+Baseline row = the **Task 9 genome**, scored by the **new** objective: `J = 0.842714`.
+The same genome won at both `--trials 200` and `--trials 1000`.
+
+| rank | `J` | `event_density` | `zone_diversity` | `temporal_variance` | `phase_entropy` | `cascade_phase_entropy` |
+|---|---|---|---|---|---|---|
+| **1 (chosen)** | **3.713221** | 1034.0 | 0.032665 | 0.074660 | 0.5803 | 0.152676 |
+| 2 | 3.608251 | 518.0 | 0.019849 | 0.042214 | 0.3869 | 0.073733 |
+| 3 | 3.544640 | 416.0 | 0.015567 | 0.031033 | 0.3869 | 0.058676 |
+| 4 | 3.477519 | 431.5 | 0.010644 | 0.041571 | 0.3692 | 0.065025 |
+| 5 | 3.341589 | 783.0 | 0.019512 | 0.064644 | 0.5438 | 0.114485 |
+| *baseline (Task 9 genome)* | *0.842714* | *56.0* | *0.005615* | *0.000271* | *0.3138* | *0.007610* |
+
+Rank 1, adopted:
+
+```json
+{"diffusion_rate":0.007502435500062972,"entropy_coefficient":1.8127075739240304,"mutation_rate":0.02934905167352998,"attractor_gravity":1.5659595174906036,"complexity_bonus":1.2935979652903693,"entropy_sink_rate":0.030719800418673737,"entropy_order_coupling":2.3390024979827944,"param_spread":0.8649165706270756,"myth_decay_per_tick":0.9959050654845132,"scar_decay_per_tick":0.9930560938647486}
+```
+
+`(3.713221 − 0.842714) / 0.842714 = +340.6%`. **This number must not be compared to Task 9's
++41.6%** — the objective's scale changed, so only within-round comparisons mean anything. Both
+values in the ratio are computed by the same (new) `objective()`, which is what makes the
+ratio itself valid.
+
+## The rank-1 / rank-4 tension — stated, not resolved silently
+
+Rank 4 (`J = 3.477519`, 6.3% below the winner) **makes
+`test_equilibrium_depends_on_organisation` pass** — verified by actually adopting it and
+running the test, not inferred. Measured `org_gap = 0.05115` against a threshold of 0.05.
+
+| | rank 1 (adopted) | rank 4 (alternative) |
+|---|---|---|
+| `J` | 3.713221 | 3.477519 (−6.3%) |
+| `test_zone_entropy_stays_heterogeneous_across_seeds` | 3/10 | 1/10 |
+| `test_equilibrium_depends_on_organisation` | 0.000537 (fail) | **0.05115 (pass)** |
+
+Rank 1 was kept, for three stated reasons: choosing rank 4 would select a genome by a criterion
+outside the objective function this task just spent its effort justifying; the margin over the
+threshold is only 2.3%, and that test's own `#[ignore]` note identifies a structural cause
+(`order = clamp(structured/base, 0, 1)` converging regardless of initial `structured_mass`)
+that a lucky genome papers over rather than fixes; and rank 4 is worse on the other quarantined
+criterion (1/10 vs 3/10). **This is a project-owner call, and the numbers to make it are above.**
+
+## The two quarantined tests, after adoption
+
+Both re-run with the adopted genome. **Neither passes; both stay `#[ignore]`d**, with
+`#[ignore]` reasons rewritten to the numbers below.
+
+### `test_zone_entropy_stays_heterogeneous_across_seeds` — 3/10 (was 0/10, need ≥ 8)
+
+```
+seed 1: var=0.003653  seed 2: var=0.125719 ✓  seed 3: var=0.068761 ✓  seed 4: var=0.000709
+seed 5: var=0.143483 ✓ seed 6: var=0.000272  seed 7: var=0.000315  seed 8: var=0.044153
+seed 9: var=0.002449  seed 10: var=0.000551
+```
+
+Improved from 0/10 (Task 9) and 1/10 (pre-calibration). But the decisive new fact is that
+**this criterion is unreachable by genome search at all**: across the 2000 probed genomes the
+ceiling was 4/10 (seed 20260806) and 5/10 (seed 777001), with **zero** genomes at ≥ 8/10 and
+exactly 1 of 2000 whose 10-seed mean variance cleared 0.05 (at 0.050092). An objective function
+optimising this metric *directly* would still top out around 4–5/10. Reaching 8/10 requires
+changing the dynamics — diffusion strength versus differentiating sources — not the genome and
+not `J`.
+
+### `test_equilibrium_depends_on_organisation` — gap 0.000537 (was 0.0174, need > 0.05)
+
+```
+ragged = 0.2848724648920361, ordered = 0.284335197842051, gap = 0.000537
+```
+
+A **regression**: 0.0358 (Task 5) → 0.0174 (Task 9) → 0.000537 (Task 9b). Unlike the criterion
+above, this one *is* reachable — 40/1000 probed genomes (4.0%) clear 0.05, up to 0.13823, and
+rank 4 clears it at a 6.3% `J` cost. See the tension section above.
+
+## Golden master re-baseline
+
+Required for the same reason as Task 9: the fixture carries no explicit genome, so
+`local_update.rs` / `diffusion.rs` / `cascade.rs` fall back to `KernelGenome::default()` and
+the dynamics change from tick 0.
+
+| | hash |
+|---|---|
+| old `EXPECTED_HASH` (Task 9) | `13556804797699116348` |
+| new `EXPECTED_HASH` (Task 9b) | `18441526644796869125` |
+
+## Genome default sources synchronised
+
+Six, not the four the plan listed — `types.rs` also carries two pinning tests that the plan did
+not enumerate:
+
+1. `engine/worldos-core/src/types.rs` — `impl Default for KernelGenome`
+2. `engine/worldos-core/src/types.rs` — `genome_tests::test_new_dimensions_default_to_the_calibrated_values`
+3. `engine/worldos-core/src/types.rs` — `genome_tests::test_entropy_sink_defaults_to_the_calibrated_genome`
+4. `backend/app/Modules/Simulation/Services/Ecology/KernelMutationService.php` — `DEFAULT_GENOME`
+5. `backend/tests/Unit/Simulation/GenomeDefaultParityTest.php` — `RUST_DEFAULTS`
+6. `engine/worldos-core/tests/golden_master.rs` — `EXPECTED_HASH`
+
+The serde field-default functions `default_param_spread()` / `default_myth_decay()` /
+`default_scar_decay()` remain unchanged, for the reason recorded in the Task 9 section: they
+reconstruct pre-P2 `state_vector` JSON and must keep reproducing that older behaviour.
+
+## Test suite after adoption
+
+```
+$ cargo test --workspace
+176 passed / 0 failed / 2 ignored     (was 172 / 0 / 2)
+```
+
+The four added tests are `quality::tests::test_cascade_phase_entropy_reads_cascade_phase_not_civilization_phase`,
+`quality::tests::test_cascade_phase_entropy_is_zero_when_uniform_and_bounded`,
+`quality::tests::test_target_event_density_lies_inside_the_measured_range`, and
+`calibrate::tests::test_sampled_scar_decay_keeps_strong_scars_in_living_memory`. The two
+ignored tests are the same two as before.
+
+```
+$ php artisan test --filter=GenomeDefaultParityTest
+Tests: 3 passed (33 assertions)
+```

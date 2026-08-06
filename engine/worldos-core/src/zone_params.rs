@@ -82,21 +82,46 @@ mod tests {
         }
     }
 
-    /// Biến thiên phải quanh giá trị genome, trong dải [0.5x, 1.5x].
+    /// Biến thiên phải quanh giá trị genome, trong dải `[1 - spread, 1 + spread]`.
+    ///
+    /// Dải lấy TỪ `g.param_spread`, không phải literal `0.5`/`1.5`. Bản cũ viết cứng
+    /// `0.5`/`1.5` — đúng khi `param_spread` còn là hằng `DEFAULT_PARAM_SPREAD = 0.5`, sai
+    /// từ P2 Task 2 khi nó thành chiều genome thứ 8 với cận search `[0.0, 1.0]`. Hệ quả
+    /// đo được (Task 9b): test cũ ĐỎ với mọi genome có `param_spread > 0.5` dù `derive()`
+    /// hoàn toàn đúng, tức nó ràng buộc nhầm genome thay vì kiểm tra hàm; và với genome
+    /// hiện hành (`param_spread = 0.3777`) nó khẳng định một dải RỘNG HƠN dải thật, tức
+    /// nó còn YẾU hơn cần thiết. Bản này chặt hơn ở cả hai phía cho mọi genome.
     #[test]
     fn test_params_stay_within_multiplier_band() {
         let g = KernelGenome::default();
+        let lo = 1.0 - g.param_spread;
+        let hi = 1.0 + g.param_spread;
         for z in 0..500u32 {
             let p = ZoneParams::derive(&g, 42, z);
             assert!(
-                p.diffusion_rate >= g.diffusion_rate * 0.5
-                    && p.diffusion_rate <= g.diffusion_rate * 1.5,
-                "zone {}: diffusion_rate {} ngoài dải", z, p.diffusion_rate
+                p.diffusion_rate >= g.diffusion_rate * lo && p.diffusion_rate <= g.diffusion_rate * hi,
+                "zone {}: diffusion_rate {} ngoài dải [{}, {}]",
+                z,
+                p.diffusion_rate,
+                g.diffusion_rate * lo,
+                g.diffusion_rate * hi
             );
             assert!(
-                p.entropy_coefficient >= g.entropy_coefficient * 0.5
-                    && p.entropy_coefficient <= g.entropy_coefficient * 1.5,
-                "zone {}: entropy_coefficient {} ngoài dải", z, p.entropy_coefficient
+                p.entropy_coefficient >= g.entropy_coefficient * lo
+                    && p.entropy_coefficient <= g.entropy_coefficient * hi,
+                "zone {}: entropy_coefficient {} ngoài dải [{}, {}]",
+                z,
+                p.entropy_coefficient,
+                g.entropy_coefficient * lo,
+                g.entropy_coefficient * hi
+            );
+            assert!(
+                p.sink_rate >= g.entropy_sink_rate * lo && p.sink_rate <= g.entropy_sink_rate * hi,
+                "zone {}: sink_rate {} ngoài dải [{}, {}]",
+                z,
+                p.sink_rate,
+                g.entropy_sink_rate * lo,
+                g.entropy_sink_rate * hi
             );
         }
     }

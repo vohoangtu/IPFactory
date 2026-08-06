@@ -22,16 +22,16 @@ final class GenomeDefaultParityTest extends TestCase
      * test này đỏ. Đó là mục đích của nó.
      */
     private const RUST_DEFAULTS = [
-        'diffusion_rate' => 0.009175294225266074,
-        'entropy_coefficient' => 1.8089468600656422,
-        'mutation_rate' => 0.27814293630741943,
-        'attractor_gravity' => 2.578022185522073,
-        'complexity_bonus' => 0.1034788822503393,
-        'entropy_sink_rate' => 0.022781002717350465,
-        'entropy_order_coupling' => 3.5670404511065126,
-        'param_spread' => 0.3776987784130651,
-        'myth_decay_per_tick' => 0.9941942613670013,
-        'scar_decay_per_tick' => 0.9934446445101702,
+        'diffusion_rate' => 0.007502435500062972,
+        'entropy_coefficient' => 1.8127075739240304,
+        'mutation_rate' => 0.02934905167352998,
+        'attractor_gravity' => 1.5659595174906036,
+        'complexity_bonus' => 1.2935979652903693,
+        'entropy_sink_rate' => 0.030719800418673737,
+        'entropy_order_coupling' => 2.3390024979827944,
+        'param_spread' => 0.8649165706270756,
+        'myth_decay_per_tick' => 0.9959050654845132,
+        'scar_decay_per_tick' => 0.9930560938647486,
     ];
 
     public function test_php_default_genome_matches_the_rust_kernel(): void

@@ -54,7 +54,26 @@ const B_COUPLING: (f64, f64) = (0.0, 20.0);
 
 const B_SPREAD: (f64, f64) = (0.0, 1.0);
 const B_MYTH_DECAY: (f64, f64) = (0.98, 0.9995);
-const B_SCAR_DECAY: (f64, f64) = (0.98, 0.9995);
+
+/// Cận DƯỚI của `scar_decay_per_tick` là một BẤT BIẾN CỦA ENGINE, không phải con số tròn.
+///
+/// `scar_ledger::tests::test_strong_scars_outlive_weak_ones` khẳng định một scar cường độ
+/// 1.0 phải còn > 0.1 sau 299 tick tiêu tán thuần (sổ chỉ có 2 scar nên không có lượt khải
+/// lộ nào chen vào; xem `REVELATION_THRESHOLD = 64`). Điều kiện đó là
+/// `d^299 > 0.1`, tức `d > 0.1^(1/299) = 0.992328623…`. Đó là phát biểu thiết kế về hệ
+/// trí nhớ — thảm hoạ phải còn trong ký ức sống ít nhất ~300 tick — có trước task này.
+///
+/// Cận cũ `0.98` nằm DƯỚI ngưỡng đó, nên **63,2% dải lấy mẫu sinh ra genome phá vỡ một
+/// test engine đang xanh**. Đo được ở Task 9b: genome hạng 1 của vòng search không ràng
+/// buộc (`scar_decay = 0.98017`) làm chính test ấy ĐỎ. Search không được phép đề cử điểm
+/// nằm ngoài miền khả thi — cùng nguyên tắc với bất biến ổn định Euler và hình nêm λ/κ ở
+/// trên, chỉ khác là bất biến này bị bỏ sót ở Task 8.
+///
+/// `0.9930` = ngưỡng `0.9923286` cộng biên an toàn, đủ để một scar 1.0 còn 0.1226 ở tick
+/// 299 (thay vì 0.1000 sát ngưỡng) và vẫn còn > 0.02 — tức không bị `SCAR_MIN_INTENSITY`
+/// cắt — tới tick 557.
+const SCAR_DECAY_ENGINE_FLOOR: f64 = 0.9930;
+const B_SCAR_DECAY: (f64, f64) = (SCAR_DECAY_ENGINE_FLOOR, 0.9995);
 
 const PSI_MAX: f64 = 2.5;
 
@@ -164,6 +183,8 @@ fn score_genome(genome: &KernelGenome, world_seeds: &[u64], ticks: u64) -> (f64,
         temporal_variance: 0.0,
         event_density: 0.0,
         phase_entropy: 0.0,
+        cascade_phase_entropy: 0.0,
+        cascade_phase_entropy_final: 0.0,
         collapsed_to_uniform: false,
         final_tick: 0,
     };
@@ -187,6 +208,100 @@ fn score_genome(genome: &KernelGenome, world_seeds: &[u64], ticks: u64) -> (f64,
     (total / world_seeds.len() as f64, last)
 }
 
+/// Điểm của `tests/heterogeneity.rs::test_zone_entropy_stays_heterogeneous_across_seeds`
+/// dưới một genome cho trước — sao lại ĐÚNG giao thức của test đó, không phải giao thức
+/// của `score_genome`: 10 seed (1..=10), `max_cascade = 4` (không phải 8), 2000 tick,
+/// variance entropy giữa 8 zone đo ở ĐÚNG tick cuối, ngưỡng 0.05.
+///
+/// Trả về `(số seed đạt, variance trung bình trên 10 seed,
+/// cascade_phase_entropy trung-bình-thời-gian, cascade_phase_entropy ở tick cuối)`.
+fn heterogeneity_score(genome: &KernelGenome, ticks: u64) -> (u32, f64, f64, f64) {
+    let mut passed = 0u32;
+    let mut var_sum = 0.0;
+    let mut cpe_mean_sum = 0.0;
+    let mut cpe_final_sum = 0.0;
+    let seeds: Vec<u64> = (1..=10).collect();
+
+    for &seed in &seeds {
+        let world = WorldConfig {
+            world_id: 1,
+            world_seed: Some(serde_json::json!(seed)),
+            genome: Some(genome.clone()),
+            ..Default::default()
+        };
+        let mut state = build_universe(8);
+        let mut cpe_sum = 0.0;
+        for _ in 0..ticks {
+            let idx = state.build_macro_index();
+            worldos_core::cascade::tick_with_cascade(&mut state, &world, 4, Some(&idx));
+            cpe_sum += worldos_core::quality::cascade_phase_shannon_entropy(&state);
+        }
+        let entropies: Vec<f64> = state.zones.iter().map(|z| z.state.entropy).collect();
+        let n = entropies.len() as f64;
+        let mean = entropies.iter().sum::<f64>() / n;
+        let v = entropies.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n;
+        if v > 0.05 {
+            passed += 1;
+        }
+        var_sum += v;
+        cpe_mean_sum += cpe_sum / ticks as f64;
+        cpe_final_sum += worldos_core::quality::cascade_phase_shannon_entropy(&state);
+    }
+
+    let k = seeds.len() as f64;
+    (passed, var_sum / k, cpe_mean_sum / k, cpe_final_sum / k)
+}
+
+/// Khoảng cách của `local_update::tests::test_equilibrium_depends_on_organisation` dưới
+/// một genome cho trước. Sao lại ĐÚNG fixture của test đó: MỘT zone, không láng giềng,
+/// `state.tick()` trần (không `tick_with_cascade`), entropy khởi điểm 0.3,
+/// `structured_mass` 80 (ordered) so với 20 (ragged), 2000 tick. Cần `ragged - ordered > 0.05`.
+fn organisation_gap(genome: &KernelGenome, ticks: u64) -> f64 {
+    let run = |structured: f64| -> f64 {
+        let world = WorldConfig {
+            world_id: 1,
+            genome: Some(genome.clone()),
+            ..Default::default()
+        };
+        let mut s = UniverseState::new(1);
+        let mut z = ZoneState::new(100.0);
+        z.structured_mass = structured;
+        z.entropy = 0.3;
+        z.population_proxy = 0.4;
+        z.update_material_stress();
+        s.zones.push(ZoneStateSerial { id: 0, state: z, neighbors: vec![] });
+        for _ in 0..ticks {
+            s.tick(&world, None);
+        }
+        s.zones[0].state.entropy
+    };
+    run(20.0) - run(80.0)
+}
+
+/// Bước 1 của Task 9b: ĐO trước khi sửa `objective()`.
+///
+/// In TSV ra stdout, một dòng mỗi trial, để trả lời bằng số ba câu hỏi của brief:
+/// phân bố thật của `event_density`, tương quan của nó với điểm heterogeneity, và tương
+/// quan của đa dạng `cascade_phase` với điểm heterogeneity.
+fn run_probe(trials: u64, ticks: u64, seed_count: u64, search_seed: u64) {
+    let world_seeds: Vec<u64> = (1..=seed_count).collect();
+    println!("trial\tj\tevent_density\tzone_diversity\ttemporal_variance\tphase_entropy\tcpe_mean\tcpe_final\thet_pass\thet_var\thet_cpe_mean\thet_cpe_final\torg_gap");
+
+    for trial in 0..trials {
+        let g = sample_genome(search_seed, trial);
+        let (j, q) = score_genome(&g, &world_seeds, ticks);
+        let (hp, hv, hcm, hcf) = heterogeneity_score(&g, ticks);
+        let og = organisation_gap(&g, ticks);
+        println!(
+            "{}\t{:.6}\t{:.3}\t{:.6}\t{:.8}\t{:.4}\t{:.6}\t{:.6}\t{}\t{:.6}\t{:.6}\t{:.6}\t{:.6}",
+            trial, j, q.event_density, q.zone_diversity, q.temporal_variance,
+            q.phase_entropy, q.cascade_phase_entropy, q.cascade_phase_entropy_final,
+            hp, hv, hcm, hcf, og
+        );
+        eprintln!("probe {}/{}", trial + 1, trials);
+    }
+}
+
 fn arg_value(name: &str, default: u64) -> u64 {
     let args: Vec<String> = std::env::args().collect();
     args.iter()
@@ -201,6 +316,11 @@ fn main() {
     let ticks = arg_value("--ticks", 2000);
     let seed_count = arg_value("--seeds", 3);
     let search_seed = arg_value("--search-seed", 20260806);
+
+    if std::env::args().any(|a| a == "--probe") {
+        run_probe(trials, ticks, seed_count, search_seed);
+        return;
+    }
 
     let world_seeds: Vec<u64> = (1..=seed_count).collect();
 
@@ -220,15 +340,16 @@ fn main() {
     rows.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
 
     println!("{{");
-    println!("  \"baseline\": {{ \"j\": {:.6}, \"zone_diversity\": {:.6}, \"temporal_variance\": {:.6}, \"event_density\": {:.3}, \"phase_entropy\": {:.4}, \"collapsed\": {} }},",
+    println!("  \"baseline\": {{ \"j\": {:.6}, \"zone_diversity\": {:.6}, \"temporal_variance\": {:.6}, \"event_density\": {:.3}, \"phase_entropy\": {:.4}, \"cascade_phase_entropy\": {:.6}, \"collapsed\": {} }},",
         baseline_j, baseline_q.zone_diversity, baseline_q.temporal_variance,
-        baseline_q.event_density, baseline_q.phase_entropy, baseline_q.collapsed_to_uniform);
+        baseline_q.event_density, baseline_q.phase_entropy, baseline_q.cascade_phase_entropy,
+        baseline_q.collapsed_to_uniform);
     println!("  \"trials\": [");
     for (i, (j, g, q)) in rows.iter().enumerate() {
         let comma = if i + 1 == rows.len() { "" } else { "," };
-        println!("    {{ \"j\": {:.6}, \"genome\": {}, \"zone_diversity\": {:.6}, \"temporal_variance\": {:.6}, \"event_density\": {:.3}, \"phase_entropy\": {:.4}, \"collapsed\": {} }}{}",
+        println!("    {{ \"j\": {:.6}, \"genome\": {}, \"zone_diversity\": {:.6}, \"temporal_variance\": {:.6}, \"event_density\": {:.3}, \"phase_entropy\": {:.4}, \"cascade_phase_entropy\": {:.6}, \"collapsed\": {} }}{}",
             j, serde_json::to_string(g).unwrap(), q.zone_diversity, q.temporal_variance,
-            q.event_density, q.phase_entropy, q.collapsed_to_uniform, comma);
+            q.event_density, q.phase_entropy, q.cascade_phase_entropy, q.collapsed_to_uniform, comma);
     }
     println!("  ]");
     println!("}}");
@@ -272,7 +393,32 @@ mod tests {
             );
             assert!((0.0..=1.0).contains(&g.param_spread), "spread {}", g.param_spread);
             assert!((0.98..=0.9995).contains(&g.myth_decay_per_tick), "myth {}", g.myth_decay_per_tick);
-            assert!((0.98..=0.9995).contains(&g.scar_decay_per_tick), "scar {}", g.scar_decay_per_tick);
+            // Literal, not `B_SCAR_DECAY.0` — an independent guard that fails if the
+            // constant drifts back below the engine invariant. See the test below.
+            assert!((0.993..=0.9995).contains(&g.scar_decay_per_tick), "scar {}", g.scar_decay_per_tick);
+        }
+    }
+
+    /// Bất biến TRÍ NHỚ: mọi genome lấy mẫu phải giữ được
+    /// `scar_ledger::tests::test_strong_scars_outlive_weak_ones` xanh.
+    ///
+    /// Điều kiện tái dựng ĐỘC LẬP ở đây từ chính phát biểu của test kia (scar 1.0, 299 lượt
+    /// tiêu tán, phải còn > 0.1) chứ không đọc `SCAR_DECAY_ENGINE_FLOOR` — nếu hằng đó bị
+    /// hạ xuống thì test này đỏ, đúng như mong muốn. Trước Task 9b cận dưới là 0.98 và
+    /// 63,2% dải lấy mẫu phá vỡ bất biến này mà không test nào bắt.
+    #[test]
+    fn test_sampled_scar_decay_keeps_strong_scars_in_living_memory() {
+        for trial in 0..500u64 {
+            let g = sample_genome(913, trial);
+            let remaining = g.scar_decay_per_tick.powi(299);
+            assert!(
+                remaining > 0.1,
+                "trial {}: scar_decay {} để scar cường độ 1.0 chỉ còn {} ở tick 299 (cần > 0.1) \
+                 — genome này làm scar_ledger::tests::test_strong_scars_outlive_weak_ones đỏ",
+                trial,
+                g.scar_decay_per_tick,
+                remaining
+            );
         }
     }
 

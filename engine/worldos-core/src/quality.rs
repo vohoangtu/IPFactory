@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use crate::cascade::{tick_with_cascade, SimEvent};
-use crate::types::{CivilizationPhase, UniverseState, WorldConfig};
+use crate::types::{CascadePhase, CivilizationPhase, UniverseState, WorldConfig};
 
 /// Số tick cuối dùng để phát hiện hội tụ về đồng nhất.
 const UNIFORMITY_WINDOW: u64 = 500;
@@ -27,6 +27,12 @@ pub struct TrajectoryQuality {
     pub event_density: f64,
     /// Entropy Shannon chuẩn hoá của phân bố CivilizationPhase, ∈ [0, 1].
     pub phase_entropy: f64,
+    /// Entropy Shannon chuẩn hoá của phân bố `CascadePhase` giữa các zone, TRUNG BÌNH
+    /// theo thời gian, ∈ [0, 1]. Xem `cascade_phase_shannon_entropy`.
+    pub cascade_phase_entropy: f64,
+    /// Cùng đại lượng nhưng đo ở ĐÚNG tick cuối. Giữ lại vì đây là thứ
+    /// `tests/heterogeneity.rs` thực sự đọc; xem task-9b-report.md Bước 1.
+    pub cascade_phase_entropy_final: f64,
     /// Quỹ đạo đã hội tụ về trạng thái đồng nhất chưa.
     pub collapsed_to_uniform: bool,
     pub final_tick: u64,
@@ -77,6 +83,58 @@ fn phase_shannon_entropy(state: &UniverseState) -> f64 {
     (h / 6f64.ln()).clamp(0.0, 1.0)
 }
 
+/// Entropy Shannon chuẩn hoá của phân bố `CascadePhase` giữa các zone, ∈ [0, 1].
+///
+/// Khác `phase_shannon_entropy` ở TRƯỜNG được đọc, và đó chính là điểm: hàm kia đọc
+/// `z.state.phase` (`CivilizationPhase`: Tribal/Agrarian/…), còn cơ chế sinh ra đa dạng
+/// entropy không gian là `z.state.cascade_phase` (`CascadePhase`: Normal/Famine/Riots/
+/// Collapse) — xem `tests/heterogeneity.rs` và task-9b-report.md.
+///
+/// `BTreeMap` chứ không `HashMap`, cùng lý do như `phase_shannon_entropy`: thứ tự duyệt
+/// phải do `Ord` của khoá quyết định, không do trạng thái hasher của tiến trình, nếu không
+/// phép cộng số thực bên dưới không tái lập bit-for-bit giữa hai lần chạy cùng seed.
+///
+/// # Đây là CHỈ SỐ CHẨN ĐOÁN, KHÔNG phải số hạng của `objective()` — và đó là kết luận đo được
+///
+/// Plan Task 9b giả thuyết rằng đa dạng `cascade_phase` là cơ chế sinh ra đa dạng entropy
+/// không gian, nên `J` cần một số hạng thưởng cho nó. Bước 1 của task đó đã đo giả thuyết
+/// này trên 2000 genome (2 search seed độc lập × 1000 trial) và **bác bỏ nó trên hai trục
+/// độc lập**:
+///
+/// 1. **Không phải chiều mới.** `cascade_phase_entropy` trung bình theo thời gian tương quan
+///    với `event_density` ở mức Pearson +0.984 / Spearman +0.995 (seed 20260806) và
+///    +0.983 / +0.994 (seed 777001). Nó KHÔNG mang thông tin nào ngoài `event_density` —
+///    thêm nó vào `J` gần như đúng bằng nới lỏng số hạng density, chỉ khác cái tên.
+/// 2. **Tương quan SAI DẤU với thứ nó lẽ ra phải thưởng.** Với điểm của
+///    `tests/heterogeneity.rs::test_zone_entropy_stays_heterogeneous_across_seeds`
+///    (số seed đạt trên 10): Pearson −0.178 / Spearman −0.122 (seed 1), −0.146 / −0.106
+///    (seed 2). Quan hệ thật là hình chuông ngược yếu — đỉnh ở cpe ∈ [0.014, 0.067], rơi về
+///    ~0.01 khi cpe > 0.44 — chứ không đơn điệu tăng.
+///
+/// Ngược lại, `phase_shannon_entropy` — trường mà chẩn đoán Task 9 gạt đi là "không liên
+/// quan" — lại là biến DỰ BÁO HẠNG MẠNH NHẤT của variance heterogeneity trong cả bộ đo
+/// (Spearman +0.691 / +0.656). Giữ hàm này ở đây để kết luận phủ định trên KIỂM CHỨNG LẠI
+/// được, không phải để dùng vào chấm điểm.
+pub fn cascade_phase_shannon_entropy(state: &UniverseState) -> f64 {
+    if state.zones.is_empty() {
+        return 0.0;
+    }
+    let mut counts: BTreeMap<CascadePhase, usize> = BTreeMap::new();
+    for z in &state.zones {
+        *counts.entry(z.state.cascade_phase).or_insert(0) += 1;
+    }
+    let n = state.zones.len() as f64;
+    let h: f64 = counts
+        .values()
+        .map(|&c| {
+            let p = c as f64 / n;
+            -p * p.ln()
+        })
+        .sum();
+    // Chuẩn hoá theo ln(4) — CascadePhase có đúng 4 biến thể.
+    (h / 4f64.ln()).clamp(0.0, 1.0)
+}
+
 fn is_cascade_or_shock(e: &SimEvent) -> bool {
     matches!(
         e,
@@ -98,11 +156,14 @@ pub fn measure(state: &mut UniverseState, world: &WorldConfig, ticks: u64) -> Tr
     let mut diversity_sum = 0.0;
     let mut tail_diversity: Vec<f64> = Vec::new();
     let mut per_zone_series: Vec<Vec<f64>> = vec![Vec::new(); zone_count];
+    let mut cascade_entropy_sum = 0.0;
 
     for t in 0..ticks {
         let idx = state.build_macro_index();
         let events = tick_with_cascade(state, world, 8, Some(&idx));
         event_count += events.iter().filter(|e| is_cascade_or_shock(e)).count() as u64;
+
+        cascade_entropy_sum += cascade_phase_shannon_entropy(state);
 
         let d = spatial_diversity(state);
         diversity_sum += d;
@@ -137,6 +198,8 @@ pub fn measure(state: &mut UniverseState, world: &WorldConfig, ticks: u64) -> Tr
             0.0
         },
         phase_entropy: phase_shannon_entropy(state),
+        cascade_phase_entropy: if ticks > 0 { cascade_entropy_sum / ticks as f64 } else { 0.0 },
+        cascade_phase_entropy_final: cascade_phase_shannon_entropy(state),
         collapsed_to_uniform: mean_tail < UNIFORMITY_EPSILON,
         final_tick: ticks,
     }
@@ -153,7 +216,11 @@ pub struct ObjectiveWeights {
     pub event_density: f64,
     pub phase_entropy: f64,
     pub uniformity_penalty: f64,
-    /// Số sự kiện mong muốn trên 1000 tick (~1 sự kiện mỗi 50 tick).
+    /// Số sự kiện mong muốn trên 1000 tick.
+    ///
+    /// KHÔNG có số hạng `cascade_phase_entropy` ở đây, dù plan Task 9b đề xuất một số hạng
+    /// như thế. Bước 1 của task đó ĐO và BÁC BỎ giả thuyết: xem ghi chú trên
+    /// `cascade_phase_shannon_entropy` và task-9b-report.md.
     pub target_event_density: f64,
 }
 
@@ -165,7 +232,31 @@ impl Default for ObjectiveWeights {
             event_density: 1.0,
             phase_entropy: 1.5,
             uniformity_penalty: 2.0,
-            target_event_density: 20.0,
+            // ĐO mà ra, không đặt tay. Giá trị cũ 20.0 là con số plan-author viết theo trực
+            // giác "~1 sự kiện mỗi 50 tick" và chưa từng được đối chiếu với thứ hệ thống
+            // thật sự sinh ra. Task 9b Bước 1 chấm 2000 genome (2 search seed độc lập ×
+            // 1000 trial, 8 zone × 2000 tick × 3 world seed mỗi trial) và đo dải
+            // `event_density` khả dĩ là [31.0, 3881.0], trung vị 474.2 — **0/2000 trial rơi
+            // xuống dưới 20.0**. Nghĩa là "phạt hai đầu" quanh 20.0 trên thực tế là phạt
+            // MỘT đầu: nó đơn điệu giảm trên toàn miền khả dĩ, tức chỉ nói "càng ít sự kiện
+            // càng tốt". Đó cũng là số hạng LỚN NHẤT của J (biên độ 4.80 trên 1000 trial, so
+            // với diversity 1.24, phase 0.87, temporal 2.20-nhưng-bão-hoà), nên gradient sai
+            // đó át phần còn lại — nghịch đảo của lỗi Task 7 (ở đó số hạng quá NHỎ để nghe thấy).
+            //
+            // 313.0 = trung bình NHÂN của phân bố đo được (2000 mẫu gộp). Kiểm chéo độc lập:
+            // tổng ba số hạng KHÔNG-density của J (diversity + temporal + phase) đạt đỉnh
+            // 3.509 tại bin ed_geo = 361 — trong vòng 15% của 313. Hai cách tính khác nhau,
+            // một thuần phân bố một thuần nội tại hàm mục tiêu, cùng chỉ vào dải 300–360.
+            //
+            // GIỮ ĐỐI XỨNG có chủ ý. Dữ liệu cho thấy phía DƯỚI target đã bị các số hạng khác
+            // phạt sẵn (tổng không-density rơi 3.51 → 1.11 khi ed đi từ 361 xuống 35, chủ yếu
+            // qua `temporal_variance`), còn phía TRÊN thì KHÔNG số hạng nào khác phạt (tổng đó
+            // phẳng ~3.3 tới tận ed = 2932). Bất đối xứng hoá số hạng này sẽ đếm hai lần phía
+            // dưới; sự bất đối xứng cần thiết đã do các số hạng khác cung cấp.
+            //
+            // Cảnh báo: hằng này là tính chất của KHÔNG GIAN SEARCH đo được ở `bin/calibrate`,
+            // không phải hằng số vật lý. Đổi cận trong `sample_genome` thì phải đo lại.
+            target_event_density: 313.0,
         }
     }
 }
@@ -175,7 +266,7 @@ impl Default for ObjectiveWeights {
 /// Yêu cầu trước (không kiểm tra ở release để giữ hot path rẻ): `q.event_density > -1.0`
 /// và `w.target_event_density > -1.0`, nếu không `ratio.ln()` bên dưới cho `ln(0)` hoặc NaN.
 /// `measure()` không bao giờ tạo `event_density < 0` và `Default` cho `target_event_density =
-/// 20.0`, nên điều kiện này luôn đúng với đường đi hiện có — ghi lại ở đây để BẤT KỲ constructor
+/// 313.0`, nên điều kiện này luôn đúng với đường đi hiện có — ghi lại ở đây để BẤT KỲ constructor
 /// nào tạo `ObjectiveWeights`/`TrajectoryQuality` thủ công sau này (vd. bin/calibrate.rs) vẫn
 /// giữ đúng nó.
 pub fn objective(q: &TrajectoryQuality, w: &ObjectiveWeights) -> f64 {
@@ -249,6 +340,10 @@ mod tests {
         // phase_entropy sums over a CivilizationPhase-keyed map; a HashMap here would let
         // hasher-seeded iteration order flip a low-order bit between runs. BTreeMap fixes it.
         assert_eq!(qa.phase_entropy, qb.phase_entropy);
+        // Same argument, same fix, for the CascadePhase-keyed map — and this one accumulates
+        // over every tick, so a single reordered add would compound.
+        assert_eq!(qa.cascade_phase_entropy, qb.cascade_phase_entropy);
+        assert_eq!(qa.cascade_phase_entropy_final, qb.cascade_phase_entropy_final);
     }
 
     #[test]
@@ -310,6 +405,48 @@ mod tests {
         );
     }
 
+    /// `cascade_phase_shannon_entropy` phải ĐỌC ĐÚNG `cascade_phase`, không phải `phase`.
+    ///
+    /// Đây là điểm khác biệt duy nhất giữa nó và `phase_shannon_entropy`, nên test đặt hai
+    /// trường LỆCH NHAU: mọi zone cùng `CivilizationPhase` (mặc định Tribal) nhưng
+    /// `cascade_phase` chia đôi Normal/Collapse. Nếu hàm đọc nhầm trường thì nó trả 0.
+    #[test]
+    fn test_cascade_phase_entropy_reads_cascade_phase_not_civilization_phase() {
+        use crate::types::CascadePhase;
+        let (mut s, _) = ring(4, 1);
+        for (i, z) in s.zones.iter_mut().enumerate() {
+            z.state.cascade_phase = if i % 2 == 0 { CascadePhase::Normal } else { CascadePhase::Collapse };
+        }
+        // 2 pha đều nhau trên 4 zone: H = ln(2); chuẩn hoá theo ln(4) → đúng 0.5.
+        let h = cascade_phase_shannon_entropy(&s);
+        assert!((h - 0.5).abs() < 1e-12, "chia đôi Normal/Collapse phải cho 0.5, đo {}", h);
+        // Cùng trạng thái đó, phase_shannon_entropy phải là 0 — mọi zone vẫn cùng
+        // CivilizationPhase. Nếu hai số bằng nhau thì một trong hai hàm đọc nhầm trường.
+        assert_eq!(phase_shannon_entropy(&s), 0.0);
+    }
+
+    /// Mọi zone cùng một `CascadePhase` → entropy 0; và giá trị luôn ∈ [0, 1].
+    #[test]
+    fn test_cascade_phase_entropy_is_zero_when_uniform_and_bounded() {
+        let (mut s, w) = ring(6, 13);
+        assert_eq!(
+            cascade_phase_shannon_entropy(&s),
+            0.0,
+            "trạng thái khởi tạo mọi zone đều Normal nên entropy phải là 0"
+        );
+        let q = measure(&mut s, &w, 400);
+        assert!(
+            (0.0..=1.0).contains(&q.cascade_phase_entropy),
+            "cascade_phase_entropy = {}",
+            q.cascade_phase_entropy
+        );
+        assert!(
+            (0.0..=1.0).contains(&q.cascade_phase_entropy_final),
+            "cascade_phase_entropy_final = {}",
+            q.cascade_phase_entropy_final
+        );
+    }
+
     /// Entropy Shannon = 0 khi mọi zone cùng một pha.
     #[test]
     fn test_phase_entropy_is_zero_when_all_zones_share_a_phase() {
@@ -320,11 +457,25 @@ mod tests {
     }
 
     fn q(diversity: f64, temporal: f64, events: f64, phase: f64, collapsed: bool) -> TrajectoryQuality {
+        qc(diversity, temporal, events, phase, 0.0, collapsed)
+    }
+
+    /// Cùng `q()` nhưng đặt được `cascade_phase_entropy` — dùng cho các test của số hạng mới.
+    fn qc(
+        diversity: f64,
+        temporal: f64,
+        events: f64,
+        phase: f64,
+        cascade_phase: f64,
+        collapsed: bool,
+    ) -> TrajectoryQuality {
         TrajectoryQuality {
             zone_diversity: diversity,
             temporal_variance: temporal,
             event_density: events,
             phase_entropy: phase,
+            cascade_phase_entropy: cascade_phase,
+            cascade_phase_entropy_final: cascade_phase,
             collapsed_to_uniform: collapsed,
             final_tick: 2000,
         }
@@ -369,14 +520,61 @@ mod tests {
     }
 
     /// Mật độ sự kiện bị phạt hai đầu: quá ít và quá nhiều đều tệ hơn mục tiêu.
+    ///
+    /// Dùng BIÊN ĐỘ ĐO ĐƯỢC chứ không phải số tượng trưng, theo bài học Task 7. Bản trước
+    /// dùng `too_few = 0.0` và `too_many = 300.0`; Task 9b Bước 1 đo trên 2000 genome và
+    /// thấy `event_density` khả dĩ nằm trong `[31.0, 3881.0]` — nên `0.0` là một đầu vào hệ
+    /// KHÔNG BAO GIỜ sinh ra, và `300.0` nằm gần như đúng ở target mới. Nói cách khác test cũ
+    /// chứng minh tính hai đầu ở một chế độ hư cấu, giống hệt cách test `temporal` của Task 7
+    /// chứng minh số hạng đó "cắn" ở biên độ gấp 100–200 lần thực tế. Ở đây dùng đúng cực
+    /// tiểu và cực đại đo được.
     #[test]
     fn test_event_density_is_penalised_on_both_sides() {
+        const MEASURED_MIN: f64 = 31.0;
+        const MEASURED_MAX: f64 = 3881.0;
         let w = ObjectiveWeights::default();
         let at_target = objective(&q(0.05, 0.01, w.target_event_density, 0.5, false), &w);
-        let too_few = objective(&q(0.05, 0.01, 0.0, 0.5, false), &w);
-        let too_many = objective(&q(0.05, 0.01, 300.0, 0.5, false), &w);
-        assert!(at_target > too_few, "quá ít sự kiện phải bị phạt");
-        assert!(at_target > too_many, "quá nhiều sự kiện phải bị phạt");
+        let too_few = objective(&q(0.05, 0.01, MEASURED_MIN, 0.5, false), &w);
+        let too_many = objective(&q(0.05, 0.01, MEASURED_MAX, 0.5, false), &w);
+        assert!(at_target > too_few, "quá ít sự kiện phải bị phạt: {} vs {}", at_target, too_few);
+        assert!(at_target > too_many, "quá nhiều sự kiện phải bị phạt: {} vs {}", at_target, too_many);
+    }
+
+    /// Target phải nằm TRONG dải `event_density` mà hệ thật sự sinh ra.
+    ///
+    /// Đây là bite-check đứng riêng cho việc đổi hằng: nó ĐỎ nếu ai đó quay
+    /// `target_event_density` về 20.0 (hoặc bất cứ giá trị nào ngoài dải đo được), vì lúc đó
+    /// "phạt hai đầu" lại thành đơn điệu trên toàn miền khả dĩ — chính khiếm khuyết Task 9b
+    /// sửa. Test trên (`..._penalised_on_both_sides`) KHÔNG bắt được điều đó: với
+    /// `target = 20.0` nó vẫn XANH một cách rỗng, vì cả `31.0` lẫn `3881.0` đều nằm cùng
+    /// một phía của 20.0 nên cả hai đều bị phạt nặng hơn điểm `ed = 20.0` — mà `ed = 20.0`
+    /// là một trạng thái hệ không bao giờ đạt tới. Cần cả hai test.
+    ///
+    /// Dải `[31.0, 3881.0]` đo ở Task 9b Bước 1: 2 search seed độc lập × 1000 trial, cả hai
+    /// cho cùng cực tiểu 31.0 (cực đại 3881.0 / 3777.0 — lấy cái lớn hơn).
+    #[test]
+    fn test_target_event_density_lies_inside_the_measured_range() {
+        const MEASURED_MIN: f64 = 31.0;
+        const MEASURED_MAX: f64 = 3881.0;
+        let w = ObjectiveWeights::default();
+        assert!(
+            w.target_event_density > MEASURED_MIN && w.target_event_density < MEASURED_MAX,
+            "target_event_density = {} nằm NGOÀI dải khả dĩ đo được [{}, {}] — phạt hai đầu \
+             trở thành phạt một đầu trên toàn không gian search",
+            w.target_event_density,
+            MEASURED_MIN,
+            MEASURED_MAX
+        );
+        // Và phải đủ xa hai biên để cả hai nhánh thật sự có gradient: ít nhất 1 nửa đơn vị
+        // log tới mỗi biên (đo được: ln(314/32) = 2.28, ln(3882/314) = 2.51).
+        let to_low = ((w.target_event_density + 1.0) / (MEASURED_MIN + 1.0)).ln();
+        let to_high = ((MEASURED_MAX + 1.0) / (w.target_event_density + 1.0)).ln();
+        assert!(
+            to_low > 0.5 && to_high > 0.5,
+            "target quá sát một biên: log-khoảng cách xuống {:.3}, lên {:.3}",
+            to_low,
+            to_high
+        );
     }
 
     #[test]

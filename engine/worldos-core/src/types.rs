@@ -192,11 +192,18 @@ fn default_scar_decay() -> Fix {
 }
 
 impl Default for KernelGenome {
-    /// Hiệu chuẩn bằng `bin/calibrate` ngày 2026-08-06: hạng 1/200 trial × 3 seed ×
-    /// 2000 tick, J = 1.463870 so với baseline (genome tay trước đó) J = 1.033624 —
-    /// cải thiện +41.6%. Xem
-    /// docs/superpowers/specs/2026-08-06-genome-calibration-results.md để biết bảng
-    /// đầy đủ 5 genome tốt nhất, quality metrics, và lý do chọn.
+    /// Hiệu chuẩn LẠI ở Task 9b (2026-08-06) sau khi sửa hai khiếm khuyết của vòng Task 9:
+    /// `objective()` có `target_event_density = 20.0` nằm dưới TOÀN BỘ dải khả dĩ đo được
+    /// `[31, 3881]` (nên "phạt hai đầu" thực chất là phạt một đầu), và `bin/calibrate` lấy
+    /// mẫu `scar_decay_per_tick` xuống tới 0.98 — dưới bất biến trí nhớ mà
+    /// `scar_ledger::tests::test_strong_scars_outlive_weak_ones` đã khẳng định từ trước.
+    ///
+    /// Hạng 1/1000 trial × 3 seed × 2000 tick dưới hàm mục tiêu đã sửa: **J = 3.713221** so
+    /// với genome Task 9 chấm bằng CÙNG hàm mục tiêu đó, **J = 0.842714**. Cùng một genome
+    /// thắng ở cả hai vòng 200 và 1000 trial. Lưu ý: con số J này KHÔNG so được với J của
+    /// Task 9 (1.463870) — thang của hàm mục tiêu đã đổi; chỉ so được trong cùng một vòng.
+    ///
+    /// Xem docs/superpowers/specs/2026-08-06-genome-calibration-results.md.
     ///
     /// `param_spread`, `myth_decay_per_tick`, `scar_decay_per_tick` KHÔNG còn bằng
     /// hằng số chúng từng thay thế (`default_param_spread()` v.v. bên dưới) — đó là
@@ -206,16 +213,16 @@ impl Default for KernelGenome {
     /// quan tới việc vũ trụ MỚI khởi tạo bằng giá trị nào.
     fn default() -> Self {
         Self {
-            diffusion_rate: 0.009175294225266074,
-            entropy_coefficient: 1.8089468600656422,
-            mutation_rate: 0.27814293630741943,
-            attractor_gravity: 2.578022185522073,
-            complexity_bonus: 0.1034788822503393,
-            entropy_sink_rate: 0.022781002717350465,
-            entropy_order_coupling: 3.5670404511065126,
-            param_spread: 0.3776987784130651,
-            myth_decay_per_tick: 0.9941942613670013,
-            scar_decay_per_tick: 0.9934446445101702,
+            diffusion_rate: 0.007502435500062972,
+            entropy_coefficient: 1.8127075739240304,
+            mutation_rate: 0.02934905167352998,
+            attractor_gravity: 1.5659595174906036,
+            complexity_bonus: 1.2935979652903693,
+            entropy_sink_rate: 0.030719800418673737,
+            entropy_order_coupling: 2.3390024979827944,
+            param_spread: 0.8649165706270756,
+            myth_decay_per_tick: 0.9959050654845132,
+            scar_decay_per_tick: 0.9930560938647486,
         }
     }
 }
@@ -314,7 +321,11 @@ pub struct CivilizationFields {
 }
 
 /// Cascade phase per zone: pressure above threshold advances Normal → Famine → Riots → Collapse.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+///
+/// `PartialOrd`/`Ord` derive theo thứ tự khai báo (Normal < Famine < Riots < Collapse) —
+/// đúng thứ tự leo thang, và là thứ `BTreeMap` trong `quality::cascade_phase_shannon_entropy`
+/// dùng để cố định thứ tự duyệt (xem ghi chú determinism ở đó).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CascadePhase {
     #[default]
@@ -912,10 +923,12 @@ mod tests {
 mod genome_tests {
     use super::*;
 
-    /// Task 9 hiệu chuẩn: `param_spread`, `myth_decay_per_tick`, `scar_decay_per_tick`
+    /// Task 9b hiệu chuẩn lại (giá trị dưới đây là của vòng 9b, không phải vòng 9):
+    /// `param_spread`, `myth_decay_per_tick`, `scar_decay_per_tick`
     /// của genome mặc định KHÔNG còn bằng hằng chúng từng thay thế — search 10 chiều
-    /// (`bin/calibrate`) tìm ra bộ giá trị điểm J cao hơn hẳn (+41.6% so với genome tay
-    /// cũ). `default_param_spread()`/`default_myth_decay()`/`default_scar_decay()` vẫn
+    /// (`bin/calibrate`) tìm ra bộ giá trị điểm J cao hơn hẳn (J = 3.713221 so với
+    /// 0.842714 của genome Task 9, chấm bằng cùng hàm mục tiêu đã sửa ở Task 9b).
+    /// `default_param_spread()`/`default_myth_decay()`/`default_scar_decay()` vẫn
     /// trả đúng hằng cũ — chúng phục vụ deserialize state_vector CŨ (thiếu 5 khoá P2),
     /// không phục vụ `KernelGenome::default()` nữa. Test này giờ PIN giá trị đã hiệu
     /// chuẩn, và cố ý khẳng định nó LỆCH khỏi các hàm `default_*()`.
@@ -924,9 +937,9 @@ mod genome_tests {
     #[test]
     fn test_new_dimensions_default_to_the_calibrated_values() {
         let g = KernelGenome::default();
-        assert_eq!(g.param_spread, 0.3776987784130651);
-        assert_eq!(g.myth_decay_per_tick, 0.9941942613670013);
-        assert_eq!(g.scar_decay_per_tick, 0.9934446445101702);
+        assert_eq!(g.param_spread, 0.8649165706270756);
+        assert_eq!(g.myth_decay_per_tick, 0.9959050654845132);
+        assert_eq!(g.scar_decay_per_tick, 0.9930560938647486);
         assert_ne!(
             g.param_spread,
             default_param_spread(),
@@ -934,16 +947,16 @@ mod genome_tests {
         );
     }
 
-    /// Mặc định của sink là genome thắng cuộc của search Task 9, không phải trọng tâm
+    /// Mặc định của sink là genome thắng cuộc của search Task 9b, không phải trọng tâm
     /// cửa sổ đo ở Task 4 nữa (Task 4 chỉ cấp CẬN cho search, không cấp giá trị mặc định).
     ///
-    /// `(0.022781002717350465, 3.5670404511065126)` — hạng 1/200 trial, xem
+    /// `(0.030719800418673737, 2.3390024979827944)` — hạng 1/1000 trial, xem
     /// docs/superpowers/specs/2026-08-06-genome-calibration-results.md.
     #[test]
     fn test_entropy_sink_defaults_to_the_calibrated_genome() {
         let g = KernelGenome::default();
-        assert_eq!(g.entropy_sink_rate, 0.022781002717350465);
-        assert_eq!(g.entropy_order_coupling, 3.5670404511065126);
+        assert_eq!(g.entropy_sink_rate, 0.030719800418673737);
+        assert_eq!(g.entropy_order_coupling, 2.3390024979827944);
         // λ_base phải lớn hơn drift, nếu không cân bằng drift/λ nằm trên 1.0 và
         // zone lại ghim trần — đó là điều kiện nội của dạng hàm này.
         assert!(

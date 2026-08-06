@@ -26,16 +26,16 @@ class KernelMutationService
      * Xem docs/superpowers/specs/2026-08-06-genome-calibration-results.md.
      */
     public const DEFAULT_GENOME = [
-        'diffusion_rate' => 0.009175294225266074,      // Tốc độ lan truyền các trường (Beta)
-        'entropy_coefficient' => 1.8089468600656422,   // Hệ số sinh entropy (Ec)
-        'mutation_rate' => 0.27814293630741943,        // Tỉ lệ đột biến của genome này (Mu)
-        'attractor_gravity' => 2.578022185522073,      // Sức hút của các Attractor Fields
-        'complexity_bonus' => 0.1034788822503393,      // Hệ số thưởng cho tri thức/văn minh
-        'entropy_sink_rate' => 0.022781002717350465,      // λ_base — tốc độ sink entropy vô điều kiện
-        'entropy_order_coupling' => 3.5670404511065126,   // κ — mức tổ chức của zone khuếch đại sink
-        'param_spread' => 0.3776987784130651,              // Biên độ biến thiên tham số theo vùng
-        'myth_decay_per_tick' => 0.9941942613670013,        // Tốc độ suy giảm huyền thoại mỗi tick
-        'scar_decay_per_tick' => 0.9934446445101702,        // Tốc độ suy giảm vết sẹo mỗi tick
+        'diffusion_rate' => 0.007502435500062972,      // Tốc độ lan truyền các trường (Beta)
+        'entropy_coefficient' => 1.8127075739240304,   // Hệ số sinh entropy (Ec)
+        'mutation_rate' => 0.02934905167352998,        // Tỉ lệ đột biến của genome này (Mu)
+        'attractor_gravity' => 1.5659595174906036,      // Sức hút của các Attractor Fields
+        'complexity_bonus' => 1.2935979652903693,      // Hệ số thưởng cho tri thức/văn minh
+        'entropy_sink_rate' => 0.030719800418673737,      // λ_base — tốc độ sink entropy vô điều kiện
+        'entropy_order_coupling' => 2.3390024979827944,   // κ — mức tổ chức của zone khuếch đại sink
+        'param_spread' => 0.8649165706270756,              // Biên độ biến thiên tham số theo vùng
+        'myth_decay_per_tick' => 0.9959050654845132,        // Tốc độ suy giảm huyền thoại mỗi tick
+        'scar_decay_per_tick' => 0.9930560938647486,        // Tốc độ suy giảm vết sẹo mỗi tick
     ];
 
     /**

@@ -347,18 +347,28 @@ mod tests {
     /// Nguyên nhân CŨ đã hết: κ (`entropy_order_coupling`) làm λ phụ thuộc `order`,
     /// nên hai zone tổ chức khác nhau KHÔNG còn hội tụ về cùng một số nữa. Nhưng
     /// khoảng cách vẫn chưa đủ 0.05 — xem `#[ignore]`.
-    #[ignore = "Chưa đạt, nhưng đã hết bão hoà. Trước Task 5 hai zone cho ra hai số \
-                GIỐNG HỆT nhau tới chữ số thứ 16 (0.9999963842731152 vs \
-                0.9999963842731152 — đo lại được bằng bite-check); sau Task 5 chúng tách \
-                thật: ragged 0.1422 vs ordered 0.1064, gap 0.0358 — cần > 0.05. \
-                Nguyên nhân còn lại: `order = clamp(structured/base, 0, 1)` HỘI TỤ về \
-                cùng một điểm bất kể structured_mass khởi đầu (80 hay 20), vì bước tổ \
-                chức đẩy structured lên tới ~99% base_mass ở H thấp. Hai zone chỉ khác \
-                nhau ở quỹ đạo quá độ, không ở điểm cân bằng. Cái clamp chặn được loop \
-                gain (đó là mục đích của nó, và nó hoạt động) nhưng cũng chính nó làm κ \
-                mất tác dụng phân biệt khi mọi zone đều bão hoà order. Muốn tách được ở \
-                trạng thái dừng thì phải đụng vào chính động lực học của structured_mass \
-                (extraction_rate/decay) — ngoài phạm vi Task 5, thuộc Task 8."]
+    #[ignore = "Chưa đạt, và ĐÃ TỆ ĐI với genome mặc định Task 9b: ragged 0.2848724648920361 \
+                vs ordered 0.284335197842051, gap = 0.000537 — cần > 0.05. Lịch sử: 0.0358 \
+                trước hiệu chuẩn (Task 5), 0.0174 sau Task 9, 0.000537 sau Task 9b. Đây là \
+                một BƯỚC LÙI thật, được báo cáo chứ không giấu. \
+                \
+                KHÁC với `heterogeneity::test_zone_entropy_stays_heterogeneous_across_seeds`, \
+                tiêu chí này VỚI TỚI ĐƯỢC bằng genome: Task 9b Bước 1 đo đúng fixture này \
+                trên 1000 genome lấy mẫu và thấy 40/1000 (4,0%) vượt 0.05, cao nhất 0.13823. \
+                Cụ thể hơn, genome HẠNG 4 của chính vòng search đã chốt (J = 3.477500 so với \
+                3.713221 của genome được chọn, tức thấp hơn 6,3%) cho gap = 0.05115 và làm \
+                test này XANH — đã chạy thật để xác nhận, không phải suy luận. \
+                \
+                Vì sao vẫn chọn hạng 1: đổi sang hạng 4 là chọn genome theo một tiêu chí \
+                NGOÀI hàm mục tiêu vừa được hiệu chuẩn, để vượt ngưỡng với biên chỉ 2,3%, \
+                trong khi hạng 4 lại kém hơn ở tiêu chí không gian (1/10 so với 3/10). Ghi \
+                chú dưới đây vẫn đúng và vẫn là gốc rễ: `order = clamp(structured/base, 0, 1)` \
+                hội tụ về cùng một điểm bất kể structured_mass khởi đầu, nên hai zone chỉ \
+                khác nhau ở quỹ đạo quá độ. Một lần xanh nhờ trúng genome sẽ đỏ lại ở lần \
+                đổi động lực học kế tiếp. Muốn tách thật ở trạng thái dừng thì phải đụng vào \
+                động lực học của chính `structured_mass` (extraction_rate/decay). \
+                NGƯỠNG 0.05 GIỮ NGUYÊN. Quyết định chọn hạng 1 hay hạng 4 thuộc về chủ dự án \
+                — xem task-9b-report.md, mục 'Sự căng thẳng hạng 1 / hạng 4'."]
     #[test]
     fn test_equilibrium_depends_on_organisation() {
         let ordered = run_ticks(80.0, 2000);

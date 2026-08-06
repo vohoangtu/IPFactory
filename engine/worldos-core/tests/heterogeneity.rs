@@ -50,19 +50,28 @@ fn ring_state() -> UniverseState {
 /// ở mặc định mới nó ngồi trong dải 0.02–0.37 và variance khác 0 thật sự (trước là
 /// đúng bằng 0 trên cả 10 seed). Nhưng ngưỡng 0.05 vẫn chưa với tới, vì lý do MỚI
 /// và khác hẳn — xem `#[ignore]` dưới đây.
-#[ignore = "Chưa đạt, nhưng KHÔNG còn vì bão hoà. Sau khi cài sink: 1/10 seed (cần 8), \
-            variance trung bình 0.0074 thay vì đúng 0. Đã QUÉT 56 ô (λ_base ∈ \
-            [0.004, 0.021] × κ ∈ [0, 10]) trên chính probe này, 10 seed mỗi ô: KHÔNG ô \
-            nào đạt quá 1/10, variance trung bình cao nhất là 0.0115 tại (0.021, 3.0) — \
-            thấp hơn ngưỡng 0.05 khoảng 4 lần. Nghĩa là tiêu chí này KHÔNG với tới được \
-            bằng cách chỉnh riêng hai tham số sink; nó không phải chuyện dò hệ số. \
-            Cơ chế đo được: variance > 0.05 đòi độ lệch chuẩn > 0.224 giữa 8 zone, mà \
-            H* = drift/λ với λ_base tản [0.5x, 1.5x] chỉ cho dải H* rộng ~0.04 ở mặc \
-            định. Seed duy nhất vượt ngưỡng (seed 1: var=0.058) vượt được là vì các zone \
-            rơi vào cascade_phase KHÁC NHAU (Normal/Famine/Collapse/Riots) — tức nguồn \
-            đa dạng thật là phân nhánh pha, không phải độ tản của λ_base. Việc mở rộng \
-            này thuộc Task 8 (search 10 chiều: param_spread, diffusion_rate và các \
-            ngưỡng pha cùng vào), không phải Task 5."]
+#[ignore = "Chưa đạt: 3/10 seed (cần >= 8) với genome mặc định Task 9b — TỐT LÊN so với \
+            0/10 sau Task 9 và 1/10 trước hiệu chuẩn, nhưng vẫn không tới. Seed đạt: \
+            2 (var=0.1257), 3 (var=0.0688), 5 (var=0.1435). \
+            \
+            LÝ DO CÁCH LY GIỜ ĐÃ KHÁC HẲN, và nó là kết luận ĐO ĐƯỢC chứ không phải phỏng \
+            đoán: tiêu chí này KHÔNG VỚI TỚI ĐƯỢC bằng cách chọn genome, bất kể hàm mục \
+            tiêu là gì. Task 9b Bước 1 chấm ĐÚNG probe này (10 seed × 2000 tick × 8 zone) \
+            cho 2000 genome lấy mẫu từ toàn bộ không gian search 10 chiều — 2 search seed \
+            độc lập × 1000 trial. Trần đo được: 4/10 (seed 20260806) và 5/10 (seed 777001). \
+            Số trial đạt >= 8/10: KHÔNG CÓ. Số trial có variance trung bình 10 seed vượt \
+            0.05: 1/2000, và nó chỉ đạt 0.050092. Tức ngay cả một hàm mục tiêu tối ưu \
+            TRỰC TIẾP chính chỉ số này cũng chỉ tới 4-5/10. \
+            \
+            Giả thuyết 'phân nhánh cascade_phase là cơ chế thiếu' — cơ sở của Task 9b — ĐÃ \
+            BỊ BÁC BỎ bằng số trên cùng bộ dữ liệu: đa dạng cascade_phase tương quan ÂM với \
+            điểm ở đây (Spearman -0.122 / -0.106 trên hai search seed) và trùng 0.984 \
+            Pearson với event_density, tức không phải chiều độc lập. Xem ghi chú trên \
+            `quality::cascade_phase_shannon_entropy` và task-9b-report.md. \
+            \
+            Muốn đạt thì phải đụng vào chính ĐỘNG LỰC HỌC (cường độ khuếch tán so với \
+            nguồn phân hoá, hoặc bước tổ chức), không phải vào genome hay vào J. \
+            NGƯỠNG 0.05 GIỮ NGUYÊN theo quyết định của chủ dự án."]
 #[test]
 fn test_zone_entropy_stays_heterogeneous_across_seeds() {
     let mut passed = 0;

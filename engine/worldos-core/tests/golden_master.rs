@@ -122,7 +122,21 @@ fn test_golden_master_hash_is_pinned() {
     // thắng cuộc của search 10 chiều (`bin/calibrate`, 200 trial × 3 seed × 2000 tick,
     // J = 1.463870 so với baseline J = 1.033624, +41.6%). Cả 10 chiều đổi cùng lúc — xem
     // docs/superpowers/specs/2026-08-06-genome-calibration-results.md để biết bảng đầy đủ.
-    const EXPECTED_HASH: u64 = 13556804797699116348;
+    //
+    // Re-baseline P2 Task 9b: hiệu chuẩn LẠI sau khi sửa hai khiếm khuyết của vòng Task 9.
+    // (1) `objective()` đặt `target_event_density = 20.0` trong khi dải `event_density` khả
+    // dĩ đo được trên 2000 genome là [31, 3881] — 0/2000 trial rơi xuống dưới 20, nên "phạt
+    // hai đầu" thực chất đơn điệu giảm trên toàn miền và, vì là số hạng lớn nhất của J
+    // (biên độ 4.80 so với 1.24/0.87 của hai số hạng kia), nó át phần còn lại. Target giờ
+    // là 313.0 — trung bình nhân của phân bố đo được. (2) `bin/calibrate` lấy mẫu
+    // `scar_decay_per_tick` từ 0.98, dưới bất biến trí nhớ mà
+    // `scar_ledger::tests::test_strong_scars_outlive_weak_ones` đã khẳng định (cần
+    // `d^299 > 0.1`, tức `d > 0.99233`); cận dưới giờ là 0.9930.
+    // `KernelGenome::default()` đổi cả 10 chiều sang genome hạng 1/1000 trial dưới hàm mục
+    // tiêu đã sửa (J = 3.713221 so với 0.842714 của genome Task 9 chấm bằng CÙNG hàm đó).
+    // Mặc định genome thay đổi ⇒ fixture này (không mang genome tường minh, nên rơi về
+    // `unwrap_or_default()` ở local_update/diffusion/cascade) đổi động lực học từ tick 0.
+    const EXPECTED_HASH: u64 = 18441526644796869125;
 
     let actual = hash_state(&state);
     assert_eq!(
