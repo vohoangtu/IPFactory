@@ -37,4 +37,6 @@ export const qk = {
   loomTask: (taskId: string) => ['loom', 'task', taskId] as const,
   snapshots: (id: number) => ['universes', id, 'snapshots'] as const,
   forks: (id: number) => ['universes', id, 'forks'] as const,
+  genomeComparison: (id: number, against: number | null = null) =>
+    ['universes', id, 'genome-comparison', against ?? 'default'] as const,
 } as const;
