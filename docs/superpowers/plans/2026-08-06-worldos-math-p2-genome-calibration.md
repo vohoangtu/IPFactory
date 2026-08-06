@@ -86,7 +86,9 @@ phải độc lập từng cái. Task 8 có test riêng cho việc này.
 - `engine/worldos-core/src/systems/local_update.rs:59-61` — gọi `entropy_balance`, **bỏ sàn cứng**
 - `engine/worldos-core/src/scar_ledger.rs:22,45` — `SCAR_DECAY_PER_TICK`/`MYTH_DECAY_PER_TICK` từ genome
 - `engine/worldos-core/Cargo.toml` — `[[bin]] calibrate`
-- `engine/worldos-core/tests/golden_master.rs` — re-baseline **đúng 2 lần** (Task 5, Task 9)
+- `engine/worldos-core/tests/golden_master.rs` — re-baseline **đúng 4 lần** (Task 5, Task 9,
+  Task 9b, Task 9b fix round 1). Kế hoạch viết "2 lần"; sửa ở vòng review cuối — xem bảng lý do
+  từng lần trong §Điều kiện đạt ở cuối tài liệu.
 
 **Sửa (hợp đồng):**
 - `engine/proto/worldos/simulation.proto:70-76` — `KernelGenome` +5 field number
@@ -2469,7 +2471,22 @@ incus exec ipfactory -- sh -c 'cd /work/frontend && npm run check 2>&1 | tail -5
 - [ ] PHP: **không hồi quy** so với mốc đầu phiên (333 pass / 25 fail / 94 skip — 25 fail là nợ có
       sẵn từ Session 15; `IntelligenceExplosionTest` là flake ~1/5, được phép)
 - [ ] FE: `npm run check` sạch, suite tăng đúng số test mới
-- [ ] Golden master re-baseline **đúng 2 lần** (Task 5 và Task 9), mỗi lần có lý do trong commit
+- [ ] Golden master re-baseline **đúng 4 lần**, mỗi lần có lý do trong commit
+      — **SỬA ĐỔI của vòng review cuối** (cùng kiểu với dòng "workspace 0 ignored" đã sửa ở
+      Task 5). Kế hoạch viết "đúng 2 lần (Task 5 và Task 9)" vì nó giả định hiệu chuẩn chạy
+      MỘT vòng. Thực tế chạy ba, mỗi lần vì một khiếm khuyết ĐO ĐƯỢC của vòng trước:
+
+      | Commit | Hash sau rebaseline | Lý do |
+      |---|---|---|
+      | `743d870` (Task 5) | `11869452112373297537` | bật sink entropy — thay đổi động lực học đầu tiên, đúng như kế hoạch dự kiến |
+      | `4decc41` (Task 9) | `13556804797699116348` | nhận genome đã hiệu chuẩn vòng 1, đúng như kế hoạch dự kiến |
+      | `b79cc9a` (Task 9b) | `18441526644796869125` | `target_event_density = 20.0` nằm DƯỚI toàn bộ dải khả dĩ `[31, 3881]`, nên "phạt hai đầu" thực chất đơn điệu một đầu trên toàn miền — hàm mục tiêu sai thì genome vòng 1 sai |
+      | `6452109` (Task 9b fix round 1) | `3536483372854442860` | cận lấy mẫu của hai chiều tiêu tán vi phạm bất biến sổ scar; suy lại từ MỌI assertion đổi genome thắng ở đúng hai chiều đó |
+
+      Con số 4 là ĐÚNG, không phải trượt kỷ luật: quy tắc thật là "mọi thay đổi động lực học
+      phải rebaseline trong cùng commit kèm lý do" (§Global Constraints), và cả bốn đều làm
+      thế. Task 9c đổi hàm mục tiêu nhưng genome thắng KHÔNG đổi, nên nó KHÔNG rebaseline —
+      bằng chứng con số này theo dõi thay đổi thật chứ không đếm số commit chạm vào file.
 - [ ] `SnapshotManager::SCHEMA_VERSION = 3` và FE cảnh báo được ranh giới 2→3 (Task 5b)
 - [ ] `.dev_status.md` đã cập nhật
 
