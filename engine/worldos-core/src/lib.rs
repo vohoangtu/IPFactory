@@ -10,6 +10,7 @@ pub mod cascade;
 pub mod constants;
 pub mod graph_distance;
 pub mod zone_params;
+pub mod entropy_balance;
 pub mod scar_ledger;
 pub mod memory;
 pub mod types;
@@ -23,6 +24,7 @@ pub mod ruleset;
 pub mod ecological_engine;
 pub mod macro_fields;
 pub mod potential_fields;
+pub mod quality;
 pub mod systems;
 
 

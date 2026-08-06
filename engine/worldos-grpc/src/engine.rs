@@ -68,12 +68,22 @@ fn build_world_config(world_meta: Option<GrpcWorldConfig>) -> WorldConfig {
             origin: meta.origin,
             axiom: serde_json::from_str(&meta.axiom_json).ok(),
             world_seed: serde_json::from_str(&meta.world_seed_json).ok(),
+            // P2: proto KernelGenome now declares all ten dimensions (field numbers
+            // 6-10), so every field maps straight off the wire instead of falling back
+            // to Default::default() for the five new ones — a caller that sends a
+            // calibrated genome gets exactly that genome, not five defaulted values
+            // silently substituted underneath it.
             genome: meta.genome.map(|g| KernelGenome {
                 diffusion_rate: g.diffusion_rate,
                 entropy_coefficient: g.entropy_coefficient,
                 mutation_rate: g.mutation_rate,
                 attractor_gravity: g.attractor_gravity,
                 complexity_bonus: g.complexity_bonus,
+                entropy_sink_rate: g.entropy_sink_rate,
+                entropy_order_coupling: g.entropy_order_coupling,
+                param_spread: g.param_spread,
+                myth_decay_per_tick: g.myth_decay_per_tick,
+                scar_decay_per_tick: g.scar_decay_per_tick,
             }),
             behavior_graph: None,
             sharding_config: None,

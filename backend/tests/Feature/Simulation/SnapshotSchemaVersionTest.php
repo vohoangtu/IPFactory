@@ -23,12 +23,22 @@ final class SnapshotSchemaVersionTest extends TestCase
         );
     }
 
-    public function test_current_schema_version_is_two(): void
+    public function test_current_schema_version_is_three(): void
     {
         $this->assertSame(
-            2,
+            3,
             SnapshotManager::SCHEMA_VERSION,
-            'P3 đổi ngữ nghĩa civ_fields nên version phải là 2',
+            'P2 đổi ngữ nghĩa entropy nên version phải là 3',
+        );
+    }
+
+    public function test_schema_version_three_marks_the_entropy_semantics_change(): void
+    {
+        $this->assertSame(
+            3,
+            SnapshotManager::SCHEMA_VERSION,
+            'P2 đổi ngữ nghĩa entropy (trần 1.0 → cân bằng drift/lambda); '
+            .'snapshot mới phải phân biệt được với snapshot cũ'
         );
     }
 

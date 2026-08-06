@@ -120,7 +120,19 @@ impl UniverseState {
     pub fn to_snapshot(&self) -> UniverseSnapshot {
         let state_vector = serde_json::to_value(self).unwrap_or(serde_json::json!({}));
         let metrics = self.calculate_metrics();
-        // Có drift (đã chạy ít nhất 1 tick) thì entropy không thể là 0 — sàn khi trả snapshot
+        // Có drift (đã chạy ít nhất 1 tick) thì entropy không thể là 0 — sàn khi trả snapshot.
+        //
+        // ĐÂY LÀ SÀN THỨ HAI TRONG BA. Ai đi tìm chỗ che entropy sụp cần biết đủ cả ba:
+        //   1. `systems/local_update.rs` — sàn `entropy.max(ENTROPY_DRIFT_PER_TICK)` cũ, ĐÃ GỠ
+        //      ở P2 Task 5. Chính nó che mất chế độ `k = 0.15` sụp sàn mà P1 đo nhầm.
+        //   2. đây — sàn trên đường SNAPSHOT, không sửa trạng thái mô phỏng, chỉ sửa con số
+        //      báo ra ngoài. Giữ lại: vô hại khi entropy ngồi ở ~0.15, nhưng nếu ai đó đọc
+        //      snapshot rồi kết luận "entropy không bao giờ xuống dưới 0.003" thì đã bị
+        //      chính dòng này lừa.
+        //   3. `EngineDriver::ensureEntropyFloor` phía PHP
+        //      (backend/app/Modules/Simulation/Core/Supervisor/EngineDriver.php), đọc
+        //      `config('worldos.entropy_floor')` và ghi đè `snapshot['entropy']` một lần
+        //      nữa SAU khi engine đã trả về. Nó ở ngoài repo Rust nên không grep ra từ đây.
         let entropy_val = if self.tick > 0 {
             self.global_entropy.max(constants::ENTROPY_DRIFT_PER_TICK)
         } else {

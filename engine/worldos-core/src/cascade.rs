@@ -340,7 +340,8 @@ pub fn tick_with_cascade(
     // Vòng đời sổ scar: tiêu tán, khải lộ, chặn trần. Chạy SAU khi mọi nguồn phát của
     // tick này đã đẩy scar vào sổ. Không có bước này, `state.scars` là mảng chỉ-append:
     // đo được 149.442 mục và 29,5 MB JSON ở tick 2000.
-    crate::scar_ledger::tick_scar_ledger(state, world_seed);
+    let genome = world.genome.clone().unwrap_or_default();
+    crate::scar_ledger::tick_scar_ledger(state, world_seed, &genome);
 
     events
 }

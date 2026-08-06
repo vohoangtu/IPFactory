@@ -149,3 +149,17 @@ export function useDeleteUniverse() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: qk.universes() }),
   });
 }
+
+// ── Genome comparison ────────────────────────────────────────────────
+
+/**
+ * So genome của một universe với genome mặc định đã hiệu chuẩn (P2), hoặc với
+ * genome của một universe khác khi truyền `against`.
+ */
+export function useGenomeComparison(universeId: number | null, against: number | null = null) {
+  const { data, error, isLoading } = useQuery({
+    ...simulationQueries.genomeComparison(universeId ?? 0, against),
+    enabled: !!universeId,
+  });
+  return { comparison: data ?? null, isLoading, isError: !!error };
+}

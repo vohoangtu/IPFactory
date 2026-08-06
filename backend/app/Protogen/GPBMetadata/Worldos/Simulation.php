@@ -16,7 +16,7 @@ class Simulation
         }
         $pool->internalAddGeneratedFile(
             '
-´7
+∂8
 worldos/simulation.protoworldos.simulation"ò
 ObserveRequest
 universe_id (
@@ -49,13 +49,19 @@ zone_index (
 
 axiom_json (	
 world_seed_json (	0
-genome (2 .worldos.simulation.KernelGenome"è
+genome (2 .worldos.simulation.KernelGenome"ö
 KernelGenome
 diffusion_rate (
 entropy_coefficient (
 mutation_rate (
 attractor_gravity (
-complexity_bonus ("l
+complexity_bonus (
+entropy_sink_rate (
+entropy_order_coupling (
+param_spread (
+myth_decay_per_tick	 (
+scar_decay_per_tick
+ ("l
 AdvanceResponse
 
 ok (

@@ -2,13 +2,13 @@
 
 namespace App\Modules\Simulation\Core\Supervisor;
 
-use App\Modules\World\Models\Universe;
-use App\Modules\Simulation\Models\UniverseSnapshot;
-use App\Modules\Simulation\Repositories\UniverseSnapshotRepository;
 use App\Modules\Simulation\Core\Contracts\SnapshotArchiveInterface;
 use App\Modules\Simulation\Core\EngineRegistry;
 use App\Modules\Simulation\Core\Support\SnapshotLoader;
+use App\Modules\Simulation\Models\UniverseSnapshot;
+use App\Modules\Simulation\Repositories\UniverseSnapshotRepository;
 use App\Modules\Simulation\Services\Cosmology\SimulationClock;
+use App\Modules\World\Models\Universe;
 
 /**
  * Persists or creates virtual snapshot after each tick.
@@ -19,8 +19,11 @@ final class SnapshotManager
      * Phiên bản ngữ nghĩa của state_vector/metrics.
      * 1 = trước P3 (civ_fields bị nhân FIELD_PRESERVATION_RATE, attractor đo theo ID zone)
      * 2 = sau P3 (civ_fields là đại lượng phái sinh thuần, attractor đo bằng BFS)
+     * 3 = sau P2 (entropy có sink vô điều kiện. Trước đó mọi zone ghim ở trần 1.0 từ
+     *     ~tick 330; giờ nó ngồi ở cân bằng drift/lambda). Biểu đồ bắc qua ranh giới
+     *     này có bậc nhảy.
      */
-    public const SCHEMA_VERSION = 2;
+    public const SCHEMA_VERSION = 3;
 
     public function __construct(
         private readonly UniverseSnapshotRepository $snapshots,
@@ -28,7 +31,8 @@ final class SnapshotManager
         private readonly EngineRegistry $engineRegistry,
         private readonly SnapshotArchiveInterface $snapshotArchive,
         private readonly SimulationClock $clock,
-    ) {}
+    ) {
+    }
 
     public function persistOrVirtual(Universe $universe, array $snapshotData, float $tickDurationMsPerTick, ?array $engineManifest = null): UniverseSnapshot
     {
@@ -119,5 +123,3 @@ final class SnapshotManager
         return $snap;
     }
 }
-
-

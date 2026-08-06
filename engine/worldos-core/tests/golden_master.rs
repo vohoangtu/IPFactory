@@ -109,7 +109,51 @@ fn test_golden_master_hash_is_pinned() {
     // thần thánh tiêu thụ chính phẩm chất nó dùng. Ba thứ cùng biến trạng thái đóng băng
     // thành chu trình: sổ scar lên xuống 41–59 thay vì dính trần 256, và myth_belief dao
     // động 0.90–1.00 với phương sai giữa các zone 0.013–0.026 thay vì ghim 1.0 từ tick 500.
-    const EXPECTED_HASH: u64 = 4346312971012698334;
+    // Re-baseline P2 Task 5: entropy có sink vô điều kiện. Trước đây nguồn duy nhất chạy
+    // mọi tick là +0.003 còn mọi sink đều có điều kiện, cộng thêm một sàn cứng
+    // `.max(DRIFT)` ở local_update.rs:61 — zone không có Ruler ghim ở trần 1.0 từ ~tick
+    // 330. Giờ mỗi tick chạy `H' = clamp(H + drift − λ·H, 0, 1)` với
+    // `λ = λ_base·(1 + κ·clamp(structured/base, 0, 1))`, sàn cứng đã xoá, và mặc định
+    // genome đổi từ (λ_base, κ) = (0.0, 0.0) sang (0.013, 6.0) — tâm cửa sổ nội đo được
+    // ở Task 4 (docs/superpowers/specs/2026-08-06-entropy-equilibrium-grid.md). Sink bật
+    // theo mặc định chính là lý do hash đổi.
+    //
+    // Re-baseline P2 Task 9: `KernelGenome::default()` đổi từ genome tay sang genome
+    // thắng cuộc của search 10 chiều (`bin/calibrate`, 200 trial × 3 seed × 2000 tick,
+    // J = 1.463870 so với baseline J = 1.033624, +41.6%). Cả 10 chiều đổi cùng lúc — xem
+    // docs/superpowers/specs/2026-08-06-genome-calibration-results.md để biết bảng đầy đủ.
+    //
+    // Re-baseline P2 Task 9b: hiệu chuẩn LẠI sau khi sửa hai khiếm khuyết của vòng Task 9.
+    // (1) `objective()` đặt `target_event_density = 20.0` trong khi dải `event_density` khả
+    // dĩ đo được trên 2000 genome là [31, 3881] — 0/2000 trial rơi xuống dưới 20, nên "phạt
+    // hai đầu" thực chất đơn điệu giảm trên toàn miền và, vì là số hạng lớn nhất của J
+    // (biên độ 4.80 so với 1.24/0.87 của hai số hạng kia), nó át phần còn lại. Target giờ
+    // là 313.0 — trung bình nhân của phân bố đo được. (2) `bin/calibrate` lấy mẫu
+    // `scar_decay_per_tick` từ 0.98, dưới bất biến trí nhớ mà
+    // `scar_ledger::tests::test_strong_scars_outlive_weak_ones` đã khẳng định (cần
+    // `d^299 > 0.1`, tức `d > 0.99233`); cận dưới giờ là 0.9930.
+    // `KernelGenome::default()` đổi cả 10 chiều sang genome hạng 1/1000 trial dưới hàm mục
+    // tiêu đã sửa. Mặc định genome thay đổi ⇒ fixture này (không mang genome tường minh,
+    // nên rơi về `unwrap_or_default()` ở local_update/diffusion/cascade) đổi động lực học
+    // từ tick 0.
+    //
+    // Re-baseline P2 Task 9b FIX ROUND 1 — lần thứ hai và cuối cùng trong task này. Hai
+    // nguyên nhân, cả hai bắt buộc:
+    // (1) Cửa sổ khả thi của `scar_decay_per_tick`/`myth_decay_per_tick` được suy lại từ
+    //     MỌI assertion của các test bất biến sổ scar, không phải chỉ vế đầu tiên cắn mình.
+    //     Round 0 chỉ suy `d > 0.1^(1/299) = 0.992329` (vế `intensity > 0.1`) và bỏ lọt
+    //     `d < 0.4^(1/299) = 0.996940` (vế `scars.len() == 1`), nên cận trên 0.9995 để
+    //     39,4% dải lấy mẫu vi phạm — TỆ HƠN 13,1% của cận cũ. Cận giờ là
+    //     `scar_ledger::{SCAR_DECAY_MIN, SCAR_DECAY_MAX, MYTH_DECAY_MAX}`.
+    // (2) `target_event_density` 313.0 → 361.0: lập luận chịu lực là đỉnh của tổng ba số
+    //     hạng không-density của J (3.5093 tại ed_geo = 361.2), không phải trung bình nhân.
+    //     Đo độ nhạy: search ở 313/361/474 cho CÙNG genome thắng, nên đổi này không đổi kết
+    //     quả — nhưng lý lẽ được ghi phải là lý lẽ thật sự chịu lực.
+    // Genome thắng vẫn là CÙNG một trial như round 0; chỉ hai chiều có cận đổi thì đổi giá
+    // trị (myth 0.9959050654845132 → 0.9954972432926025, scar 0.9930560938647486 →
+    // 0.99283193035378). Tám chiều còn lại giống hệt. J = 3.856349 so với 0.700462 của
+    // genome Task 9 chấm bằng CÙNG hàm mục tiêu cuối.
+    const EXPECTED_HASH: u64 = 3536483372854442860;
 
     let actual = hash_state(&state);
     assert_eq!(
