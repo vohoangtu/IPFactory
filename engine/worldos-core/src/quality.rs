@@ -171,12 +171,33 @@ impl Default for ObjectiveWeights {
 }
 
 /// Điểm chất lượng của một quỹ đạo. Cao hơn là tốt hơn.
+///
+/// Yêu cầu trước (không kiểm tra ở release để giữ hot path rẻ): `q.event_density > -1.0`
+/// và `w.target_event_density > -1.0`, nếu không `ratio.ln()` bên dưới cho `ln(0)` hoặc NaN.
+/// `measure()` không bao giờ tạo `event_density < 0` và `Default` cho `target_event_density =
+/// 20.0`, nên điều kiện này luôn đúng với đường đi hiện có — ghi lại ở đây để BẤT KỲ constructor
+/// nào tạo `ObjectiveWeights`/`TrajectoryQuality` thủ công sau này (vd. bin/calibrate.rs) vẫn
+/// giữ đúng nó.
 pub fn objective(q: &TrajectoryQuality, w: &ObjectiveWeights) -> f64 {
+    debug_assert!(
+        q.event_density > -1.0 && w.target_event_density > -1.0,
+        "event_density ({}) và target_event_density ({}) phải > -1.0 để ratio.ln() không phân kỳ",
+        q.event_density,
+        w.target_event_density
+    );
+
     // Đa dạng: bão hoà bằng tanh để một zone bùng nổ không thắng cả hàm mục tiêu.
     let diversity_term = w.diversity * (q.zone_diversity * 10.0).tanh();
 
-    // Biến động thời gian: cùng cách bão hoà, thang khác vì biên độ nhỏ hơn hẳn.
-    let temporal_term = w.temporal * (q.temporal_variance * 100.0).tanh();
+    // Biến động thời gian: cùng cách bão hoà. Thang 2000 (không phải 100) được suy ra từ đo
+    // đạc, không đoán — xem task-7-report.md, fix-round 1: ở temporal_variance yếu nhất đo
+    // được trên một quỹ đạo còn sống (1.83e-4, seed=9 n=5, xem
+    // test_evolving_trajectory_has_positive_temporal_variance), thang 2000 cho
+    // temporal_term ≈ 1.05 — cùng bậc với diversity_term ở đầu vào thực tế của nó
+    // (0.4–1.85 tại zone_diversity ∈ [0.01, 0.05]). Ở thang 100 cũ, cùng đầu vào chỉ cho
+    // ≈ 0.05 — thấp hơn diversity_term cả chục lần, không đủ để cản một thế giới đóng băng
+    // mua đa dạng không gian bằng cách đứng yên.
+    let temporal_term = w.temporal * (q.temporal_variance * 2000.0).tanh();
 
     // Mật độ sự kiện: phạt hai đầu, dùng sai số tương đối trên thang log
     // để 0 sự kiện và 300 sự kiện đều bị phạt mà không phân kỳ.
@@ -319,14 +340,29 @@ mod tests {
     }
 
     /// R1: hai thế giới cùng đa dạng không gian, thế giới CÒN BIẾN ĐỘNG phải thắng.
+    ///
+    /// Dùng biên độ ĐO ĐƯỢC, không phải số tượng trưng: quỹ đạo sống yếu nhất đo được
+    /// temporal_variance = 1.83e-4 (seed=9, ring 5, 2000 tick — xem
+    /// test_evolving_trajectory_has_positive_temporal_variance); quỹ đạo đóng băng đo
+    /// 1.67e-28 (task trước, entropy-saturation regime) — cách nhau ~24 bậc độ lớn.
+    /// Test trước fix-round 1 dùng temporal=0.02, cao hơn quỹ đạo sống yếu nhất 100–200
+    /// lần — chứng minh temporal_term có tác dụng ở đơn vị phóng đại của chính test, chứ
+    /// không chứng minh nó đủ to so với diversity_term ở biên độ thật. Dùng số đo thật ở
+    /// đây để test là bằng chứng về hệ thống thật, không phải về một hệ thống bị thổi phồng.
     #[test]
     fn test_a_living_world_beats_a_frozen_one_at_equal_spatial_diversity() {
         let w = ObjectiveWeights::default();
-        let frozen = objective(&q(0.10, 0.0, 20.0, 0.5, false), &w);
-        let living = objective(&q(0.10, 0.02, 20.0, 0.5, false), &w);
+        let frozen = objective(&q(0.10, 1.67e-28, 20.0, 0.5, false), &w);
+        let living = objective(&q(0.10, 1.83e-4, 20.0, 0.5, false), &w);
         assert!(
             living > frozen,
             "hàm mục tiêu không phân biệt được thế giới sống với thế giới đóng băng: {} vs {}",
+            living,
+            frozen
+        );
+        assert!(
+            living - frozen > 0.3,
+            "thế giới sống thắng nhưng biên quá mỏng để có ý nghĩa trong search: {} vs {}",
             living,
             frozen
         );
