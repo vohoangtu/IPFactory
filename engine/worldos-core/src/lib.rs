@@ -24,6 +24,7 @@ pub mod ruleset;
 pub mod ecological_engine;
 pub mod macro_fields;
 pub mod potential_fields;
+pub mod quality;
 pub mod systems;
 
 

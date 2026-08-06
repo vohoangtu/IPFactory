@@ -338,7 +338,7 @@ pub struct MacroAgent {
 }
 
 /// Civilization phase: Tribal → Agrarian → Kingdom → Empire → Industrial → Information (§Level-8).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CivilizationPhase {
     #[default]
