@@ -11,26 +11,38 @@ use crate::rng::{rng_unit, STREAM_ZONE_PARAM};
 use crate::types::KernelGenome;
 
 /// Biên độ biến thiên: tham số của zone nằm trong `[0.5x, 1.5x]` giá trị genome.
-const PARAM_SPREAD: f64 = 0.5;
-
+///
+/// Trước P2 đây là hằng `const PARAM_SPREAD: f64 = 0.5;` ngay tại đây. Giờ nó là
+/// `genome.param_spread` — chiều thứ tám của `KernelGenome`, mặc định vẫn 0.5.
 #[derive(Debug, Clone, Copy)]
 pub struct ZoneParams {
     pub diffusion_rate: f64,
     pub entropy_coefficient: f64,
+    /// λ_base của zone — tốc độ sink entropy nền, trước khi nhân hệ số tổ chức.
+    pub sink_rate: f64,
+    /// κ — sao chép từ genome, không biến thiên theo vùng (biến thiên nằm ở λ_base).
+    pub order_coupling: f64,
 }
 
 impl ZoneParams {
     pub fn derive(genome: &KernelGenome, world_seed: u64, zone_id: u32) -> Self {
         // tick = 0: tham số cố định suốt vòng đời vũ trụ, không trôi theo thời gian.
         let z = zone_id as u64;
-        let m_diff = 1.0 + (rng_unit(world_seed, 0, z, STREAM_ZONE_PARAM) * 2.0 - 1.0) * PARAM_SPREAD;
+        let spread = genome.param_spread;
+        let m_diff = 1.0 + (rng_unit(world_seed, 0, z, STREAM_ZONE_PARAM) * 2.0 - 1.0) * spread;
         let m_ent = 1.0
             + (rng_unit(world_seed, 0, z.wrapping_add(1 << 32), STREAM_ZONE_PARAM) * 2.0 - 1.0)
-                * PARAM_SPREAD;
+                * spread;
+        // Chiều thứ ba dùng offset entity khác hẳn hai chiều trên, cùng stream.
+        let m_sink = 1.0
+            + (rng_unit(world_seed, 0, z.wrapping_add(2 << 32), STREAM_ZONE_PARAM) * 2.0 - 1.0)
+                * spread;
 
         Self {
             diffusion_rate: genome.diffusion_rate * m_diff,
             entropy_coefficient: genome.entropy_coefficient * m_ent,
+            sink_rate: genome.entropy_sink_rate * m_sink,
+            order_coupling: genome.entropy_order_coupling,
         }
     }
 }

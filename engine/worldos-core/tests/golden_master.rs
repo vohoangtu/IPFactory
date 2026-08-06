@@ -109,7 +109,15 @@ fn test_golden_master_hash_is_pinned() {
     // thần thánh tiêu thụ chính phẩm chất nó dùng. Ba thứ cùng biến trạng thái đóng băng
     // thành chu trình: sổ scar lên xuống 41–59 thay vì dính trần 256, và myth_belief dao
     // động 0.90–1.00 với phương sai giữa các zone 0.013–0.026 thay vì ghim 1.0 từ tick 500.
-    const EXPECTED_HASH: u64 = 4346312971012698334;
+    // Re-baseline P2 Task 5: entropy có sink vô điều kiện. Trước đây nguồn duy nhất chạy
+    // mọi tick là +0.003 còn mọi sink đều có điều kiện, cộng thêm một sàn cứng
+    // `.max(DRIFT)` ở local_update.rs:61 — zone không có Ruler ghim ở trần 1.0 từ ~tick
+    // 330. Giờ mỗi tick chạy `H' = clamp(H + drift − λ·H, 0, 1)` với
+    // `λ = λ_base·(1 + κ·clamp(structured/base, 0, 1))`, sàn cứng đã xoá, và mặc định
+    // genome đổi từ (λ_base, κ) = (0.0, 0.0) sang (0.013, 6.0) — tâm cửa sổ nội đo được
+    // ở Task 4 (docs/superpowers/specs/2026-08-06-entropy-equilibrium-grid.md). Sink bật
+    // theo mặc định chính là lý do hash đổi.
+    const EXPECTED_HASH: u64 = 11869452112373297537;
 
     let actual = hash_state(&state);
     assert_eq!(

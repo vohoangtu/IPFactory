@@ -154,9 +154,15 @@ pub struct KernelGenome {
     // Mỗi field có serde default BẰNG ĐÚNG hằng nó thay thế, nên state_vector cũ
     // (không có các khoá này) deserialise ra hành vi y hệt trước đây.
     /// λ_base — tốc độ sink entropy vô điều kiện. 0.0 = tắt sink (hành vi tiền-P2).
+    ///
+    /// `serde(default)` cố ý vẫn là 0.0 chứ KHÔNG phải mặc định mới: state_vector cũ
+    /// được ghi dưới luật "không có sink", nên đọc lại nó phải cho đúng hành vi cũ.
+    /// Vũ trụ mới lấy mặc định qua `KernelGenome::default()` bên dưới.
     #[serde(default)]
     pub entropy_sink_rate: Fix,
     /// κ — mức tổ chức của zone khuếch đại sink bao nhiêu. 0.0 = không phụ thuộc tổ chức.
+    ///
+    /// Cùng lý do như `entropy_sink_rate`: `serde(default)` = 0.0 giữ tương thích ngược.
     #[serde(default)]
     pub entropy_order_coupling: Fix,
     /// Biên độ biến thiên tham số theo vùng. Trước P2 là hằng PARAM_SPREAD trong zone_params.rs.
@@ -188,8 +194,12 @@ impl Default for KernelGenome {
             mutation_rate: 0.05,
             attractor_gravity: 1.0,
             complexity_bonus: 1.0,
-            entropy_sink_rate: 0.0,
-            entropy_order_coupling: 0.0,
+            // Tâm cửa sổ nội đo được ở Task 4 (trọng tâm 87 ô nội của lưới
+            // λ_base × κ, KHÔNG phải trung điểm hai trục — cửa sổ là hình nêm nên
+            // trung điểm trục `(0.017, 10)` rơi vào ô dính sàn).
+            // docs/superpowers/specs/2026-08-06-entropy-equilibrium-grid.md
+            entropy_sink_rate: 0.013,
+            entropy_order_coupling: 6.0,
             param_spread: default_param_spread(),
             myth_decay_per_tick: default_myth_decay(),
             scar_decay_per_tick: default_scar_decay(),
@@ -899,12 +909,25 @@ mod genome_tests {
         assert_eq!(g.scar_decay_per_tick, 0.995, "phải khớp scar_ledger.rs SCAR_DECAY_PER_TICK");
     }
 
-    /// Sink tắt theo mặc định: đó là thứ giữ golden master không đổi ở task này.
+    /// Mặc định của sink là TÂM cửa sổ nội đo được ở Task 4, không phải một số tròn
+    /// chọn tay và không phải mép cửa sổ.
+    ///
+    /// `(0.013, 6.0)` là trọng tâm của 87 ô nội trong lưới `λ_base × κ`
+    /// (docs/superpowers/specs/2026-08-06-entropy-equilibrium-grid.md). Cửa sổ có hình
+    /// NÊM chứ không phải chữ nhật: κ càng cao thì dải λ_base dùng được càng hẹp, nên
+    /// trung điểm hai trục `(0.017, 10)` thực ra dính sàn (`H* = 0.0176`). Đổi hai số
+    /// này = đổi động lực học = phải re-baseline golden master.
     #[test]
-    fn test_entropy_sink_is_off_by_default() {
+    fn test_entropy_sink_defaults_to_the_measured_window() {
         let g = KernelGenome::default();
-        assert_eq!(g.entropy_sink_rate, 0.0);
-        assert_eq!(g.entropy_order_coupling, 0.0);
+        assert_eq!(g.entropy_sink_rate, 0.013);
+        assert_eq!(g.entropy_order_coupling, 6.0);
+        // λ_base phải lớn hơn drift, nếu không cân bằng drift/λ nằm trên 1.0 và
+        // zone lại ghim trần — đó là điều kiện nội của dạng hàm này.
+        assert!(
+            g.entropy_sink_rate > crate::constants::ENTROPY_DRIFT_PER_TICK,
+            "λ_base phải > drift, nếu không H* = drift/λ > 1"
+        );
     }
 
     /// HỒI QUY R4: state_vector cũ không có 5 khoá mới. Deserialise phải thành công

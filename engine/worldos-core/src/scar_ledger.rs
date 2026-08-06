@@ -16,9 +16,12 @@
 //!      Đây là lưới an toàn để dung lượng state bị chặn bất kể động lực học.
 
 use crate::rng::{rng_unit, STREAM_SCAR_REVELATION};
-use crate::types::{Fix, UniverseState};
+use crate::types::{Fix, KernelGenome, UniverseState};
 
 /// Hệ số tiêu tán mỗi tick. 0.995 → scar cường độ 1.0 sống ~780 tick, 0.05 sống ~183 tick.
+///
+/// DEPRECATED từ P2: giá trị thực dùng là `genome.scar_decay_per_tick`. Hằng này chỉ còn
+/// là mặc định được `types.rs` (`default_scar_decay`) và `genome_tests` tham chiếu.
 pub const SCAR_DECAY_PER_TICK: Fix = 0.995;
 
 /// Dưới ngưỡng này thì scar bị quên hẳn.
@@ -42,6 +45,10 @@ const FAILED_REVELATION_RETENTION: Fix = 0.5;
 /// Không có số hạng này, `myth_belief` chỉ đi lên và ghim ở 1.0 từ tick ~500 (đo được),
 /// vì sổ scar nằm thường trực trên ngưỡng khải lộ nên khải lộ nổ mỗi tick. Ghim trần
 /// thì huyền thoại hết giá trị kể chuyện: mọi zone tin như nhau, tuyệt đối, mãi mãi.
+///
+/// DEPRECATED từ P2: giá trị thực dùng là `genome.myth_decay_per_tick`. Hằng này chỉ còn
+/// là mặc định được `types.rs` (`default_myth_decay`) và `genome_tests` tham chiếu.
+#[allow(dead_code)]
 const MYTH_DECAY_PER_TICK: Fix = 0.995;
 
 /// Khải lộ thành công HẤP THỤ đám scar còn lại vào chính câu chuyện đó.
@@ -53,15 +60,17 @@ const MYTH_DECAY_PER_TICK: Fix = 0.995;
 const REVELATION_ABSORPTION: Fix = 0.4;
 
 /// Chạy một lượt vòng đời sổ scar. Gọi đúng một lần mỗi tick.
-pub fn tick_scar_ledger(state: &mut UniverseState, world_seed: u64) {
+///
+/// Hai hệ số tiêu tán đến từ `genome` (P2), không còn là hằng biên dịch.
+pub fn tick_scar_ledger(state: &mut UniverseState, world_seed: u64, genome: &KernelGenome) {
     // 0. Huyền thoại phai dần — cân bằng lại với đầu vào từ khải lộ.
     for z in &mut state.zones {
-        z.state.cultural.myth_belief *= MYTH_DECAY_PER_TICK;
+        z.state.cultural.myth_belief *= genome.myth_decay_per_tick;
     }
 
     // 1. Tiêu tán + quên chuyện nhỏ.
     for scar in &mut state.scars {
-        scar.intensity *= SCAR_DECAY_PER_TICK;
+        scar.intensity *= genome.scar_decay_per_tick;
     }
     state.scars.retain(|s| s.intensity >= SCAR_MIN_INTENSITY);
 
@@ -118,7 +127,7 @@ fn strongest_index(state: &UniverseState) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::{StructuredScar, UniverseState, ZoneState, ZoneStateSerial};
+    use crate::types::{KernelGenome, StructuredScar, UniverseState, ZoneState, ZoneStateSerial};
 
     fn scar(tick: u64, intensity: f64, zone: u32) -> StructuredScar {
         StructuredScar {
@@ -148,7 +157,7 @@ mod tests {
         let mut s = universe_with(vec![scar(0, 0.02, 0)]);
         for t in 1..500u64 {
             s.tick = t;
-            tick_scar_ledger(&mut s, 42);
+            tick_scar_ledger(&mut s, 42, &KernelGenome::default());
         }
         assert!(s.scars.is_empty(), "scar yếu vẫn còn: {:?}", s.scars.len());
     }
@@ -159,7 +168,7 @@ mod tests {
         let mut s = universe_with(vec![scar(0, 0.05, 0), scar(0, 1.0, 0)]);
         for t in 1..300u64 {
             s.tick = t;
-            tick_scar_ledger(&mut s, 42);
+            tick_scar_ledger(&mut s, 42, &KernelGenome::default());
         }
         assert_eq!(s.scars.len(), 1, "phải còn đúng scar mạnh");
         assert!(s.scars[0].intensity > 0.1);
@@ -175,7 +184,7 @@ mod tests {
             for k in 0..75 {
                 s.scars.push(scar(t, 0.5 + (k as f64) * 0.001, 0));
             }
-            tick_scar_ledger(&mut s, 42);
+            tick_scar_ledger(&mut s, 42, &KernelGenome::default());
         }
         assert!(
             s.scars.len() <= MAX_SCARS,
@@ -194,7 +203,7 @@ mod tests {
         let myth_before = s.zones[0].state.cultural.myth_belief;
 
         s.tick = 1;
-        tick_scar_ledger(&mut s, 42);
+        tick_scar_ledger(&mut s, 42, &KernelGenome::default());
 
         let strongest_left = s.scars.iter().map(|c| c.intensity).fold(0.0, f64::max);
         assert!(strongest_left < 0.99, "scar mạnh nhất vẫn nằm nguyên trong sổ");
@@ -216,7 +225,7 @@ mod tests {
             scars[0].intensity = 0.4;
             let mut s = universe_with(scars);
             s.tick = 1;
-            tick_scar_ledger(&mut s, seed);
+            tick_scar_ledger(&mut s, seed, &KernelGenome::default());
             let top = s.scars.iter().map(|c| c.intensity).fold(0.0, f64::max);
             if s.zones[0].state.cultural.myth_belief <= 0.2 && top > 0.0 && top < 0.4 {
                 found = true;
@@ -232,7 +241,7 @@ mod tests {
         let run = || {
             let mut s = universe_with((0..REVELATION_THRESHOLD).map(|i| scar(0, 0.2 + i as f64 * 1e-3, 0)).collect());
             s.tick = 1;
-            tick_scar_ledger(&mut s, 7);
+            tick_scar_ledger(&mut s, 7, &KernelGenome::default());
             (s.scars.len(), s.zones[0].state.cultural.myth_belief)
         };
         assert_eq!(run(), run());
@@ -250,7 +259,7 @@ mod tests {
         s.zones[0].state.cultural.myth_belief = 1.0;
         for t in 1..1000u64 {
             s.tick = t;
-            tick_scar_ledger(&mut s, 42);
+            tick_scar_ledger(&mut s, 42, &KernelGenome::default());
         }
         let m = s.zones[0].state.cultural.myth_belief;
         assert!(m < 0.5, "myth_belief giữ nguyên ở {} dù không có khải lộ nào", m);
@@ -266,7 +275,7 @@ mod tests {
             for _ in 0..3 {
                 s.scars.push(scar(t, 0.9, 0));
             }
-            tick_scar_ledger(&mut s, 42);
+            tick_scar_ledger(&mut s, 42, &KernelGenome::default());
         }
         let m = s.zones[0].state.cultural.myth_belief;
         assert!(m > 0.2, "khải lộ liên tục mà myth vẫn tụt về {}", m);

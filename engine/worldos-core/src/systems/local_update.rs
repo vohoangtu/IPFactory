@@ -55,10 +55,17 @@ pub fn run(state: &mut UniverseState, world: &WorldConfig, macro_idx: Option<&Zo
         z.state.structured_mass -= entropy * 0.02 * structured;
         z.state.structured_mass = z.state.structured_mass.max(0.0);
 
-        // Drift nhẹ mỗi tick; có drift thì entropy không thể là 0 — sàn bằng đúng lượng drift
-        z.state.entropy = (z.state.entropy + constants::ENTROPY_DRIFT_PER_TICK).min(1.0);
-
-        z.state.entropy = z.state.entropy.max(constants::ENTROPY_DRIFT_PER_TICK);
+        // Cân bằng entropy: drift (nguồn) trừ sink vô điều kiện theo vùng.
+        // Trước P2 chỉ có dòng cộng drift và một sàn cứng `.max(DRIFT)`; mọi sink đều có
+        // điều kiện nên zone không có Ruler ghim ở trần 1.0 từ ~tick 330.
+        // Xem engine/worldos-core/src/entropy_balance.rs
+        let order = crate::entropy_balance::order_of(z.state.structured_mass, z.state.base_mass);
+        let lambda = crate::entropy_balance::sink_rate(&zp, order);
+        z.state.entropy = crate::entropy_balance::next_entropy(
+            z.state.entropy,
+            lambda,
+            constants::ENTROPY_DRIFT_PER_TICK,
+        );
 
         // Material Pressure Resolver (WorldOS V6 §8.3)
         // Resonance: >=2 materials same slug -> 1.5x effect; else 1.0
@@ -323,15 +330,8 @@ mod tests {
     /// của vật liệu). Zone không có macro-agent thì entropy chỉ đi lên: +0.003 × 2000
     /// tick = +6.0 trên thang [0,1], nên nó ghim ở trần 1.0 từ khoảng tick 330.
     /// Đó là lý do tiêu chí đa dạng của P1 cho variance đúng bằng 0.
-    #[ignore = "Chưa đạt. Entropy chỉ có nguồn vô điều kiện (+0.003/tick) còn mọi sink \
-                đều có điều kiện (Ruler macro-agent, boost trí tuệ, hệ số `order` của vật \
-                liệu), nên zone không có Ruler ghim ở trần 1.0 từ ~tick 330. Đã thử một \
-                sink tỉ lệ trật tự `k·x·H` và ĐO hai chế độ suy biến, không có khoảng giữa: \
-                k=0.03 -> H ghim 0.9985; k=0.15 -> H sụp về 0.008 (sát sàn drift). Nguyên \
-                nhân: structured_mass có điểm hút riêng (x -> 0.05 khi H=1), và khi H giảm \
-                thì x tăng nên tiêu tán mạnh thêm — phản hồi âm chạy thẳng tới sàn. Cần \
-                thiết kế lại dạng hàm, không phải dò hệ số; đây là việc của một task riêng \
-                (bộ tìm kiếm của P2 là công cụ đúng)."]
+    /// Gỡ cách ly ở P2 Task 5: `entropy_balance::next_entropy` cho entropy một sink
+    /// vô điều kiện `λ·H`, và sàn cứng `.max(DRIFT)` đã bị xoá.
     #[test]
     fn test_entropy_does_not_saturate_without_rulers() {
         let e = run_ticks(60.0, 2000);
@@ -344,10 +344,21 @@ mod tests {
 
     /// Điểm cân bằng phải PHỤ THUỘC mức tổ chức của zone. Đây mới là thứ tạo ra
     /// đa dạng không gian: hai zone tổ chức khác nhau phải dừng ở entropy khác nhau.
-    #[ignore = "Chưa đạt — cùng nguyên nhân với test_entropy_does_not_saturate_without_rulers. \
-                Ở CẢ HAI chế độ đo được, hai zone tổ chức khác nhau vẫn hội tụ về cùng một \
-                entropy (0.99849408664 vs 0.99849408558 với k=0.03; 0.008529 vs 0.008067 \
-                với k=0.15), vì x hội tụ về cùng một điểm hút bất kể structured_mass khởi đầu."]
+    /// Nguyên nhân CŨ đã hết: κ (`entropy_order_coupling`) làm λ phụ thuộc `order`,
+    /// nên hai zone tổ chức khác nhau KHÔNG còn hội tụ về cùng một số nữa. Nhưng
+    /// khoảng cách vẫn chưa đủ 0.05 — xem `#[ignore]`.
+    #[ignore = "Chưa đạt, nhưng đã hết bão hoà. Trước Task 5 hai zone cho ra hai số \
+                GIỐNG HỆT nhau tới chữ số thứ 16 (0.9999963842731152 vs \
+                0.9999963842731152 — đo lại được bằng bite-check); sau Task 5 chúng tách \
+                thật: ragged 0.1422 vs ordered 0.1064, gap 0.0358 — cần > 0.05. \
+                Nguyên nhân còn lại: `order = clamp(structured/base, 0, 1)` HỘI TỤ về \
+                cùng một điểm bất kể structured_mass khởi đầu (80 hay 20), vì bước tổ \
+                chức đẩy structured lên tới ~99% base_mass ở H thấp. Hai zone chỉ khác \
+                nhau ở quỹ đạo quá độ, không ở điểm cân bằng. Cái clamp chặn được loop \
+                gain (đó là mục đích của nó, và nó hoạt động) nhưng cũng chính nó làm κ \
+                mất tác dụng phân biệt khi mọi zone đều bão hoà order. Muốn tách được ở \
+                trạng thái dừng thì phải đụng vào chính động lực học của structured_mass \
+                (extraction_rate/decay) — ngoài phạm vi Task 5, thuộc Task 8."]
     #[test]
     fn test_equilibrium_depends_on_organisation() {
         let ordered = run_ticks(80.0, 2000);
