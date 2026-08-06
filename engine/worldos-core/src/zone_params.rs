@@ -10,10 +10,14 @@
 use crate::rng::{rng_unit, STREAM_ZONE_PARAM};
 use crate::types::KernelGenome;
 
-/// Biên độ biến thiên: tham số của zone nằm trong `[0.5x, 1.5x]` giá trị genome.
+/// Biên độ biến thiên mặc định: tham số của zone nằm trong `[0.5x, 1.5x]` giá trị genome.
 ///
-/// Trước P2 đây là hằng `const PARAM_SPREAD: f64 = 0.5;` ngay tại đây. Giờ nó là
-/// `genome.param_spread` — chiều thứ tám của `KernelGenome`, mặc định vẫn 0.5.
+/// Trước P2 đây là `const PARAM_SPREAD` được đọc thẳng trong `derive()`. Giờ `derive()`
+/// đọc `genome.param_spread`, còn hằng này là **nguồn duy nhất** của mặc định đó —
+/// `types.rs::default_param_spread()` trả về CHÍNH nó, nên đổi hằng này sẽ làm
+/// `genome_tests::test_new_dimensions_default_to_the_constants_they_replace` đỏ.
+pub const DEFAULT_PARAM_SPREAD: f64 = 0.5;
+
 #[derive(Debug, Clone, Copy)]
 pub struct ZoneParams {
     pub diffusion_rate: f64,

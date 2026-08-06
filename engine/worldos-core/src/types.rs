@@ -176,14 +176,19 @@ pub struct KernelGenome {
     pub scar_decay_per_tick: Fix,
 }
 
+// Ba hàm dưới đây trả về CHÍNH hằng số mà chiều genome tương ứng thay thế, chứ không
+// phải một literal chép lại. Trước fix round 1 chúng trả literal, nên
+// `test_new_dimensions_default_to_the_constants_they_replace` so literal với literal:
+// đổi hằng ở zone_params.rs/scar_ledger.rs thì test vẫn xanh trong khi đúng cái ràng
+// buộc mang tên nó đã đứt. Giờ ràng buộc là thật.
 fn default_param_spread() -> Fix {
-    0.5
+    crate::zone_params::DEFAULT_PARAM_SPREAD
 }
 fn default_myth_decay() -> Fix {
-    0.995
+    crate::scar_ledger::MYTH_DECAY_PER_TICK
 }
 fn default_scar_decay() -> Fix {
-    0.995
+    crate::scar_ledger::SCAR_DECAY_PER_TICK
 }
 
 impl Default for KernelGenome {
@@ -901,10 +906,18 @@ mod genome_tests {
 
     /// Mặc định của 5 chiều mới phải bằng ĐÚNG hằng chúng thay thế, nếu không
     /// mọi vũ trụ đang chạy đổi quỹ đạo ngay khi deploy.
+    ///
+    /// Test này so giá trị mặc định với **literal viết tay** ở đây, chứ không so với
+    /// hằng — cố ý. Vì `default_*()` giờ trả về chính hằng đó (xem `types.rs` ngay trên
+    /// `impl Default`), literal ở đây là đầu neo độc lập duy nhất: đổi hằng ở
+    /// `zone_params.rs`/`scar_ledger.rs` thì mặc định đổi theo và test này ĐỎ. Trước fix
+    /// round 1, `default_*()` cũng trả literal nên hai vế là hai literal độc lập và test
+    /// không thể đỏ dù ràng buộc mang tên nó đã đứt. Đã kiểm chứng bằng bite-check:
+    /// đổi tạm `SCAR_DECAY_PER_TICK` 0.995 → 0.99 làm test này đỏ.
     #[test]
     fn test_new_dimensions_default_to_the_constants_they_replace() {
         let g = KernelGenome::default();
-        assert_eq!(g.param_spread, 0.5, "phải khớp zone_params.rs PARAM_SPREAD");
+        assert_eq!(g.param_spread, 0.5, "phải khớp zone_params.rs DEFAULT_PARAM_SPREAD");
         assert_eq!(g.myth_decay_per_tick, 0.995, "phải khớp scar_ledger.rs MYTH_DECAY_PER_TICK");
         assert_eq!(g.scar_decay_per_tick, 0.995, "phải khớp scar_ledger.rs SCAR_DECAY_PER_TICK");
     }

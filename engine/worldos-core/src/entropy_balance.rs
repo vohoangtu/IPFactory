@@ -1,9 +1,20 @@
 //! Cân bằng entropy của một zone.
 //!
-//! Trước P2, entropy có ĐÚNG MỘT nguồn vô điều kiện (`ENTROPY_DRIFT_PER_TICK = +0.003`,
-//! `systems/local_update.rs:59`) và MỌI sink đều có điều kiện (Ruler macro-agent, boost
-//! bùng nổ trí tuệ, hệ số `order` của vật liệu). Zone không có Ruler chỉ đi lên:
-//! `+0.003 × 2000 = +6.0` trên thang `[0,1]`, nên nó ghim ở trần 1.0 từ khoảng tick 330.
+//! Trước P2, entropy có **HAI** nguồn vô điều kiện — chạy mỗi tick, không phụ thuộc zone
+//! có gì:
+//!
+//! 1. `ENTROPY_DRIFT_PER_TICK = +0.003` (`systems/local_update.rs`, dòng drift).
+//! 2. `entropy += k1 · delta_structured` (`systems/local_update.rs:52`), với
+//!    `k1 = zp.entropy_coefficient · K1_ENTROPY_PER_STRUCTURED`. Ở fixture chuẩn
+//!    (`base = 100`, `structured = 40`) số hạng này đáng khoảng `+0.001/tick` — tức
+//!    thêm chừng một phần ba nữa trên lưng DRIFT, KHÔNG bỏ qua được.
+//!
+//! Ngược lại, MỌI sink đều có điều kiện (Ruler macro-agent, boost bùng nổ trí tuệ, hệ số
+//! `order` của vật liệu). Zone không có Ruler chỉ đi lên nên ghim ở trần 1.0 từ khoảng
+//! tick 330.
+//!
+//! (Bản đầu của doc này chép từ brief và ghi "ĐÚNG MỘT nguồn". Sai: review vòng 1 của
+//! Task 4 đã tìm ra nguồn thứ hai và sửa probe để tính nó. Xem grid doc §"Finding 1".)
 //!
 //! P1 đã thử một số hạng tiêu tán `k·x·H` và ĐO được hai chế độ, cả hai thoái hoá:
 //! `k = 0.03` ghim 0.9985, `k = 0.15` sụp về sàn 0.008. Không có cửa sổ ở giữa vì `k·x·H`
@@ -17,8 +28,18 @@
 //! H*ᵢ ∈ [drift/(λ_base·(1+κ)) ,  drift/λ_base]
 //! ```
 //!
-//! Cả hai đầu đều nội miễn `λ_base > drift`. Đó là cận chính xác, không phải quan sát.
-//! Lưới đo hệ ghép `(H, x)`: docs/superpowers/specs/2026-08-06-entropy-equilibrium-grid.md
+//! **Phạm vi của cận này:** nó CHÍNH XÁC cho ánh xạ cô lập `next_entropy` — tức chỉ cho
+//! riêng cặp (drift, sink) trong file này, coi `drift` là nguồn duy nhất. Nó **KHÔNG**
+//! là cận cho entropy thực tế của kernel, vì kernel còn cộng thêm nguồn (2) ở trên cùng
+//! áp lực vật liệu, va chạm lượng tử, black swan và khuếch tán từ zone láng giềng. Đo
+//! được: ở mặc định `(λ_base, κ) = (0.013, 6.0)`, cận trên mỗi zone của công thức là
+//! `drift/λ_base ≈ 0.23` và cận dưới `≈ 0.033`, nhưng kernel thật cho `mean H ≈ 0.147`
+//! với seed cá biệt chạm `max = 1.0`. Chênh lệch đó là các nguồn ngoài ánh xạ này, không
+//! phải sai sót của công thức.
+//!
+//! Hành vi ĐO ĐƯỢC của hệ ghép `(H, x)` trong kernel — lưới `λ_base × κ`, vị trí cửa sổ
+//! nội, và tâm cửa sổ dùng làm mặc định:
+//! docs/superpowers/specs/2026-08-06-entropy-equilibrium-grid.md
 
 use crate::zone_params::ZoneParams;
 

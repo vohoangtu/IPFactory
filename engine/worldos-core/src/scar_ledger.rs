@@ -20,8 +20,12 @@ use crate::types::{Fix, KernelGenome, UniverseState};
 
 /// Hệ số tiêu tán mỗi tick. 0.995 → scar cường độ 1.0 sống ~780 tick, 0.05 sống ~183 tick.
 ///
-/// DEPRECATED từ P2: giá trị thực dùng là `genome.scar_decay_per_tick`. Hằng này chỉ còn
-/// là mặc định được `types.rs` (`default_scar_decay`) và `genome_tests` tham chiếu.
+/// Từ P2 giá trị chạy thực tế là `genome.scar_decay_per_tick`; hằng này là **nguồn duy
+/// nhất** của mặc định đó — `types.rs::default_scar_decay()` trả về CHÍNH nó. Đổi hằng
+/// này là đổi mặc định genome, và
+/// `genome_tests::test_new_dimensions_default_to_the_constants_they_replace` sẽ đỏ.
+/// Ràng buộc đó là có chủ đích: trước fix round 1 hàm default trả về literal `0.995`
+/// riêng, nên test kia so literal với literal và không thể đỏ.
 pub const SCAR_DECAY_PER_TICK: Fix = 0.995;
 
 /// Dưới ngưỡng này thì scar bị quên hẳn.
@@ -46,10 +50,11 @@ const FAILED_REVELATION_RETENTION: Fix = 0.5;
 /// vì sổ scar nằm thường trực trên ngưỡng khải lộ nên khải lộ nổ mỗi tick. Ghim trần
 /// thì huyền thoại hết giá trị kể chuyện: mọi zone tin như nhau, tuyệt đối, mãi mãi.
 ///
-/// DEPRECATED từ P2: giá trị thực dùng là `genome.myth_decay_per_tick`. Hằng này chỉ còn
-/// là mặc định được `types.rs` (`default_myth_decay`) và `genome_tests` tham chiếu.
-#[allow(dead_code)]
-const MYTH_DECAY_PER_TICK: Fix = 0.995;
+/// Từ P2 giá trị chạy thực tế là `genome.myth_decay_per_tick`; hằng này là **nguồn duy
+/// nhất** của mặc định đó — `types.rs::default_myth_decay()` trả về CHÍNH nó. Cùng ràng
+/// buộc như `SCAR_DECAY_PER_TICK` ở trên. Phải `pub` để `types.rs` gọi được; đó chính là
+/// thứ làm nó hết dead code, nên không còn `#[allow(dead_code)]`.
+pub const MYTH_DECAY_PER_TICK: Fix = 0.995;
 
 /// Khải lộ thành công HẤP THỤ đám scar còn lại vào chính câu chuyện đó.
 ///
