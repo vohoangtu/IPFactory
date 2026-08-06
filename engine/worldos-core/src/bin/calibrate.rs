@@ -256,15 +256,19 @@ mod tests {
             assert!((0.0..=0.30).contains(&g.mutation_rate), "mutation {}", g.mutation_rate);
             assert!((0.0..=3.0).contains(&g.attractor_gravity), "gravity {}", g.attractor_gravity);
             assert!((0.0..=3.0).contains(&g.complexity_bonus), "complexity {}", g.complexity_bonus);
+            // Literal, not `(B_SINK.0..=B_SINK.1)`: a literal is an independent guard that
+            // fails if the constant drifts. Values from the measured interior window in
+            // docs/superpowers/specs/2026-08-06-entropy-equilibrium-grid.md.
             assert!(
-                (B_SINK.0..=B_SINK.1).contains(&g.entropy_sink_rate),
-                "sink {} outside [{}, {}]",
-                g.entropy_sink_rate, B_SINK.0, B_SINK.1
+                (0.005..=0.031).contains(&g.entropy_sink_rate),
+                "sink {} outside measured [0.005, 0.031]",
+                g.entropy_sink_rate
             );
+            // Literal, not `(B_COUPLING.0..=B_COUPLING.1)` — same reasoning as above.
             assert!(
-                (B_COUPLING.0..=B_COUPLING.1).contains(&g.entropy_order_coupling),
-                "coupling {} outside [{}, {}]",
-                g.entropy_order_coupling, B_COUPLING.0, B_COUPLING.1
+                (0.0..=20.0).contains(&g.entropy_order_coupling),
+                "coupling {} outside measured [0.0, 20.0]",
+                g.entropy_order_coupling
             );
             assert!((0.0..=1.0).contains(&g.param_spread), "spread {}", g.param_spread);
             assert!((0.98..=0.9995).contains(&g.myth_decay_per_tick), "myth {}", g.myth_decay_per_tick);
