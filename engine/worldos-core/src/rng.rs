@@ -38,7 +38,8 @@ pub const STREAM_ACTOR_HUNGER_DRIFT: u64 = 6;
 pub const STREAM_ACTOR_ENERGY_DRIFT: u64 = 7;
 pub const STREAM_ACTOR_TECH_DISCOVERY: u64 = 8;
 pub const STREAM_BREED_MUTATION: u64 = 9;
-/// Dành cho P1: dẫn tham số genome theo từng vùng.
+/// P1: dẫn tham số genome theo từng vùng (`zone_params.rs`). Dẫn ở tick 0 nên tham số
+/// cố định suốt vòng đời vũ trụ, không trôi theo thời gian.
 pub const STREAM_ZONE_PARAM: u64 = 10;
 pub const STREAM_HISTORY_COLLAPSE: u64 = 11;
 pub const STREAM_HISTORY_GOLDEN_AGE: u64 = 12;
@@ -62,6 +63,8 @@ pub const STREAM_RULES_DSL: u64 = 22;
 /// `(tick + chỉ_số_vòng_lặp) % 1000` — không trộn bit, chu kỳ CỐ ĐỊNH bất kể seed, và khoá
 /// theo chỉ số mảng (`i`) thay vì zone id bền vững. Xem `cascade.rs`.
 pub const STREAM_COSMOGENESIS: u64 = 23;
+/// Khải lộ scar thành huyền thoại (`scar_ledger.rs`).
+pub const STREAM_SCAR_REVELATION: u64 = 25;
 
 /// Giá trị 64-bit tất định từ bốn toạ độ.
 #[inline]

@@ -6,3 +6,4 @@ export {
   useStateDelta,
 } from './hooks';
 export { WavefunctionLens } from './components/WavefunctionLens';
+export { PressurePanel } from './components/PressurePanel';

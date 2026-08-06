@@ -9,6 +9,7 @@ import {
 } from '../hooks';
 import WavefunctionGauges from './WavefunctionGauges';
 import EntropyChart from './EntropyChart';
+import { PressurePanel } from './PressurePanel';
 import FieldContributions from './FieldContributions';
 import SingularityRisk from './SingularityRisk';
 import AutopoiesisStatus from './AutopoiesisStatus';
@@ -69,6 +70,11 @@ export function WavefunctionLens({ universeId }: { universeId: number }) {
             <AscensionFilters data={ascensionFilters} />
             <FieldContributions informationalMass={informationalMass} />
           </div>
+
+          <section>
+            <h3 className="mb-2 text-sm font-medium text-neutral-200">Áp lực vùng</h3>
+            <PressurePanel pressures={wavefunction?.wavefunction?.pressures ?? {}} />
+          </section>
         </>
       )}
     </div>

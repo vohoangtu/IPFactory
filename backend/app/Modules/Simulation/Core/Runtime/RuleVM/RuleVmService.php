@@ -34,6 +34,21 @@ class RuleVmService implements \App\Contracts\RuleVmInterface
     /**
      * Legacy support: Evaluate and apply effects immediately.
      */
+    /**
+     * Cờ bật/tắt Rule VM, kiểm tại service chứ không tại từng call site.
+     *
+     * Trong một lượt advance, Rule VM được gọi từ ít nhất ba nơi độc lập: RuleStage,
+     * CausalityEngine (qua LegacyEngineAdapter → WorldKernel), và listener
+     * EvaluateSimulationResult. Gán cờ ở từng nơi vừa lặp vừa mong manh — đúng kiểu
+     * hỏng đã xảy ra: chỗ duy nhất từng đọc cờ là RuleVmPostSnapshotHandler, và khi
+     * Rule VM được dời sang RuleStage thì handler đó bị bỏ lại không đăng ký, khiến cờ
+     * chết lặng. Đặt ở service thì call site mới thêm sau này cũng tự động tuân thủ.
+     */
+    public static function isEnabled(): bool
+    {
+        return (bool) Config::get('worldos.rule_engine.enabled', true);
+    }
+
     public function evaluateAndApply(\App\Modules\World\Models\Universe $universe, ?\App\Modules\Simulation\Models\UniverseSnapshot $snapshot = null, ?DslPayload $rulesDsl = null): void
     {
         $state = app(\App\Modules\Simulation\Core\Runtime\State\StateManager::class)->get();
@@ -89,6 +104,7 @@ class RuleVmService implements \App\Contracts\RuleVmInterface
 
     public function evaluateRawState(array $rawState, string $dsl): array
     {
+        if (! self::isEnabled()) return ['ok' => false, 'state' => [], 'error_message' => 'rule engine disabled'];
         if (empty($dsl)) return ['ok' => false, 'state' => [], 'error_message' => 'empty DSL'];
         $result = $this->engine->evaluateRules($rawState, $dsl, (int) ($rawState['world_seed'] ?? 0));
         return $result ?? ['ok' => false, 'state' => []];
@@ -104,6 +120,7 @@ class RuleVmService implements \App\Contracts\RuleVmInterface
 
     public function evaluateWithResults(WorldState $state, DslPayload $payload, int $tick, array $context = []): array
     {
+        if (! self::isEnabled()) return [];
         if ($payload->isEmpty()) return [];
 
         $dsl = $payload->getRawContent();

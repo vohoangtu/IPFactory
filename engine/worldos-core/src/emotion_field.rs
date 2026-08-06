@@ -12,13 +12,20 @@ impl EmotionFieldEngine {
     }
 
     /// Update the emotion fields in the context
+    ///
+    /// P1: decay là phép NHÂN (`x * (1 - r)`), không phải phép trừ (`x - r`).
+    /// Với phép trừ, `x(t+1) = max(0, x - r) + impulse` không có điểm cân bằng trong:
+    /// impulse nhỏ hơn r thì trường về 0, lớn hơn r thì bò lên bão hoà ở 1 — trường
+    /// cảm xúc chỉ có thể mang hai giá trị. Phép nhân cho hồi phục mũ về
+    /// `impulse / r`, một cân bằng phụ thuộc trạng thái zone.
     pub fn update(&self, context: &mut BehaviorContext, _table: &ActorTable) {
         // 1. Apply decay to all zone emotions
+        let keep = (1.0 - self.decay_rate).max(0.0);
         for field in &mut context.emotion_fields {
-            field.fear = (field.fear - self.decay_rate).max(0.0);
-            field.anger = (field.anger - self.decay_rate).max(0.0);
-            field.hope = (field.hope - self.decay_rate).max(0.0);
-            field.trust = (field.trust - self.decay_rate).max(0.0);
+            field.fear = (field.fear * keep).max(0.0);
+            field.anger = (field.anger * keep).max(0.0);
+            field.hope = (field.hope * keep).max(0.0);
+            field.trust = (field.trust * keep).max(0.0);
         }
 
         // 2. Placeholder: Diffusion 
@@ -56,7 +63,8 @@ mod tests {
 
         engine.update(&mut context, &ActorTable::default());
 
-        assert!((context.emotion_fields[0].fear - 0.4).abs() < 1e-6);
+        // decay nhân: 0.5 * (1 - 0.1) = 0.45 (trước P1 là phép trừ, cho 0.4)
+        assert!((context.emotion_fields[0].fear - 0.45).abs() < 1e-6);
     }
 
     #[test]
@@ -67,10 +75,11 @@ mod tests {
         engine.update(&mut context, &ActorTable::default());
 
         let f = &context.emotion_fields[0];
-        assert!((f.fear - 0.4).abs() < 1e-6, "fear should decay");
-        assert!((f.anger - 0.3).abs() < 1e-6, "anger should decay");
-        assert!((f.hope - 0.5).abs() < 1e-6, "hope should decay");
-        assert!((f.trust - 0.7).abs() < 1e-6, "trust should decay");
+        // decay nhân: x * (1 - 0.1)
+        assert!((f.fear - 0.45).abs() < 1e-6, "fear should decay");
+        assert!((f.anger - 0.36).abs() < 1e-6, "anger should decay");
+        assert!((f.hope - 0.54).abs() < 1e-6, "hope should decay");
+        assert!((f.trust - 0.72).abs() < 1e-6, "trust should decay");
     }
 
     #[test]
@@ -83,8 +92,9 @@ mod tests {
 
         engine.update(&mut context, &ActorTable::default());
 
-        assert!((context.emotion_fields[0].fear - 0.7).abs() < 1e-6, "field 0 fear decay");
-        assert!((context.emotion_fields[1].trust - 0.7).abs() < 1e-6, "field 1 trust decay");
+        // decay nhân: 0.9 * (1 - 0.2) = 0.72 (trước P1 là phép trừ, cho 0.7)
+        assert!((context.emotion_fields[0].fear - 0.72).abs() < 1e-6, "field 0 fear decay");
+        assert!((context.emotion_fields[1].trust - 0.72).abs() < 1e-6, "field 1 trust decay");
     }
 
     #[test]

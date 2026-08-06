@@ -203,6 +203,10 @@ pub struct NarrativeTag {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StructuredScar {
     pub tick: u64,
+    /// Cường độ hiện tại. Tiêu tán mỗi tick; dưới ngưỡng sàn thì scar bị quên hẳn.
+    /// Scar mạnh nhất là ứng viên cho khải lộ — xem `scar_ledger.rs`.
+    #[serde(default = "default_scar_intensity")]
+    pub intensity: Fix,
     pub category: String,
     pub description: String,
     #[serde(default)]
@@ -213,6 +217,11 @@ pub struct StructuredScar {
     pub caused_by_id: Option<u64>,
     #[serde(default)]
     pub metadata: serde_json::Value,
+}
+
+/// Scar ghi trước khi có sổ scar coi như cường độ đầy đủ.
+fn default_scar_intensity() -> Fix {
+    1.0
 }
 
 /// Level 7 Attractor Fields: Survival, Power, Wealth, Knowledge, Meaning.

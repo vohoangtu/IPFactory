@@ -4,9 +4,21 @@ use crate::types::Fix;
 /// Entropy increase per unit structured_mass gained: entropy += k1 * Δstructured (§4.1).
 pub const K1_ENTROPY_PER_STRUCTURED: Fix = 0.01;
 
+/// Hệ số nguồn cho trường thế (P1). Cân với decay 0.97: trạng thái ổn định
+/// P* = gain*signal/(1-0.97) = 2*signal khi gain = 0.06, nên signal ∈ [0,0.5]
+/// cho P* ∈ [0,1].
+pub const PRESSURE_SOURCE_GAIN: Fix = 0.06;
+
 /// Rate at which fields are preserved between ticks if not reinforced (§Level-9).
 /// KHÔNG áp cho civ_fields — Φ là đại lượng phái sinh, tính lại mỗi tick.
 pub const FIELD_PRESERVATION_RATE: Fix = 0.4;
+
+/// Phần phẩm chất bị tiêu hao sau một lần thần can thiệp.
+///
+/// Ngưỡng kích hoạt là 0.95, nên 0.15 đưa trait xuống 0.80–0.85: đủ xa để không bắn
+/// lại ngay tick sau, đủ gần để trôi văn hoá/tiến hoá còn đưa nó lên lại được. Không
+/// tiêu hao thì can thiệp lặp mỗi tick vĩnh viễn (135.663 scar / 2000 tick đo được).
+pub const DEITY_TRAIT_SPEND: Fix = 0.15;
 
 /// Baseline entropy drift per tick: có drift thì entropy không thể là 0 (§4.1).
 pub const ENTROPY_DRIFT_PER_TICK: Fix = 0.003;

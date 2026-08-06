@@ -74,7 +74,42 @@ fn test_golden_master_hash_is_pinned() {
     // Φ là đại lượng phái sinh (ℒ tính lại mỗi tick), nên nhân thêm 0.4 chỉ làm mọi
     // giá trị civ_fields xuất ra thấp hơn công thức ~60% mà không mang nghĩa gì.
     // Quỹ đạo đổi là hệ quả có chủ đích: civ_fields giờ cao hơn ~2.5 lần.
-    const EXPECTED_HASH: u64 = 3487682643350115797;
+    //
+    // Re-baseline P1 Task 1: `diffusion_rate` và `entropy_coefficient` giờ biến thiên
+    // theo từng zone trong dải [0.5x, 1.5x] giá trị genome, dẫn tất định từ
+    // (world_seed, zone_id). Trước đây một genome duy nhất áp cho cả vũ trụ nên mọi
+    // zone có cùng động lực học vi mô và khuếch tán kéo tất cả về một giá trị chung.
+    // 5 zone của fixture giờ mỗi zone một β và k1 riêng → quỹ đạo đổi.
+    // Ổn định số vẫn giữ: β_max = 0.05 × 1.5 = 0.075, ψ_max = 2.5 (CascadePhase::Collapse)
+    // → βψ_max = 0.1875 < 1, trong biên ổn định của lược đồ Euler.
+    //
+    // Re-baseline P1 Task 2: PotentialFieldEngine nhận số hạng nguồn. Trước đây chỉ có
+    // decay 0.97 + khuếch tán bảo toàn tổng, nên Σ P_i → 0 theo 0.97^t và cả 5 trường
+    // áp lực bằng 0 vĩnh viễn sau ~230 tick. Giờ chúng hội tụ về trạng thái ổn định
+    // phụ thuộc trạng thái zone thay vì về 0.
+    //
+    // Re-baseline P1 Task 3: trường cảm xúc nhận xung từ trạng thái zone, và decay của
+    // EmotionFieldEngine chuyển từ phép TRỪ sang phép NHÂN. Phép trừ không cho điểm
+    // cân bằng trong nào (impulse < decay → về 0; impulse > decay → bão hoà 1), tức
+    // trường chỉ mang hai giá trị. Xem emotion_field.rs.
+    //
+    // Re-baseline P1 Task 4: bỏ hai ngưỡng vực thẳm. Bùng nổ trí tuệ kích hoạt trơn
+    // (sigmoid quanh 0.6) thay vì `if score > 0.6`, nên zone dưới ngưỡng cũ giờ nhận
+    // boost nhỏ. Hazard bỏ điều kiện cứng `p >= COLLAPSE_THRESHOLD` — trước đây nó
+    // cộng thêm vào sigmoid làm P_eff ∈ [0.5, 1], tức sigmoid không làm mềm gì cả.
+    //
+    // Re-baseline: sổ scar có vòng đời (scar_ledger.rs). Trước đây `state.scars` là mảng
+    // chỉ-append — đo được 149.442 mục và 29,5 MB JSON ở tick 2000, tăng tuyến tính vô
+    // hạn, và cái state đó được ghi vào universes.state_vector cùng MỌI hàng
+    // universe_snapshots. Giờ scar có cường độ, tiêu tán dần, scar mạnh nhất được khải lộ
+    // thành huyền thoại khi sổ đầy, và có trần cứng. Cùng kịch bản đó: 256 mục / 104 KB.
+    // StructuredScar cũng có thêm trường `intensity` nên biểu diễn JSON đổi.
+    //
+    // Re-baseline: khải lộ hấp thụ đám scar còn lại, myth_belief phai dần, và can thiệp
+    // thần thánh tiêu thụ chính phẩm chất nó dùng. Ba thứ cùng biến trạng thái đóng băng
+    // thành chu trình: sổ scar lên xuống 41–59 thay vì dính trần 256, và myth_belief dao
+    // động 0.90–1.00 với phương sai giữa các zone 0.013–0.026 thay vì ghim 1.0 từ tick 500.
+    const EXPECTED_HASH: u64 = 4346312971012698334;
 
     let actual = hash_state(&state);
     assert_eq!(

@@ -9,6 +9,8 @@ pub mod social_layers;
 pub mod cascade;
 pub mod constants;
 pub mod graph_distance;
+pub mod zone_params;
+pub mod scar_ledger;
 pub mod memory;
 pub mod types;
 pub mod universe;

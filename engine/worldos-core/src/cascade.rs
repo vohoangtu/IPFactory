@@ -66,7 +66,10 @@ pub fn tick_with_cascade(
             STREAM_CASCADE_HAZARD,
         );
 
-        if p >= constants::COLLAPSE_THRESHOLD && roll < p_transition {
+        // Chỉ dùng sigmoid: điều kiện `p >= COLLAPSE_THRESHOLD` cộng thêm khiến
+        // P_eff ∈ [0.5, 1] — sigmoid không làm mềm ngưỡng mà chỉ điều biến nửa trên.
+        // Xem WORLDOS_MATHEMATICAL_MODEL.md §6.2.
+        if roll < p_transition {
             // Advance cascade: Normal → Famine → Riots → Collapse (probabilistic)
             let (next_phase, event) = match phase {
                 CascadePhase::Normal => (CascadePhase::Famine, SimEvent::Famine),
@@ -86,6 +89,7 @@ pub fn tick_with_cascade(
                 state.scars.push(crate::types::StructuredScar {
                     tick: state.tick,
                     category: "system_state".to_string(),
+                intensity: 0.20, // ghi nhận trạng thái hệ, gần như hành chính
                     description: format!("Micro-Mode Triggered in Zone {}", i),
                     actor_id: None,
                     zone_id: Some(i as u32),
@@ -109,6 +113,7 @@ pub fn tick_with_cascade(
             state.scars.push(crate::types::StructuredScar {
                 tick: state.tick,
                 category: "cascade_event".to_string(),
+                intensity: 0.70, // đói/bạo loạn/sụp đổ: vết hằn xã hội sâu
                 description: format!("Transition to Phase: {}", phase_name(next_phase)),
                 actor_id: None,
                 zone_id: Some(i as u32),
@@ -165,9 +170,30 @@ pub fn tick_with_cascade(
         for (agent_id, trait_idx) in deity_interventions {
             events.push(SimEvent::DeityIntervention);
             state.perform_deity_intervention(i, trait_idx);
+
+            // Can thiệp TIÊU THỤ phẩm chất cực đoan đã dùng.
+            //
+            // Trước đây `perform_deity_intervention` chỉ sửa zone, không chạm agent, nên
+            // trait vẫn nằm trên ngưỡng và vòng quét bắn lại mỗi tick — mãi mãi. Đó là
+            // ghi một TRẠNG THÁI thường trực như thể nó là SỰ KIỆN lặp lại: đo được
+            // 135.663 scar divine_intervention trong 2000 tick, giữ sổ scar luôn ở trần.
+            //
+            // Tiêu thụ biến nó thành một chu trình phát triển: phẩm chất dâng lên → thần
+            // can thiệp → phẩm chất bị tiêu hao → thế giới đã đổi → phẩm chất phải dâng
+            // lại (qua trôi/tiến hoá) mới có lần can thiệp tiếp theo.
+            if let Some(agent) = state.zones[i]
+                .state
+                .agents
+                .iter_mut()
+                .find(|a| a.id == agent_id)
+            {
+                agent.trait_vector[trait_idx] =
+                    (agent.trait_vector[trait_idx] - constants::DEITY_TRAIT_SPEND).max(0.0);
+            }
             state.scars.push(crate::types::StructuredScar {
                 tick: state.tick,
                 category: "divine_intervention".to_string(),
+                intensity: 0.15, // bắn rất dày mỗi tick — phải yếu, nếu không sẽ ngập sổ
                 description: format!("Deity Intervention triggered by Trait {}", trait_idx),
                 actor_id: Some(agent_id),
                 zone_id: Some(i as u32),
@@ -215,6 +241,7 @@ pub fn tick_with_cascade(
             state.scars.push(crate::types::StructuredScar {
                 tick: state.tick,
                 category: "quantum_event".to_string(),
+                intensity: 0.35, // sự kiện lượng tử
                 description: format!("Wavefunction Collapse in Zone {}", i),
                 actor_id: None,
                 zone_id: Some(i as u32),
@@ -245,6 +272,7 @@ pub fn tick_with_cascade(
                 state.scars.push(crate::types::StructuredScar {
                     tick: state.tick,
                     category: "singularity".to_string(),
+                intensity: 0.95, // điểm kỳ dị: gần như không thể mạnh hơn
                     description: format!("COSMOGENESIS: A child universe is born in Zone {}", i),
                     actor_id: None,
                     zone_id: Some(i as u32),
@@ -291,6 +319,7 @@ pub fn tick_with_cascade(
         state.scars.push(crate::types::StructuredScar {
             tick: state.tick,
             category: "black_swan".to_string(),
+                intensity: 0.85, // thiên nga đen: hiếm và định hình lịch sử
             description: format!("Black Swan Event: {:?}", event),
             actor_id: None,
             zone_id: Some(picked_id),
@@ -307,6 +336,12 @@ pub fn tick_with_cascade(
     if events.len() > max_cascade {
         events.truncate(max_cascade);
     }
+
+    // Vòng đời sổ scar: tiêu tán, khải lộ, chặn trần. Chạy SAU khi mọi nguồn phát của
+    // tick này đã đẩy scar vào sổ. Không có bước này, `state.scars` là mảng chỉ-append:
+    // đo được 149.442 mục và 29,5 MB JSON ở tick 2000.
+    crate::scar_ledger::tick_scar_ledger(state, world_seed);
+
     events
 }
 
@@ -693,5 +728,133 @@ mod tests {
             "đảo thứ tự khai báo zone trong Vec làm đổi zone (theo id) bị Black Swan đánh \
              trúng — vẫn chọn theo chỉ số mảng thay vì zone id"
         );
+    }
+
+    /// HỒI QUY phát hiện #12: áp lực dưới ngưỡng vẫn phải có xác suất chuyển pha
+    /// khác 0 (nhỏ), thay vì bị chặn cứng về 0.
+    #[test]
+    fn test_pressure_below_threshold_can_still_transition() {
+        let world = seeded_world(31337);
+        let mut fired = false;
+
+        for trial in 0..400u64 {
+            let mut state = UniverseState::with_one_zone(1, 100.0);
+            state.tick = trial;
+            {
+                let z = &mut state.zones[0].state;
+                // Π ≈ 0.2*0.7 + 0.3*0.7 + 0.2*0.7 + 0.3*0.7 = 0.7 — dưới 0.85
+                z.inequality = 0.7;
+                z.entropy = 0.7;
+                z.trauma = 0.7;
+                z.material_stress = 0.7;
+            }
+            let p = state.pressure_at_zone(0, None);
+            assert!(p < constants::COLLAPSE_THRESHOLD, "kịch bản test sai: Π = {}", p);
+
+            tick_with_cascade(&mut state, &world, 20, None);
+            if state.zones[0].state.cascade_phase != CascadePhase::Normal {
+                fired = true;
+                break;
+            }
+        }
+
+        assert!(
+            fired,
+            "áp lực 0.7 không bao giờ chuyển pha trong 400 lần thử — ngưỡng cứng vẫn còn"
+        );
+    }
+
+    /// Áp lực zone phải >= 0.4, nếu không `resolve_micro_mode` dọn sạch agent ngay
+    /// trong tick đó và vòng quét thần không còn ai để xét.
+    fn keep_agents_alive(state: &mut UniverseState) {
+        let z = &mut state.zones[0].state;
+        z.entropy = 0.6;
+        z.trauma = 0.5;
+        z.inequality = 0.5;
+        z.update_material_stress();
+    }
+
+    /// Can thiệp thần thánh phải là SỰ KIỆN, không phải trạng thái.
+    ///
+    /// Trước đây vòng quét bắn một scar mỗi tick cho mỗi agent có trait > 0.95, và
+    /// `perform_deity_intervention` chỉ sửa zone chứ không chạm trait — nên trait vẫn
+    /// nằm trên ngưỡng và nó bắn lại mãi mãi. Đo được: 135.663 scar
+    /// `divine_intervention` trong 2000 tick, giữ sổ scar luôn ở trần và làm cổng khải
+    /// lộ nổ mỗi tick thay vì là một cột mốc.
+    #[test]
+    fn test_deity_intervention_fires_once_not_every_tick() {
+        use crate::agent::{Agent, Archetype};
+
+        let world = seeded_world(4242);
+        let mut state = UniverseState::with_one_zone(1, 100.0);
+        let mut traits = [0.5; 17];
+        traits[8] = 0.99; // Intellect, vượt ngưỡng
+        state.zones[0].state.agents.push(Agent::new(1, traits, Archetype::Opportunist));
+        keep_agents_alive(&mut state);
+
+        for t in 0..40u64 {
+            state.tick = t;
+            tick_with_cascade(&mut state, &world, 20, None);
+        }
+
+        let divine = state
+            .scars
+            .iter()
+            .filter(|s| s.category == "divine_intervention")
+            .count();
+        assert!(
+            divine <= 2,
+            "40 tick sinh ra {} scar divine_intervention — vẫn ghi trạng thái như sự kiện",
+            divine
+        );
+    }
+
+    /// Can thiệp phải TIÊU THỤ phẩm chất cực đoan đã dùng.
+    #[test]
+    fn test_deity_intervention_spends_the_trait() {
+        use crate::agent::{Agent, Archetype};
+
+        let world = seeded_world(4242);
+        let mut state = UniverseState::with_one_zone(1, 100.0);
+        let mut traits = [0.5; 17];
+        traits[8] = 0.99;
+        state.zones[0].state.agents.push(Agent::new(1, traits, Archetype::Opportunist));
+        keep_agents_alive(&mut state);
+
+        state.tick = 1;
+        tick_with_cascade(&mut state, &world, 20, None);
+
+        let after = state.zones[0].state.agents[0].trait_vector[8];
+        assert!(
+            after < 0.95,
+            "trait vẫn ở {} sau can thiệp — không tiêu thụ gì, nên sẽ bắn lại ngay tick sau",
+            after
+        );
+    }
+
+    /// Nhưng phải bắn LẠI được khi phẩm chất dâng lên lần nữa — đây là chu trình
+    /// phát triển, không phải cổng dùng-một-lần.
+    #[test]
+    fn test_deity_intervention_can_fire_again_after_trait_recovers() {
+        use crate::agent::{Agent, Archetype};
+
+        let world = seeded_world(4242);
+        let mut state = UniverseState::with_one_zone(1, 100.0);
+        let mut traits = [0.5; 17];
+        traits[8] = 0.99;
+        state.zones[0].state.agents.push(Agent::new(1, traits, Archetype::Opportunist));
+        keep_agents_alive(&mut state);
+
+        state.tick = 1;
+        tick_with_cascade(&mut state, &world, 20, None);
+        let first = state.scars.iter().filter(|s| s.category == "divine_intervention").count();
+
+        // phẩm chất dâng lại
+        state.zones[0].state.agents[0].trait_vector[8] = 0.99;
+        state.tick = 2;
+        tick_with_cascade(&mut state, &world, 20, None);
+        let second = state.scars.iter().filter(|s| s.category == "divine_intervention").count();
+
+        assert!(second > first, "trait dâng lại mà thần không can thiệp nữa: {} -> {}", first, second);
     }
 }

@@ -7,7 +7,7 @@ use crate::memory::ZoneActorIndex;
 /// Processes entropy, tech, culture, population, and trade flow between zones (including ghost zones).
 pub fn run(state: &mut UniverseState, world: &WorldConfig, _macro_idx: Option<&ZoneActorIndex>) {
     let genome = world.genome.clone().unwrap_or_default();
-    let beta = genome.diffusion_rate;
+    let world_seed = world.seed_u64(state.universe_id);
     let n_len_total = state.zones.len();
     if n_len_total == 0 { return; }
 
@@ -105,7 +105,9 @@ pub fn run(state: &mut UniverseState, world: &WorldConfig, _macro_idx: Option<&Z
             }
         }
         
-        let beta_zone = beta * phase_factor;
+        // beta theo từng vùng — xem zone_params.rs
+        let zp = crate::zone_params::ZoneParams::derive(&genome, world_seed, zone.id);
+        let beta_zone = zp.diffusion_rate * phase_factor;
         entropy_deltas[i] = beta_zone * s_diff_sum / n_neigh;
         tech_deltas[i] = beta_zone * 0.5 * t_diff_sum / n_neigh;
         
@@ -236,8 +238,13 @@ mod tests {
         let x = s.structured_mass / (s.base_mass + 1e-6);
         let expected_survival = (x * 0.4 + (1.0 - s.entropy) * 0.6).clamp(0.0, 1.0);
 
+        // Dung sai 1e-4 chứ không phải 1e-9: sau P1 Task 4, bùng nổ trí tuệ kích hoạt
+        // TRƠN nên zone dưới ngưỡng cũ 0.6 vẫn nhận một boost nhỏ, và boost đó giảm
+        // entropy SAU KHI ℒ đã tính Φ từ entropy trước đó. Sai khác đo được là ~2.3e-7.
+        // Test này vẫn giữ nguyên sức phân biệt: nếu decay 0.4 quay lại, survival tụt
+        // từ 0.607 xuống 0.243 — lệch 0.36, lớn hơn dung sai này ba bậc nghìn lần.
         assert!(
-            (s.civ_fields.survival - expected_survival).abs() < 1e-9,
+            (s.civ_fields.survival - expected_survival).abs() < 1e-4,
             "survival = {} nhưng công thức cho {} — vẫn còn decay 0.4",
             s.civ_fields.survival, expected_survival
         );
