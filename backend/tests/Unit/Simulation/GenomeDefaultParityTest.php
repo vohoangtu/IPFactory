@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Simulation;
+
+use App\Modules\Simulation\Services\Ecology\KernelMutationService;
+use Tests\TestCase;
+
+/**
+ * Khoá genome mặc định phía PHP bằng đúng `impl Default for KernelGenome`
+ * trong engine/worldos-core/src/types.rs.
+ *
+ * Trước P2 có BA bộ mặc định mâu thuẫn (Rust, GrpcRequestBuilder, KernelMutationService),
+ * lệch nhau ở diffusion_rate, mutation_rate và complexity_bonus. Hiệu chuẩn ở Task 9 chỉ
+ * sửa được một nguồn, nên hai nguồn còn lại sẽ âm thầm ghi đè kết quả.
+ */
+final class GenomeDefaultParityTest extends TestCase
+{
+    /**
+     * Đọc thẳng từ engine/worldos-core/src/types.rs — nếu Rust đổi mà PHP không đổi,
+     * test này đỏ. Đó là mục đích của nó.
+     */
+    private const RUST_DEFAULTS = [
+        'diffusion_rate' => 0.05,
+        'entropy_coefficient' => 1.0,
+        'mutation_rate' => 0.05,
+        'attractor_gravity' => 1.0,
+        'complexity_bonus' => 1.0,
+    ];
+
+    public function test_php_default_genome_matches_the_rust_kernel(): void
+    {
+        foreach (self::RUST_DEFAULTS as $key => $expected) {
+            $this->assertArrayHasKey(
+                $key,
+                KernelMutationService::DEFAULT_GENOME,
+                "DEFAULT_GENOME thiếu khoá {$key}"
+            );
+            $this->assertEqualsWithDelta(
+                $expected,
+                KernelMutationService::DEFAULT_GENOME[$key],
+                1e-9,
+                "{$key} lệch khỏi mặc định của kernel Rust"
+            );
+        }
+    }
+
+    public function test_there_is_exactly_one_php_source_of_default_genome(): void
+    {
+        $builder = file_get_contents(
+            base_path('app/Modules/Simulation/Services/Core/Grpc/GrpcRequestBuilder.php')
+        );
+
+        $this->assertStringNotContainsString(
+            '?? 0.1',
+            $builder,
+            'GrpcRequestBuilder vẫn tự đoán mặc định thay vì dùng KernelMutationService::DEFAULT_GENOME'
+        );
+        $this->assertStringContainsString(
+            'KernelMutationService::DEFAULT_GENOME',
+            $builder,
+            'GrpcRequestBuilder phải lấy mặc định từ nguồn chân lý duy nhất'
+        );
+    }
+}

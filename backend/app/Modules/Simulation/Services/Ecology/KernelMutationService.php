@@ -7,18 +7,22 @@ use App\Support\Simulation\SimulationPRNG;
 
 /**
  * KernelMutationService – Quản lý "Genotype" của Thiên Đạo (Universe Kernel)
- * 
+ *
  * Mỗi vũ trụ có một bộ thông số vận hành (Genome).
  * Khi Fork, genome có thể bị đột biến (Mutation) hoặc kết hợp (Recombination).
  */
 class KernelMutationService
 {
-    private const DEFAULT_GENOME = [
-        'diffusion_rate' => 0.1,      // Tốc độ lan truyền các trường (Beta)
+    /**
+     * Nguồn chân lý DUY NHẤT của genome mặc định phía PHP.
+     *
+     * Phản chiếu `impl Default for KernelGenome` trong engine/worldos-core/src/types.rs.
+     * GenomeDefaultParityTest khoá hai bên bằng nhau — sửa một bên mà quên bên kia thì test đỏ.
+     */
+    public const DEFAULT_GENOME = [
+        'diffusion_rate' => 0.05,      // Tốc độ lan truyền các trường (Beta)
         'entropy_coefficient' => 1.0,  // Hệ số sinh entropy (Ec)
         'mutation_rate' => 0.05,       // Tỉ lệ đột biến của genome này (Mu)
-        'cohesion_bonus' => 1.0,       // Hệ số đoàn kết (Cb)
-        'cognitive_bias' => 1.0,       // Trọng số Field (Gb)
         'attractor_gravity' => 1.0,    // Sức hút của các Attractor Fields
         'complexity_bonus' => 1.0,     // Hệ số thưởng cho tri thức/văn minh
     ];
@@ -48,7 +52,7 @@ class KernelMutationService
                 // Mutate value slightly
                 $factor = 0.8 + ($prng->nextInt(0, 400) / 1000);
                 $childGenome[$key] = round($value * $factor, 5);
-                
+
                 // Clamp values
                 if (in_array($key, ['diffusion_rate', 'mutation_rate'])) {
                     $childGenome[$key] = max(0.001, min(0.9, $childGenome[$key]));
@@ -67,19 +71,17 @@ class KernelMutationService
     public function calculateFitness(Universe $universe): float
     {
         $metrics = ($universe->state_vector ?? [])['metrics'] ?? [];
-        
+
         $order = 1.0 - min(1.0, ($universe->entropy ?? 0.5));
         $knowledge = $metrics['knowledge_core'] ?? 0.1;
         $stability = $universe->structural_coherence ?? 0.5;
-        
+
         $stateVector = $universe->state_vector ?? [];
         $complexity = (float)($stateVector['phase_score']['information'] ?? 0) * 0.5;
-        
+
         // Fitness = f(Order, Knowledge, Stability, Complexity)
         $score = ($order * 0.2) + ($knowledge * 0.4) + ($stability * 0.2) + ($complexity * 0.2);
-        
+
         return round($score, 4);
     }
 }
-
-

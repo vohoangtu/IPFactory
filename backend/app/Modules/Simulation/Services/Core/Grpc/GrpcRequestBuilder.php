@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Simulation\Services\Core\Grpc;
 
+use App\Modules\Simulation\Services\Ecology\KernelMutationService;
 use Worldos\Simulation\AdvanceRequest;
 use Worldos\Simulation\BatchAdvanceRequest;
 use Worldos\Simulation\CalculateVocationAlignmentRequest;
@@ -60,11 +61,15 @@ class GrpcRequestBuilder
 
         if (isset($worldConfig['genome'])) {
             $genome = new KernelGenome();
-            $genome->setDiffusionRate($worldConfig['genome']['diffusion_rate'] ?? 0.1);
-            $genome->setEntropyCoefficient($worldConfig['genome']['entropy_coefficient'] ?? 1.0);
-            $genome->setMutationRate($worldConfig['genome']['mutation_rate'] ?? 0.01);
-            $genome->setAttractorGravity($worldConfig['genome']['attractor_gravity'] ?? 1.0);
-            $genome->setComplexityBonus($worldConfig['genome']['complexity_bonus'] ?? 0.5);
+            // Mặc định lấy từ nguồn chân lý duy nhất, KHÔNG đoán tại chỗ. Trước đây khối này
+            // tự đặt 0.1 / 0.01 / 0.5 — lệch với kernel Rust ở ba field, nên một genome thiếu
+            // khoá sẽ chạy bằng tham số khác hẳn thứ engine coi là mặc định.
+            $defaults = KernelMutationService::DEFAULT_GENOME;
+            $genome->setDiffusionRate($worldConfig['genome']['diffusion_rate'] ?? $defaults['diffusion_rate']);
+            $genome->setEntropyCoefficient($worldConfig['genome']['entropy_coefficient'] ?? $defaults['entropy_coefficient']);
+            $genome->setMutationRate($worldConfig['genome']['mutation_rate'] ?? $defaults['mutation_rate']);
+            $genome->setAttractorGravity($worldConfig['genome']['attractor_gravity'] ?? $defaults['attractor_gravity']);
+            $genome->setComplexityBonus($worldConfig['genome']['complexity_bonus'] ?? $defaults['complexity_bonus']);
             $config->setGenome($genome);
         }
 
