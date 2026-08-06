@@ -1,0 +1,366 @@
+//! Vòng hiệu chuẩn genome.
+//!
+//! Chạy:
+//!   cargo run --release -p worldos-core --bin calibrate -- --trials 200 --ticks 2000 --seeds 3
+//!
+//! In JSON ra stdout: danh sách genome đã thử kèm điểm J, sắp xếp giảm dần.
+//!
+//! Random search chứ không phải CMA-ES: 10 chiều còn dưới ngưỡng ~15 nơi random search
+//! xuống cấp, và nó song song hoàn hảo, không siêu tham số nào phải chỉnh.
+
+use worldos_core::quality::{measure, objective, ObjectiveWeights, TrajectoryQuality};
+use worldos_core::rng::rng_unit;
+use worldos_core::types::{KernelGenome, UniverseState, WorldConfig, ZoneState, ZoneStateSerial};
+
+/// Stream riêng cho việc lấy mẫu genome — không đụng stream nào của mô phỏng.
+const STREAM_SEARCH: u64 = 1_000;
+
+/// Drift entropy, phải khớp `constants::ENTROPY_DRIFT_PER_TICK`.
+const DRIFT: f64 = 0.003;
+
+/// Cận trên/dưới của không gian tìm kiếm, theo thứ tự chiều.
+///
+/// `diffusion_rate` cận trên 0.25 xuất phát từ bất biến ổn định Euler
+/// `beta * (1 + param_spread) * psi_max < 1` với `psi_max = 2.5`. Vì `param_spread` giờ
+/// cũng là chiều search, cặp này bị ràng buộc GHÉP ĐÔI trong `sample_genome`, không phải
+/// bằng cận độc lập.
+const B_DIFFUSION: (f64, f64) = (0.005, 0.25);
+const B_ENTROPY_COEF: (f64, f64) = (0.2, 3.0);
+const B_MUTATION: (f64, f64) = (0.0, 0.30);
+const B_GRAVITY: (f64, f64) = (0.0, 3.0);
+const B_COMPLEXITY: (f64, f64) = (0.0, 3.0);
+
+/// `entropy_sink_rate` (λ_base) / `entropy_order_coupling` (κ) — cận lấy TỪ BẢNG ĐO ở
+/// Task 4 (`docs/superpowers/specs/2026-08-06-entropy-equilibrium-grid.md`), không đoán.
+///
+/// Cửa sổ nội đo được KHÔNG phải hình chữ nhật — nó là một cái nêm: λ_base thấp cần κ đủ
+/// lớn để thoát trần (dính trần ở λ_base=0.003 khi κ<8), và κ khả dụng CO LẠI khi λ_base
+/// tăng (ở λ_base=0.013, nội chỉ tới κ=10; ở λ_base=0.031, nội chỉ tới κ=4). Trung điểm
+/// ngây thơ của hai trục, `(0.017, 10)`, đo được RƠI VÀO Ô DÍNH SÀN — bằng chứng cụ thể là
+/// coi cửa sổ như hình chữ nhật chọn phải điểm tệ.
+///
+/// Cách xử lý ở đây: lấy `entropy_sink_rate` đều trên toàn dải tồn tại-nội trừ đoạn
+/// [0.003, 0.005) sát trần (đoạn đó cần κ khởi điểm > 0, phá vỡ giả định "κ luôn bắt đầu
+/// từ 0" — xem `kappa_max_at` và task-8-report.md phần "đánh đổi"), rồi lấy
+/// `entropy_order_coupling` đều trên `[0, kappa_max_at(entropy_sink_rate)]` — cận trên PHỤ
+/// THUỘC λ_base vừa rút, nội suy tuyến tính TRỰC TIẾP từ các ô TRUE lớn nhất đo được trong
+/// bảng lưới, nhân biên an toàn 0.8 để chống sai số nội suy giữa hai điểm lưới liền kề
+/// (lưới đo thô: bước 0.002 theo λ_base, bước 2.0 theo κ). Đây LÀ lấy mẫu hình nêm thật —
+/// không phải lấy mẫu hình hộp rồi kẹp: kẹp sẽ dồn khối xác suất lên đúng cận trên
+/// `kappa_max_at(λ_base)` (một khối lượng điểm/atom tại biên), còn rút đều trực tiếp trên
+/// `[0, kappa_max_at(λ_base)]` cho phân bố liên tục, không có atom nào.
+const B_SINK: (f64, f64) = (0.005, 0.031);
+const B_COUPLING: (f64, f64) = (0.0, 20.0);
+
+const B_SPREAD: (f64, f64) = (0.0, 1.0);
+const B_MYTH_DECAY: (f64, f64) = (0.98, 0.9995);
+const B_SCAR_DECAY: (f64, f64) = (0.98, 0.9995);
+
+const PSI_MAX: f64 = 2.5;
+
+/// Biên an toàn nhân vào κ nội suy — chừa đệm cho sai số nội suy giữa hai điểm lưới đo
+/// liền kề (bước lưới: 0.002 theo λ_base, 2.0 theo κ) và cho sai số của chính phép đo
+/// (`is_interior` gần ngưỡng floor 0.02 ở vài ô biên).
+const KAPPA_SAFETY_MARGIN: f64 = 0.8;
+
+/// (λ_base, κ TRUE lớn nhất đo được tại λ_base đó) — chép TRỰC TIẾP từ bảng lưới đầy đủ
+/// trong docs/superpowers/specs/2026-08-06-entropy-equilibrium-grid.md (mục "Full grid
+/// output"). Chỉ các hàng λ_base >= 0.005 được đưa vào — dưới mức đó (λ_base=0.001,
+/// 0.003) κ=0 dính TRẦN chứ không dính sàn, tức cận dưới của κ không còn là 0 nữa; xử lý
+/// đúng đoạn đó cần một κ SÀN phụ thuộc λ_base nữa, việc bị bỏ qua có chủ đích ở đây (xem
+/// task-8-report.md).
+const KAPPA_CEILING_PTS: [(f64, f64); 14] = [
+    (0.005, 20.0),
+    (0.007, 20.0),
+    (0.009, 16.0),
+    (0.011, 14.0),
+    (0.013, 10.0),
+    (0.015, 10.0),
+    (0.017, 8.0),
+    (0.019, 6.0),
+    (0.021, 6.0),
+    (0.023, 6.0),
+    (0.025, 4.0),
+    (0.027, 4.0),
+    (0.029, 4.0),
+    (0.031, 4.0),
+];
+
+/// Cận trên tất định của `entropy_order_coupling` tại một `entropy_sink_rate` cho trước —
+/// nội suy tuyến tính từng đoạn qua `KAPPA_CEILING_PTS`, nhân `KAPPA_SAFETY_MARGIN`.
+fn kappa_max_at(lambda_base: f64) -> f64 {
+    let pts = &KAPPA_CEILING_PTS;
+    let x = lambda_base.clamp(pts[0].0, pts[pts.len() - 1].0);
+    for w in pts.windows(2) {
+        let (x0, y0) = w[0];
+        let (x1, y1) = w[1];
+        if x <= x1 {
+            let t = (x - x0) / (x1 - x0);
+            return (y0 + t * (y1 - y0)) * KAPPA_SAFETY_MARGIN;
+        }
+    }
+    pts[pts.len() - 1].1 * KAPPA_SAFETY_MARGIN
+}
+
+fn lerp(u: f64, lo: f64, hi: f64) -> f64 {
+    lo + u * (hi - lo)
+}
+
+/// Lấy mẫu một genome tất định từ `(search_seed, trial)`.
+pub fn sample_genome(search_seed: u64, trial: u64) -> KernelGenome {
+    let u = |k: u64| rng_unit(search_seed, trial, k, STREAM_SEARCH);
+
+    let param_spread = lerp(u(7), B_SPREAD.0, B_SPREAD.1);
+
+    // Ràng buộc GHÉP ĐÔI: cận trên thật của diffusion_rate phụ thuộc param_spread vừa rút.
+    // Lấy min của cận danh nghĩa và cận ổn định để bất đẳng thức luôn giữ, thay vì rút
+    // rồi loại — loại mẫu sẽ làm phân bố lệch về phía spread nhỏ.
+    let stability_cap = 1.0 / ((1.0 + param_spread) * PSI_MAX);
+    let diffusion_hi = B_DIFFUSION.1.min(stability_cap * 0.99);
+
+    // λ_base trước, κ sau: cận trên của κ phụ thuộc λ_base vừa rút (hình nêm), cùng cấu
+    // trúc ghép đôi thứ tự như diffusion_rate/param_spread ở trên.
+    let entropy_sink_rate = lerp(u(5), B_SINK.0.max(DRIFT * 1.34), B_SINK.1);
+    let coupling_hi = kappa_max_at(entropy_sink_rate).min(B_COUPLING.1);
+    let entropy_order_coupling = lerp(u(6), B_COUPLING.0, coupling_hi);
+
+    KernelGenome {
+        diffusion_rate: lerp(u(0), B_DIFFUSION.0, diffusion_hi),
+        entropy_coefficient: lerp(u(1), B_ENTROPY_COEF.0, B_ENTROPY_COEF.1),
+        mutation_rate: lerp(u(2), B_MUTATION.0, B_MUTATION.1),
+        attractor_gravity: lerp(u(3), B_GRAVITY.0, B_GRAVITY.1),
+        complexity_bonus: lerp(u(4), B_COMPLEXITY.0, B_COMPLEXITY.1),
+        entropy_sink_rate,
+        entropy_order_coupling,
+        param_spread,
+        myth_decay_per_tick: lerp(u(8), B_MYTH_DECAY.0, B_MYTH_DECAY.1),
+        scar_decay_per_tick: lerp(u(9), B_SCAR_DECAY.0, B_SCAR_DECAY.1),
+    }
+}
+
+fn build_universe(zone_count: u32) -> UniverseState {
+    let mut s = UniverseState::new(1);
+    for i in 0..zone_count {
+        let mut z = ZoneState::new(100.0);
+        z.structured_mass = 40.0;
+        z.population_proxy = 0.4;
+        z.update_material_stress();
+        s.zones.push(ZoneStateSerial { id: i, state: z, neighbors: vec![] });
+    }
+    let n = zone_count as usize;
+    for i in 0..n {
+        s.zones[i].neighbors = vec![((i + n - 1) % n) as u32, ((i + 1) % n) as u32];
+    }
+    s
+}
+
+/// Điểm trung bình của một genome trên nhiều seed thế giới — tránh chọn genome
+/// chỉ tình cờ tốt với một seed.
+fn score_genome(genome: &KernelGenome, world_seeds: &[u64], ticks: u64) -> (f64, TrajectoryQuality) {
+    let w = ObjectiveWeights::default();
+    let mut total = 0.0;
+    let mut last = TrajectoryQuality {
+        zone_diversity: 0.0,
+        temporal_variance: 0.0,
+        event_density: 0.0,
+        phase_entropy: 0.0,
+        collapsed_to_uniform: false,
+        final_tick: 0,
+    };
+
+    for &ws in world_seeds {
+        let world = WorldConfig {
+            world_id: 1,
+            world_seed: Some(serde_json::json!(ws)),
+            genome: Some(genome.clone()),
+            ..Default::default()
+        };
+        let mut state = build_universe(8);
+        let q = measure(&mut state, &world, ticks);
+        let j = objective(&q, &w);
+        // Genome phân kỳ cho NaN/inf. Chấm -inf để nó không bao giờ thắng, và
+        // không làm hỏng phép trung bình của các seed còn lại.
+        total += if j.is_finite() { j } else { f64::NEG_INFINITY };
+        last = q;
+    }
+
+    (total / world_seeds.len() as f64, last)
+}
+
+fn arg_value(name: &str, default: u64) -> u64 {
+    let args: Vec<String> = std::env::args().collect();
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1))
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
+}
+
+fn main() {
+    let trials = arg_value("--trials", 200);
+    let ticks = arg_value("--ticks", 2000);
+    let seed_count = arg_value("--seeds", 3);
+    let search_seed = arg_value("--search-seed", 20260806);
+
+    let world_seeds: Vec<u64> = (1..=seed_count).collect();
+
+    let mut rows: Vec<(f64, KernelGenome, TrajectoryQuality)> = Vec::new();
+
+    // Genome mặc định hiện hành làm baseline, luôn ở hàng đầu bảng để so.
+    let baseline = KernelGenome::default();
+    let (baseline_j, baseline_q) = score_genome(&baseline, &world_seeds, ticks);
+
+    for trial in 0..trials {
+        let g = sample_genome(search_seed, trial);
+        let (j, q) = score_genome(&g, &world_seeds, ticks);
+        rows.push((j, g, q));
+        eprintln!("trial {}/{}  J = {:.4}", trial + 1, trials, j);
+    }
+
+    rows.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+
+    println!("{{");
+    println!("  \"baseline\": {{ \"j\": {:.6}, \"zone_diversity\": {:.6}, \"temporal_variance\": {:.6}, \"event_density\": {:.3}, \"phase_entropy\": {:.4}, \"collapsed\": {} }},",
+        baseline_j, baseline_q.zone_diversity, baseline_q.temporal_variance,
+        baseline_q.event_density, baseline_q.phase_entropy, baseline_q.collapsed_to_uniform);
+    println!("  \"trials\": [");
+    for (i, (j, g, q)) in rows.iter().enumerate() {
+        let comma = if i + 1 == rows.len() { "" } else { "," };
+        println!("    {{ \"j\": {:.6}, \"genome\": {}, \"zone_diversity\": {:.6}, \"temporal_variance\": {:.6}, \"event_density\": {:.3}, \"phase_entropy\": {:.4}, \"collapsed\": {} }}{}",
+            j, serde_json::to_string(g).unwrap(), q.zone_diversity, q.temporal_variance,
+            q.event_density, q.phase_entropy, q.collapsed_to_uniform, comma);
+    }
+    println!("  ]");
+    println!("}}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_sample_genome_is_deterministic() {
+        let a = sample_genome(1234, 7);
+        let b = sample_genome(1234, 7);
+        assert_eq!(a.diffusion_rate, b.diffusion_rate);
+        assert_eq!(a.entropy_sink_rate, b.entropy_sink_rate);
+        assert_eq!(a.param_spread, b.param_spread);
+    }
+
+    #[test]
+    fn test_sample_genome_respects_search_bounds() {
+        for trial in 0..500u64 {
+            let g = sample_genome(99, trial);
+            assert!((0.005..=0.25).contains(&g.diffusion_rate), "diffusion {}", g.diffusion_rate);
+            assert!((0.2..=3.0).contains(&g.entropy_coefficient), "entropy_coef {}", g.entropy_coefficient);
+            assert!((0.0..=0.30).contains(&g.mutation_rate), "mutation {}", g.mutation_rate);
+            assert!((0.0..=3.0).contains(&g.attractor_gravity), "gravity {}", g.attractor_gravity);
+            assert!((0.0..=3.0).contains(&g.complexity_bonus), "complexity {}", g.complexity_bonus);
+            assert!(
+                (B_SINK.0..=B_SINK.1).contains(&g.entropy_sink_rate),
+                "sink {} outside [{}, {}]",
+                g.entropy_sink_rate, B_SINK.0, B_SINK.1
+            );
+            assert!(
+                (B_COUPLING.0..=B_COUPLING.1).contains(&g.entropy_order_coupling),
+                "coupling {} outside [{}, {}]",
+                g.entropy_order_coupling, B_COUPLING.0, B_COUPLING.1
+            );
+            assert!((0.0..=1.0).contains(&g.param_spread), "spread {}", g.param_spread);
+            assert!((0.98..=0.9995).contains(&g.myth_decay_per_tick), "myth {}", g.myth_decay_per_tick);
+            assert!((0.98..=0.9995).contains(&g.scar_decay_per_tick), "scar {}", g.scar_decay_per_tick);
+        }
+    }
+
+    /// Bất biến cân bằng entropy: lambda_base PHẢI lớn hơn drift, nếu không
+    /// H* = drift/lambda >= 1 và ta quay lại đúng chỗ P1 mắc kẹt.
+    #[test]
+    fn test_sampled_sink_rate_always_exceeds_drift() {
+        for trial in 0..500u64 {
+            let g = sample_genome(17, trial);
+            assert!(
+                g.entropy_sink_rate > DRIFT,
+                "trial {}: lambda {} <= drift {}",
+                trial,
+                g.entropy_sink_rate,
+                DRIFT
+            );
+        }
+    }
+
+    /// Bất biến ổn định số GHÉP ĐÔI.
+    ///
+    /// Plan P2 cũ kiểm `diffusion_rate * 1.5 * psi_max < 1` với 1.5 là hằng PARAM_SPREAD.
+    /// Ở P2, param_spread là chiều search thứ 8, nên hệ số nhân lớn nhất là
+    /// `1 + param_spread` chứ không còn cố định — hai chiều phải bị ràng buộc CÙNG NHAU.
+    #[test]
+    fn test_sampled_genomes_keep_the_diffusion_scheme_stable() {
+        const PSI_MAX: f64 = 2.5;
+        for trial in 0..500u64 {
+            let g = sample_genome(5, trial);
+            let spread_max = 1.0 + g.param_spread;
+            let beta_psi = g.diffusion_rate * spread_max * PSI_MAX;
+            assert!(
+                beta_psi < 1.0,
+                "trial {}: beta*psi = {} >= 1 (diffusion {}, spread {})",
+                trial,
+                beta_psi,
+                g.diffusion_rate,
+                g.param_spread
+            );
+        }
+    }
+
+    /// Bất biến HÌNH NÊM: `entropy_order_coupling` KHÔNG được vượt quá cận trên đo được
+    /// tại `entropy_sink_rate` tương ứng của mỗi mẫu.
+    ///
+    /// Bảng `MEASURED_CEILING_PTS` dưới đây là bản chép ĐỘC LẬP từ cùng tài liệu đo
+    /// (`docs/superpowers/specs/2026-08-06-entropy-equilibrium-grid.md`), nhưng dùng cách
+    /// tính KHÁC `kappa_max_at` trong code sản xuất: lấy giá trị LỚN HƠN của hai điểm lưới
+    /// kẹp quanh λ_base (không nội suy, không nhân biên an toàn) — tức một trần RỘNG RÃI
+    /// HƠN cận thật sự dùng để lấy mẫu. Nếu sampler bị hỏng và quay về lấy mẫu κ đều trên
+    /// cả hộp `[0, 20]` bất kể λ_base (bỏ qua hình nêm), test này vẫn phải bắt được — vì ở
+    /// λ_base lớn (~0.03) trần đo được chỉ ~4-8 trong khi hộp cho tới 20.
+    fn measured_kappa_ceiling(lambda_base: f64) -> f64 {
+        const PTS: [(f64, f64); 14] = [
+            (0.005, 20.0),
+            (0.007, 20.0),
+            (0.009, 16.0),
+            (0.011, 14.0),
+            (0.013, 10.0),
+            (0.015, 10.0),
+            (0.017, 8.0),
+            (0.019, 6.0),
+            (0.021, 6.0),
+            (0.023, 6.0),
+            (0.025, 4.0),
+            (0.027, 4.0),
+            (0.029, 4.0),
+            (0.031, 4.0),
+        ];
+        for w in PTS.windows(2) {
+            let (lo_x, lo_y) = w[0];
+            let (hi_x, hi_y) = w[1];
+            if lambda_base >= lo_x - 1e-9 && lambda_base <= hi_x + 1e-9 {
+                return lo_y.max(hi_y);
+            }
+        }
+        PTS[PTS.len() - 1].1
+    }
+
+    #[test]
+    fn test_sampled_coupling_never_exceeds_the_measured_interior_wedge() {
+        for trial in 0..500u64 {
+            let g = sample_genome(31, trial);
+            let ceiling = measured_kappa_ceiling(g.entropy_sink_rate);
+            assert!(
+                g.entropy_order_coupling <= ceiling,
+                "trial {}: lambda={} kappa={} exceeds measured wedge ceiling {}",
+                trial,
+                g.entropy_sink_rate,
+                g.entropy_order_coupling,
+                ceiling
+            );
+        }
+    }
+}
