@@ -192,22 +192,30 @@ fn default_scar_decay() -> Fix {
 }
 
 impl Default for KernelGenome {
+    /// Hiệu chuẩn bằng `bin/calibrate` ngày 2026-08-06: hạng 1/200 trial × 3 seed ×
+    /// 2000 tick, J = 1.463870 so với baseline (genome tay trước đó) J = 1.033624 —
+    /// cải thiện +41.6%. Xem
+    /// docs/superpowers/specs/2026-08-06-genome-calibration-results.md để biết bảng
+    /// đầy đủ 5 genome tốt nhất, quality metrics, và lý do chọn.
+    ///
+    /// `param_spread`, `myth_decay_per_tick`, `scar_decay_per_tick` KHÔNG còn bằng
+    /// hằng số chúng từng thay thế (`default_param_spread()` v.v. bên dưới) — đó là
+    /// điểm khác Default cũ. Các hàm `default_*()` GIỮ NGUYÊN giá trị hằng cũ một
+    /// cách CÓ CHỦ Ý: chúng chỉ phục vụ deserialize state_vector CŨ (JSON thiếu 5
+    /// khoá P2), và phải tái tạo đúng hành vi cũ của những vũ trụ đó — không liên
+    /// quan tới việc vũ trụ MỚI khởi tạo bằng giá trị nào.
     fn default() -> Self {
         Self {
-            diffusion_rate: 0.05,
-            entropy_coefficient: 1.0,
-            mutation_rate: 0.05,
-            attractor_gravity: 1.0,
-            complexity_bonus: 1.0,
-            // Tâm cửa sổ nội đo được ở Task 4 (trọng tâm 87 ô nội của lưới
-            // λ_base × κ, KHÔNG phải trung điểm hai trục — cửa sổ là hình nêm nên
-            // trung điểm trục `(0.017, 10)` rơi vào ô dính sàn).
-            // docs/superpowers/specs/2026-08-06-entropy-equilibrium-grid.md
-            entropy_sink_rate: 0.013,
-            entropy_order_coupling: 6.0,
-            param_spread: default_param_spread(),
-            myth_decay_per_tick: default_myth_decay(),
-            scar_decay_per_tick: default_scar_decay(),
+            diffusion_rate: 0.009175294225266074,
+            entropy_coefficient: 1.8089468600656422,
+            mutation_rate: 0.27814293630741943,
+            attractor_gravity: 2.578022185522073,
+            complexity_bonus: 0.1034788822503393,
+            entropy_sink_rate: 0.022781002717350465,
+            entropy_order_coupling: 3.5670404511065126,
+            param_spread: 0.3776987784130651,
+            myth_decay_per_tick: 0.9941942613670013,
+            scar_decay_per_tick: 0.9934446445101702,
         }
     }
 }
@@ -904,37 +912,38 @@ mod tests {
 mod genome_tests {
     use super::*;
 
-    /// Mặc định của 5 chiều mới phải bằng ĐÚNG hằng chúng thay thế, nếu không
-    /// mọi vũ trụ đang chạy đổi quỹ đạo ngay khi deploy.
+    /// Task 9 hiệu chuẩn: `param_spread`, `myth_decay_per_tick`, `scar_decay_per_tick`
+    /// của genome mặc định KHÔNG còn bằng hằng chúng từng thay thế — search 10 chiều
+    /// (`bin/calibrate`) tìm ra bộ giá trị điểm J cao hơn hẳn (+41.6% so với genome tay
+    /// cũ). `default_param_spread()`/`default_myth_decay()`/`default_scar_decay()` vẫn
+    /// trả đúng hằng cũ — chúng phục vụ deserialize state_vector CŨ (thiếu 5 khoá P2),
+    /// không phục vụ `KernelGenome::default()` nữa. Test này giờ PIN giá trị đã hiệu
+    /// chuẩn, và cố ý khẳng định nó LỆCH khỏi các hàm `default_*()`.
     ///
-    /// Test này so giá trị mặc định với **literal viết tay** ở đây, chứ không so với
-    /// hằng — cố ý. Vì `default_*()` giờ trả về chính hằng đó (xem `types.rs` ngay trên
-    /// `impl Default`), literal ở đây là đầu neo độc lập duy nhất: đổi hằng ở
-    /// `zone_params.rs`/`scar_ledger.rs` thì mặc định đổi theo và test này ĐỎ. Trước fix
-    /// round 1, `default_*()` cũng trả literal nên hai vế là hai literal độc lập và test
-    /// không thể đỏ dù ràng buộc mang tên nó đã đứt. Đã kiểm chứng bằng bite-check:
-    /// đổi tạm `SCAR_DECAY_PER_TICK` 0.995 → 0.99 làm test này đỏ.
+    /// Xem docs/superpowers/specs/2026-08-06-genome-calibration-results.md.
     #[test]
-    fn test_new_dimensions_default_to_the_constants_they_replace() {
+    fn test_new_dimensions_default_to_the_calibrated_values() {
         let g = KernelGenome::default();
-        assert_eq!(g.param_spread, 0.5, "phải khớp zone_params.rs DEFAULT_PARAM_SPREAD");
-        assert_eq!(g.myth_decay_per_tick, 0.995, "phải khớp scar_ledger.rs MYTH_DECAY_PER_TICK");
-        assert_eq!(g.scar_decay_per_tick, 0.995, "phải khớp scar_ledger.rs SCAR_DECAY_PER_TICK");
+        assert_eq!(g.param_spread, 0.3776987784130651);
+        assert_eq!(g.myth_decay_per_tick, 0.9941942613670013);
+        assert_eq!(g.scar_decay_per_tick, 0.9934446445101702);
+        assert_ne!(
+            g.param_spread,
+            default_param_spread(),
+            "genome mặc định đã hiệu chuẩn, không còn trùng hằng zone_params.rs cũ"
+        );
     }
 
-    /// Mặc định của sink là TÂM cửa sổ nội đo được ở Task 4, không phải một số tròn
-    /// chọn tay và không phải mép cửa sổ.
+    /// Mặc định của sink là genome thắng cuộc của search Task 9, không phải trọng tâm
+    /// cửa sổ đo ở Task 4 nữa (Task 4 chỉ cấp CẬN cho search, không cấp giá trị mặc định).
     ///
-    /// `(0.013, 6.0)` là trọng tâm của 87 ô nội trong lưới `λ_base × κ`
-    /// (docs/superpowers/specs/2026-08-06-entropy-equilibrium-grid.md). Cửa sổ có hình
-    /// NÊM chứ không phải chữ nhật: κ càng cao thì dải λ_base dùng được càng hẹp, nên
-    /// trung điểm hai trục `(0.017, 10)` thực ra dính sàn (`H* = 0.0176`). Đổi hai số
-    /// này = đổi động lực học = phải re-baseline golden master.
+    /// `(0.022781002717350465, 3.5670404511065126)` — hạng 1/200 trial, xem
+    /// docs/superpowers/specs/2026-08-06-genome-calibration-results.md.
     #[test]
-    fn test_entropy_sink_defaults_to_the_measured_window() {
+    fn test_entropy_sink_defaults_to_the_calibrated_genome() {
         let g = KernelGenome::default();
-        assert_eq!(g.entropy_sink_rate, 0.013);
-        assert_eq!(g.entropy_order_coupling, 6.0);
+        assert_eq!(g.entropy_sink_rate, 0.022781002717350465);
+        assert_eq!(g.entropy_order_coupling, 3.5670404511065126);
         // λ_base phải lớn hơn drift, nếu không cân bằng drift/λ nằm trên 1.0 và
         // zone lại ghim trần — đó là điều kiện nội của dạng hàm này.
         assert!(

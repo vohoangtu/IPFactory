@@ -117,7 +117,12 @@ fn test_golden_master_hash_is_pinned() {
     // genome đổi từ (λ_base, κ) = (0.0, 0.0) sang (0.013, 6.0) — tâm cửa sổ nội đo được
     // ở Task 4 (docs/superpowers/specs/2026-08-06-entropy-equilibrium-grid.md). Sink bật
     // theo mặc định chính là lý do hash đổi.
-    const EXPECTED_HASH: u64 = 11869452112373297537;
+    //
+    // Re-baseline P2 Task 9: `KernelGenome::default()` đổi từ genome tay sang genome
+    // thắng cuộc của search 10 chiều (`bin/calibrate`, 200 trial × 3 seed × 2000 tick,
+    // J = 1.463870 so với baseline J = 1.033624, +41.6%). Cả 10 chiều đổi cùng lúc — xem
+    // docs/superpowers/specs/2026-08-06-genome-calibration-results.md để biết bảng đầy đủ.
+    const EXPECTED_HASH: u64 = 13556804797699116348;
 
     let actual = hash_state(&state);
     assert_eq!(
