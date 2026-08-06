@@ -25,16 +25,25 @@ const UNIFORMITY_EPSILON: f64 = 0.001;
 /// (`ring(5, 9)`, genome mặc định) và thấy nó **giờ cho `1,47e-1`** — cao gấp **800 lần**,
 /// vì genome mặc định đã đổi hai lần kể từ Task 7. Điểm neo đã đi mất từ lâu.
 ///
-/// Tệ hơn: `1,83e-4` CHƯA BAO GIỜ là "quỹ đạo sống yếu nhất". Đo dưới genome hiện hành,
-/// mọi fixture quanh biên độ đó (`ring(8,7)` = 1,81e-4; `ring(5,7)` = 1,90e-4) là thế giới
-/// **CHẾT** theo ba chỉ số KHÔNG PHẢI `temporal_variance`: `phase_entropy` đúng bằng 0 (sau
-/// 2000 tick không zone nào rời Tribal), chênh lệch entropy giữa các zone ≤ 0,047, và
-/// |Δentropy| mỗi tick ~1e-3. Thang 2000 được hiệu chỉnh để một thế giới chết ăn 1,05 điểm.
+/// Tệ hơn: dưới genome hiện hành, `1,83e-4` KHÔNG PHẢI là biên độ của một thế giới sống.
+/// Mọi fixture quanh biên độ đó (`ring(8,7)` = 1,81e-4; `ring(5,7)` = 1,90e-4) là thế giới
+/// **CHẾT**: `phase_entropy` đúng bằng 0 (sau 2000 tick không zone nào rời Tribal) và chênh
+/// lệch entropy giữa các zone ≤ 0,047. Thang 2000 được hiệu chỉnh để một thế giới chết ăn
+/// 1,05 điểm.
+///
+/// **Phát biểu này CÓ ĐIỀU KIỆN theo genome, và điều kiện đó quan trọng.** Ánh xạ
+/// `tv` ↔ sống/chết không bất biến: hàng baseline của Task 9b §6 (genome Task 9, cùng
+/// fixture 8 zone) có `tv = 0,000271` NHƯNG `phase_entropy = 0,3138` — tức sống theo chính
+/// chỉ số phân loại ở đây, mà lại nằm DƯỚI gối và chỉ nhận 0,33/3,0. Nói cách khác gối này
+/// hiệu lực **dưới `KernelGenome::default()` hiện hành**, không phải một hằng số của động
+/// lực học. Đó chính là kiểu trôi đã giết điểm neo của Task 7, nên nó được CHỐT bằng
+/// `test_the_measured_anchors_still_straddle_the_knee_under_the_default_genome`, test này
+/// đo lại hai fixture neo mỗi lần chạy suite và đỏ nếu chúng đổi phía.
 ///
 /// # Neo HAI ĐẦU, từ bằng chứng độc lập, không từ phân vị của chính đại lượng này
 ///
 /// Quét fixture `ring(n, seed)` với n ∈ {4,5,8} × seed ∈ {1,2,3,5,7,9,11,17,42} dưới genome
-/// mặc định hiện hành, 2000 tick, rồi phân loại bằng ba chỉ số nói trên:
+/// mặc định hiện hành, 2000 tick, rồi phân loại:
 ///
 /// | tv | chênh entropy không gian | `phase_entropy` | \|Δentropy\|/tick | kết luận |
 /// |---|---|---|---|---|
@@ -45,6 +54,17 @@ const UNIFORMITY_EPSILON: f64 = 0.001;
 /// | 1,38e-3 (`ring(5,5)`) | 0,453 | 0,279 | 5,1e-3 | sống |
 /// | 7,25e-3 (`ring(8,11)`) | 0,927 | 0,387 | 6,7e-3 | sống |
 ///
+/// **Đúng HAI chỉ số phân loại ở ranh giới**, không phải ba: chênh entropy không gian
+/// (0,042 so với 0,411) và `phase_entropy` (0,000 so với 0,314). `|Δentropy|/tick` tách tốt
+/// trên TOÀN dải (6,1e-4 ở sàn so với 1,9e-2 ở genome hiện hành) nhưng tại đúng hai neo nó
+/// đọc 1,3e-3 so với 1,5e-3 — không phân biệt được gì, nên không được tính là bằng chứng.
+///
+/// Và một ràng buộc phải nói thẳng: `phase_entropy` KHÔNG độc lập với `J` — nó là số hạng
+/// `phase` với trọng số 1,5. Nên "chỉ số phân loại" ở đây chỉ độc lập với
+/// `temporal_variance`, không độc lập với hàm mục tiêu. Đây cũng là một phần lời giải thích
+/// vì sao số hạng temporal TRƠ: `J` đã tự phạt thế giới chết 0,87 điểm qua chính
+/// `phase_entropy` = 0 trước khi số hạng temporal nói gì.
+///
 /// Ranh giới nằm gọn trong `(1,901569e-4, 9,954947e-4)`. Gối = trung bình NHÂN của hai đầu
 /// = `4,3509e-4` → làm tròn `4,35e-4`. Đây là neo hai đầu bằng hai lớp bằng chứng khác nhau,
 /// không phải một điểm.
@@ -52,8 +72,8 @@ const UNIFORMITY_EPSILON: f64 = 0.001;
 /// Kiểm chéo độc lập trên 6000 quan sát của probe (`--probe`, 2 search seed × 1000 trial ×
 /// 3 world seed): tỉ lệ quan sát bị `collapsed_to_uniform` (bộ dò dùng đa dạng KHÔNG GIAN,
 /// hoàn toàn không đọc `temporal_variance`) là 0,89 ở bin `10^-4,0`, 0,53 ở `10^-3,8`, rơi
-/// xuống 0,03–0,15 từ `10^-2,6` trở lên. Bộ dò đó nhiễu (nó vẫn nổ 7–8% ngay trong cụm sống)
-/// nên chỉ dùng làm kiểm chéo, không làm neo — nhưng hướng của nó khớp.
+/// xuống 0,03–0,15 từ `10^-2,6` trở lên. Bộ dò đó nhiễu (nó vẫn nổ 7–8% ngay trong mode
+/// trên) nên chỉ dùng làm kiểm chéo, không làm neo — nhưng hướng của nó khớp.
 const TEMPORAL_KNEE: f64 = 4.35e-4;
 
 /// Bề rộng chuyển tiếp, tính bằng ĐƠN VỊ LOG TỰ NHIÊN quanh `TEMPORAL_KNEE`.
@@ -331,6 +351,54 @@ impl Default for ObjectiveWeights {
     }
 }
 
+/// Số hạng temporal của `J` — một CỬA CHẶN (guard), KHÔNG PHẢI một phần thưởng.
+///
+/// `pub` và tách riêng CÓ CHỦ Ý: `bin/calibrate --probe` phải trừ đúng số hạng này ra khỏi
+/// `J` để in cột `nonJ`. Bản Task 9c round 0 để probe tự viết lại công thức, và khi
+/// `objective()` đổi dạng thì probe vẫn trừ dạng cũ `3·tanh(tv·2000)` — sai ~0 ở genome
+/// thắng nhưng tới ~1,05 ngay trong cụm chết, đúng vùng task này nghiên cứu. Đó là CÙNG một
+/// lớp lỗi với điểm neo `1,83e-4` bị trôi: một đại lượng dẫn xuất tham chiếu tới một dạng đã
+/// đổi. Một hàm, hai chỗ gọi, không thể lệch nữa.
+///
+/// # Dạng
+///
+/// Sigmoid trên thang LOG: ~0 dưới `TEMPORAL_KNEE`, ~`w.temporal` trên đó, chuyển tiếp trong
+/// đúng khoảng ranh giới đóng-băng/còn-sống ĐO ĐƯỢC. Dạng log chứ không phải `tanh(k·tv)` vì
+/// `tv` khả dĩ trải **3,07 bậc độ lớn** (1,30e-4 … 1,70e-1 trên 6000 quan sát) — một hệ số
+/// nhân tuyến tính duy nhất không thể vừa phân giải được đầu dưới vừa không bão hoà đầu
+/// trên, và đó chính là cái bẫy đã sập hai lần.
+///
+/// `tv = 0` đi qua `ln(0) = -inf` → `tanh(-inf) = -1` → trả về đúng `0.0`, không `NaN`.
+///
+/// # Bão hoà ở MODE TRÊN là cố ý, và số liệu bắt buộc phải thế
+///
+/// Brief Task 9c yêu cầu gỡ bão hoà để số hạng có gradient ở vùng search thực sự chọn lựa.
+/// **Đo đạc BÁC BỎ yêu cầu đó.** Trong mode trên (`tv > 1e-3`, n = 1197 genome), `tv` cao
+/// hơn là XẤU HƠN theo đúng những tiêu chí dự án quan tâm: Spearman(tv, het_pass) =
+/// **−0,176**, Spearman(tv, het_var) = **−0,246**, Spearman(tv, org_gap) = **−0,139**, còn
+/// tổng ba số hạng còn lại của `J` thì phẳng (−0,037).
+///
+/// Quan hệ thật là **hình chuông ngược**, nên fix round 1 đã thử cả họ hàm HAI PHÍA (đỉnh ở
+/// mép trên thung lũng rồi giảm dần) chứ không chỉ họ đơn điệu tăng — xem
+/// `test_temporal_term_is_flat_across_the_measured_top_region` và task-9c-report.md fix
+/// round 1. Kết luận giữ nguyên bằng số.
+///
+/// # Số hạng này đang TRƠ — đo được, ghi lại để không ai tưởng nó đang gánh việc
+///
+/// Bỏ hẳn số hạng ra khỏi `J` KHÔNG đổi genome thắng trên 2000 genome: ba số hạng còn lại đã
+/// tách cụm chết khỏi mode trên 1,79 điểm ở chỗ hai bên gần nhau nhất, và genome chết tốt
+/// nhất xếp hạng **541/2000**, không có genome chết nào trong top-500. Một phần lý do nằm ở
+/// chính `phase_term`: thế giới chết có `phase_entropy = 0` nên đã mất sẵn ~0,87 điểm.
+///
+/// Giữ lại vì spec §4 R1 là một YÊU CẦU (thế giới đóng băng nhưng đa dạng không gian phải
+/// thua), vì giá của nó bằng 0, và vì cận search bị sửa gần như mỗi task. Guard không ràng
+/// buộc vẫn là guard.
+pub fn temporal_term(temporal_variance: f64, w: &ObjectiveWeights) -> f64 {
+    w.temporal
+        * 0.5
+        * (1.0 + ((temporal_variance.max(0.0) / TEMPORAL_KNEE).ln() / TEMPORAL_LOG_WIDTH).tanh())
+}
+
 /// Điểm chất lượng của một quỹ đạo. Cao hơn là tốt hơn.
 ///
 /// Yêu cầu trước (không kiểm tra ở release để giữ hot path rẻ): `q.event_density > -1.0`
@@ -352,41 +420,7 @@ pub fn objective(q: &TrajectoryQuality, w: &ObjectiveWeights) -> f64 {
 
     // Biến động thời gian — ĐÂY LÀ MỘT CỬA CHẶN (guard), KHÔNG PHẢI MỘT PHẦN THƯỞNG.
     //
-    // Sigmoid trên thang LOG: ~0 dưới `TEMPORAL_KNEE`, ~`w.temporal` trên đó, chuyển tiếp
-    // trong đúng khoảng ranh giới đóng-băng/còn-sống ĐO ĐƯỢC (xem hai hằng ở đầu file).
-    // Dạng log chứ không phải `tanh(k·tv)` vì `tv` khả dĩ trải **3,07 bậc độ lớn**
-    // (1,30e-4 … 1,70e-1 trên 6000 quan sát) — một hệ số nhân tuyến tính duy nhất không thể
-    // vừa phân giải được đầu dưới vừa không bão hoà đầu trên, và đó chính là cái bẫy đã sập
-    // hai lần.
-    //
-    // # Bão hoà ở vùng top là CỐ Ý, và số liệu bắt buộc phải thế
-    //
-    // Brief của Task 9c yêu cầu gỡ bão hoà để số hạng có gradient ở vùng search thực sự
-    // chọn lựa. **Đo đạc BÁC BỎ yêu cầu đó.** Trong cụm sống (`tv > 1e-3`, n = 1197 genome),
-    // `tv` cao hơn là XẤU HƠN theo đúng những tiêu chí dự án quan tâm:
-    // Spearman(tv, het_pass) = **−0,176**, Spearman(tv, het_var) = **−0,246**,
-    // Spearman(tv, org_gap) = **−0,139**, còn tổng ba số hạng còn lại của `J` thì phẳng
-    // (−0,037). Một số hạng ĐƠN ĐIỆU TĂNG có gradient ở đó sẽ thưởng cho thứ mà số liệu nói
-    // là trung tính-tới-có-hại. Kiểm chứng trực tiếp: hai dạng duy nhất trong 12 dạng thử có
-    // gradient thật ở vùng top (`3·tanh(20·tv)` và `3·tanh(8·tv)`) chọn genome KHÁC, và
-    // genome đó TỆ HƠN — het_pass 0/10 so với 3/10, top-20 trung bình 0,70–0,90 so với 1,80.
-    //
-    // Nói thẳng biên độ, vì brief hỏi: TRONG vùng search chọn lựa (top-50), biên độ của số
-    // hạng này là **0,000** — theo thiết kế — so với density 1,87, phase 0,58, diversity 0,50
-    // (khoảng p5–p95). Trên TOÀN không gian, biên độ của nó là 2,93: đó là biên độ LOẠI BỎ
-    // một thế giới chết, không phải biên độ xếp hạng giữa các thế giới sống.
-    //
-    // # Và số hạng này hiện đang TRƠ — đo được, ghi lại để không ai tưởng nó đang gánh việc
-    //
-    // Bỏ hẳn số hạng ra khỏi `J` KHÔNG đổi genome thắng trên 2000 genome: ba số hạng còn lại
-    // đã tách cụm chết khỏi cụm sống 1,79 điểm ở chỗ hai cụm gần nhau nhất, và genome chết
-    // tốt nhất xếp hạng **541/2000**, không có genome chết nào trong top-500. Giữ lại vì
-    // spec §4 R1 là một YÊU CẦU (thế giới đóng băng nhưng đa dạng không gian phải thua), vì
-    // giá của nó bằng 0, và vì cận search bị sửa gần như mỗi task. Guard không ràng buộc vẫn
-    // là guard.
-    let temporal_term = w.temporal
-        * 0.5
-        * (1.0 + ((q.temporal_variance.max(0.0) / TEMPORAL_KNEE).ln() / TEMPORAL_LOG_WIDTH).tanh());
+    let temporal_term = temporal_term(q.temporal_variance, w);
 
     // Mật độ sự kiện: phạt hai đầu, dùng sai số tương đối trên thang log
     // để 0 sự kiện và 300 sự kiện đều bị phạt mà không phân kỳ.
@@ -687,10 +721,25 @@ mod tests {
     /// Số hạng temporal PHẢI bão hoà trên cụm sống — đây là quyết định, không phải sơ suất.
     ///
     /// Brief Task 9c yêu cầu ngược lại (gỡ bão hoà để có gradient ở vùng top). Đo trên 1197
-    /// genome trong cụm sống bác bỏ yêu cầu đó: `tv` cao hơn tương quan ÂM với mọi tiêu chí
+    /// genome trong mode trên bác bỏ yêu cầu đó: `tv` cao hơn tương quan ÂM với mọi tiêu chí
     /// dự án quan tâm (Spearman −0,176 với het_pass, −0,246 với het_var, −0,139 với org_gap)
-    /// và phẳng với phần còn lại của `J` (−0,037). Hai dạng duy nhất có gradient thật ở đó
-    /// chọn genome tệ hơn (het_pass 0/10 so với 3/10).
+    /// và phẳng với phần còn lại của `J` (−0,037). Hai dạng ĐƠN ĐIỆU TĂNG duy nhất có
+    /// gradient thật ở đó chọn genome tệ hơn (het_pass 0/10 so với 3/10).
+    ///
+    /// # Đã thử cả họ HAI PHÍA, không chỉ họ đơn điệu — fix round 1
+    ///
+    /// Quan hệ thật là hình chuông ngược (het_pass theo nửa-bậc `tv`: 0,000 / 0,037 / 0,216 /
+    /// **0,716** / 0,302 / 0,254 / 0,079, đỉnh ở `tv ≈ 3,2e-3`), nên "đơn điệu tăng là sai"
+    /// KHÔNG tự động suy ra "phẳng ở trên là đúng". Round 0 chỉ so 12 dạng đơn điệu — thiếu.
+    ///
+    /// Fix round 1 thêm 12 dạng hai phía: chuông log-Gauss (đỉnh 2,2e-3 / 7,1e-3 / 2,2e-2 /
+    /// 5e-2, độ rộng 1,0–2,5), cao nguyên có trần (`4,35e-4 … 7e-3 / 3e-2 / 7e-2`), và
+    /// log-L1 hai phía ĐÚNG dạng của số hạng density (`−c·|ln(tv/đỉnh)|`). **Không dạng nào
+    /// chọn genome tốt hơn**: chúng cho het_pass 0/10, 1/10 hoặc 2/10, so với 3/10 của dạng
+    /// đang dùng. Kể cả trường hợp ĐỐI KHÁNG — chuông đặt đỉnh ĐÚNG tại `tv` của genome có
+    /// het_pass cao nhất toàn bộ (5/10, `tv = 0,052649`), quét độ rộng 0,05–1,5 — vẫn không
+    /// bao giờ chọn được nó, vì ở độ rộng đủ hẹp để vượt khoảng cách nonJ 0,3819 thì một
+    /// genome KHÁC lại được đẩy lên trước.
     ///
     /// Test này ĐỎ nếu ai đó hạ thang để "sửa" bão hoà — và thông điệp lỗi chỉ thẳng vào số
     /// đo, để lần thứ ba không xảy ra. Dải `[0.0228, 0.1446]` là `temporal_variance` của
@@ -716,6 +765,98 @@ mod tests {
             TOP_REGION_MAX
         );
         assert!(lo > 2.99, "vùng top phải ăn gần trọn số hạng, đo {}", lo);
+    }
+
+    /// `objective() − temporal_term()` phải KHÔNG còn phụ thuộc `temporal_variance`.
+    ///
+    /// Đây là tính chất mà cột `nonJ` của `bin/calibrate --probe` dựa vào, và nó chỉ đúng nếu
+    /// `objective()` dùng ĐÚNG `temporal_term()` chứ không phải một bản chép. Round 0 để probe
+    /// chép công thức; `objective()` đổi dạng, probe thì không, và cột `nonJ` lệch tới 1,1577
+    /// ngay trong cụm chết (ở genome thắng chỉ 3,5e-10, nên không lộ ra ở đâu cả).
+    ///
+    /// Test này đỏ nếu (a) ai đó chép lại công thức ở đâu đó rồi hai bản trôi khỏi nhau, hoặc
+    /// (b) `objective()` mọc thêm một số hạng phụ thuộc `temporal_variance` mà `temporal_term`
+    /// không biết — lúc đó `nonJ` lại thành một đại lượng không có nghĩa.
+    #[test]
+    fn test_removing_the_temporal_term_removes_all_temporal_dependence() {
+        let w = ObjectiveWeights::default();
+        let base = objective(&q(0.05, 0.0, 400.0, 0.5, false), &w)
+            - temporal_term(0.0, &w);
+        for tv in [1e-30, 1e-6, 1.9e-4, 4.35e-4, 1e-3, 0.05, 0.17, 1.0, 1e6] {
+            let non_j = objective(&q(0.05, tv, 400.0, 0.5, false), &w) - temporal_term(tv, &w);
+            assert!(
+                (non_j - base).abs() < 1e-12,
+                "nonJ phụ thuộc temporal_variance: tại tv = {} cho {} thay vì {}",
+                tv,
+                non_j,
+                base
+            );
+        }
+    }
+
+    /// Hai NEO phải còn nằm hai bên gối, ĐO LẠI, dưới `KernelGenome::default()` hiện hành.
+    ///
+    /// # Đây là vòng khoá mà Task 7 để hở
+    ///
+    /// `TEMPORAL_KNEE` là một hằng theo đơn vị `tv`, suy ra từ hai fixture đo dưới genome mặc
+    /// định **tại thời điểm hiệu chuẩn**. Ánh xạ `tv` ↔ sống/chết KHÔNG bất biến theo genome:
+    /// genome Task 9 cho `tv = 0.000271` với `phase_entropy = 0.3138` trên cùng fixture 8
+    /// zone — sống, mà nằm dưới gối. Nên nếu genome mặc định đổi và hai neo trôi, gối thành
+    /// vô nghĩa **mà mọi test khác vẫn xanh**, vì chúng đều hardcode neo.
+    ///
+    /// Đó chính xác là chuyện đã xảy ra với `1.83e-4`: nó đúng ở Task 7, genome đổi ba lần
+    /// (Task 9, Task 9b round 0, Task 9b fix round 1), và không gì đỏ. Test này ĐO thay vì
+    /// hardcode, nên lần sau sẽ đỏ.
+    ///
+    /// Khẳng định ba việc cho mỗi neo: nó vẫn ở đúng phía gối, `phase_entropy` của nó vẫn ở
+    /// đúng phía (0 so với > 0), và giá trị `tv` đo được vẫn khớp hằng đã ghi trong doc.
+    #[test]
+    fn test_the_measured_anchors_still_straddle_the_knee_under_the_default_genome() {
+        // Trần chết: ring(5, 7). Sàn sống: ring(4, 42). Cùng fixture `ring()` mà cả module
+        // này dùng, `measure()` với đúng 2000 tick như lúc hiệu chuẩn.
+        let (mut frozen_state, fw) = ring(5, 7);
+        let frozen = measure(&mut frozen_state, &fw, 2000);
+        let (mut living_state, lw) = ring(4, 42);
+        let living = measure(&mut living_state, &lw, 2000);
+
+        assert_eq!(
+            frozen.phase_entropy, 0.0,
+            "neo TRẦN CHẾT ring(5,7) không còn chết: phase_entropy = {} (tv = {:.6e}) — \
+             genome mặc định đã trôi khỏi lúc hiệu chuẩn TEMPORAL_KNEE, phải đo lại cả hai neo",
+            frozen.phase_entropy, frozen.temporal_variance
+        );
+        assert!(
+            living.phase_entropy > 0.0,
+            "neo SÀN SỐNG ring(4,42) không còn sống: phase_entropy = {} (tv = {:.6e})",
+            living.phase_entropy,
+            living.temporal_variance
+        );
+        assert!(
+            frozen.temporal_variance < TEMPORAL_KNEE,
+            "neo trần chết ring(5,7) trôi lên trên gối: tv = {:.6e} >= {:.6e}",
+            frozen.temporal_variance,
+            TEMPORAL_KNEE
+        );
+        assert!(
+            living.temporal_variance > TEMPORAL_KNEE,
+            "neo sàn sống ring(4,42) trôi xuống dưới gối: tv = {:.6e} <= {:.6e}",
+            living.temporal_variance,
+            TEMPORAL_KNEE
+        );
+        // Và giá trị đo được phải còn khớp con số đã ghi trong doc của TEMPORAL_KNEE —
+        // gối là trung bình nhân của đúng hai số này, nên chúng trôi thì gối sai theo.
+        assert!(
+            (frozen.temporal_variance - MEASURED_FROZEN_CEILING).abs() < 1e-9,
+            "ring(5,7) đo {:.9e}, doc ghi {:.9e}",
+            frozen.temporal_variance,
+            MEASURED_FROZEN_CEILING
+        );
+        assert!(
+            (living.temporal_variance - MEASURED_LIVING_FLOOR).abs() < 1e-9,
+            "ring(4,42) đo {:.9e}, doc ghi {:.9e}",
+            living.temporal_variance,
+            MEASURED_LIVING_FLOOR
+        );
     }
 
     /// Đơn điệu không giảm, hữu hạn, và bằng ĐÚNG 0 tại `tv = 0`.

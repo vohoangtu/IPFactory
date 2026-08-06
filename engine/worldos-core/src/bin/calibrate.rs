@@ -8,7 +8,7 @@
 //! Random search chứ không phải CMA-ES: 10 chiều còn dưới ngưỡng ~15 nơi random search
 //! xuống cấp, và nó song song hoàn hảo, không siêu tham số nào phải chỉnh.
 
-use worldos_core::quality::{measure, objective, ObjectiveWeights, TrajectoryQuality};
+use worldos_core::quality::{measure, objective, temporal_term, ObjectiveWeights, TrajectoryQuality};
 use worldos_core::rng::rng_unit;
 use worldos_core::types::{KernelGenome, UniverseState, WorldConfig, ZoneState, ZoneStateSerial};
 
@@ -296,9 +296,12 @@ fn run_probe(trials: u64, ticks: u64, seed_count: u64, search_seed: u64) {
         let (hp, hv, hcm, hcf) = heterogeneity_score(&g, ticks);
         let og = organisation_gap(&g, ticks);
 
+        // GỌI `quality::temporal_term`, không chép lại công thức. Bản round 0 chép, rồi
+        // `objective()` đổi dạng và cột này trừ nhầm dạng cũ — lệch ~1,05 ngay trong cụm
+        // chết. Xem doc của `quality::temporal_term`.
         let non_j: f64 = qs
             .iter()
-            .map(|x| objective(x, &w) - w.temporal * (x.temporal_variance * 2000.0).tanh())
+            .map(|x| objective(x, &w) - temporal_term(x.temporal_variance, &w))
             .sum::<f64>()
             / qs.len() as f64;
         let tv_all: Vec<String> = qs.iter().map(|x| format!("{:.10}", x.temporal_variance)).collect();

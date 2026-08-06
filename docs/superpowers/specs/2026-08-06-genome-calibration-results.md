@@ -797,6 +797,14 @@ Span: **3.07 decades**. Both search seeds agree to three significant figures at 
 (0.1-decade bins) peaks at 760 in the bin at `2.0e-4` and 1313 in the bin at `1.26e-1`, and falls
 to **16–30** across `2e-3 … 1e-2`. Only 9.97% of mass lies in `[3.2e-4, 9.0e-3]`.
 
+**A label correction, because later tasks read this.** The upper mode is called "the high mode",
+not "the living cluster". Its `sd(entropy)` is ≈ 0.35 on a `[0,1]` variable — a floor-to-ceiling
+sweep. That is the **entropy-saturation regime** this plan pinned two commits ago, not
+straightforwardly "living". The adopted genome finishes four of eight zones at exactly
+`entropy = 1.0`. Knee placement is unaffected — the knee sits three decades below — but nothing
+here should be read as evidence that the high mode is desirable.
+
+
 This is why a single linear scale has now failed twice in opposite directions: no `tanh(k·tv)`
 resolves a 3-decade bimodal range. `k = 2000` saturates from p40 up; `k = 20` resolves the top but
 flattens the bottom; the reviewer's suggested `k = 200–400` saturates from p40 up **as well**
@@ -831,12 +839,16 @@ adopted genome, and classifying by spatial entropy spread, `phase_entropy` and |
 | 7.25e-3 `ring(8,11)` | 0.927 | 0.387 | 6.7e-3 | 164 | living |
 | 7.47e-2 `ring(8,3)` (adopted) | 0.701 | 0.580 | 1.9e-2 | 1034 | living |
 
-`phase_entropy = 0` after 2000 ticks is the sharpest marker: no zone ever left Tribal.
+**Exactly two markers classify at the boundary**: spatial spread (0.042 vs 0.411) and
+`phase_entropy` (0.000 vs 0.314). `|Δe|/tick` separates across the whole ladder but reads 1.3e-3
+vs 1.5e-3 at the two anchors — no classifying work there. And `phase_entropy` is **not
+independent of `J`**: it is the `phase` term at weight 1.5, which is part of why the temporal term
+turns out inert.
 
 Corroborated independently on all 6000 observations by `collapsed_to_uniform` (which reads
 *spatial* diversity and never touches `tv`): collapse rate 0.89 at `10^-4.0`, 0.53 at `10^-3.8`,
 falling to 0.03–0.15 from `10^-2.6` up. That detector is noisy — it still fires 7–8% inside the
-live cluster — so it is a cross-check, not the anchor.
+high mode — so it is a cross-check, not the anchor.
 
 ## The reference point the scale was derived from is stale by 800×
 
@@ -846,13 +858,17 @@ Task 7 solved `3·tanh(k · 1.83e-4) = 1.0` for `k = 2000`, where `1.83e-4` was 
 **Re-measured under the current default genome, `ring(5,9)` gives `1.47e-1`** — 800× higher. The
 default genome has changed twice since Task 7; the anchor moved and nobody re-read it.
 
-Worse: **`1.83e-4` was never a living world.** Every fixture still producing that magnitude today
-(`ring(8,7)` 1.81e-4, `ring(5,7)` 1.90e-4) is frozen by all three independent markers. The scale
+Worse: **`1.83e-4` is not a living magnitude *under the current genome*.** Every fixture still
+producing it (`ring(8,7)` 1.81e-4, `ring(5,7)` 1.90e-4) is frozen by both boundary markers. The
+qualifier is load-bearing: Task 9b §6's baseline row (Task 9's genome, same fixture) has
+`tv = 0.000271` with `phase_entropy = 0.3138` — living, yet below the knee, scoring 0.33/3.0. The
+`tv` ↔ alive mapping is **genome-dependent**, so the knee is valid under today's
+`KernelGenome::default()`, not as a property of the dynamics. The scale
 2000 was tuned so that a *dead* world collects 1.05 of a 3.0 term.
 
 ## The instruction to un-saturate is refuted by measurement
 
-Within the live cluster (`tv > 1e-3`, n = 1197 genomes), higher `tv` is **worse** on every
+Within the high mode (`tv > 1e-3`, n = 1197 genomes), higher `tv` is **worse** on every
 criterion this project tracks:
 
 | | Pearson | Spearman |
@@ -864,7 +880,7 @@ criterion this project tracks:
 
 Twelve candidate forms were scored exactly over all 2000 genomes (the probe now emits
 `nonJ` + per-seed `tv`, so `J'(f) = nonJ + mean_s f(tv_s)` is exact, not approximated). **Ten of
-twelve pick the identical winner.** The only two with real gradient in the live cluster —
+twelve pick the identical winner.** The only two with real gradient in the high mode —
 `3·tanh(20·tv)` and `3·tanh(8·tv)` — pick a **different and worse** genome:
 
 | form | winner `tv` | winner het_pass | top-20 mean het_pass |
@@ -874,7 +890,7 @@ twelve pick the identical winner.** The only two with real gradient in the live 
 | `3·tanh(8·tv)` | 0.13990 | 0/10 | 0.70 |
 
 A monotone-increasing term with gradient at the top would reward what the data says is
-neutral-to-harmful. **Saturation across the live cluster is correct behaviour for a guard.**
+neutral-to-harmful. **Saturation across the high mode is correct behaviour for a guard.**
 
 ## The term is inert at the argmax — measured, not assumed
 
@@ -1015,3 +1031,186 @@ contribute" figure carried unmeasurable error. It now returns all seeds, and `--
 `nonJ` (all terms except temporal, averaged over seeds), per-seed `tv_all`, per-seed `collapsed`,
 and the genome JSON. Reconstruction error over 2000 trials: **1.06e-6**. This is what made the
 twelve-form comparison exact rather than indicative.
+
+---
+
+# Fix round 1
+
+## Finding 1 — the probe's `nonJ` still subtracted the old form. Confirmed, and worse than stated.
+
+`calibrate.rs` computed `non_j` by subtracting `w.temporal * (tv * 2000.0).tanh()` — a **copy** of
+the formula, correct when written and never updated when `objective()` changed shape. The review
+called this the same class of defect as the stale `1.83e-4` anchor. It is exactly that: a derived
+quantity referencing a form that has since moved.
+
+Measured magnitude of the error, over the 2000-genome probe:
+
+| where | \|new form − old form\| |
+|---|---|
+| at the winner (`tv = 0.07466`) | **3.5e-10** |
+| max inside the frozen cluster | **1.1577** (review estimated ~1.05) |
+
+So the column was near-perfect exactly where nobody needed it and wrong by up to 1.16 in the one
+region this task studies — and report §10 advertised it as reusable.
+
+**No measurement in round 0 was invalidated.** Both probe runs were produced by a binary in which
+`objective()` used `3·tanh(2000·tv)` *and* `non_j` subtracted `3·tanh(2000·tv)`, so `nonJ` was the
+correct three-term sum at collection time. That was luck of ordering, not design.
+
+**Fixed structurally, not numerically.** `pub fn temporal_term(temporal_variance, w) -> f64` now
+lives in `quality.rs`; `objective()` and the probe both call it. One formula, two call sites.
+
+Validated on fresh 2000-genome probes: `max |nonJ + temporal_term(tv) − j| = 1.083e-6`.
+
+And pinned, so it cannot recur silently —
+`test_removing_the_temporal_term_removes_all_temporal_dependence` asserts `objective() −
+temporal_term()` is invariant in `temporal_variance` across `tv ∈ [1e-30, 1e6]`.
+
+## Finding 2 — my anchor carried the same drift exposure. Correct; claim softened and closed.
+
+`TEMPORAL_KNEE` is a constant in `tv` units, derived from two fixtures **under today's default
+genome**, and all three round-0 tests hardcoded the anchors. Nothing re-measured them.
+
+**The review's counterexample is right and it is in this plan's own data.** Task 9b §6's baseline
+row — Task 9's genome on the same 8-zone fixture — measures `tv = 0.000271` with
+`phase_entropy = 0.3138`: living by the very marker used to classify, yet below the knee, scoring
+**0.33 / 3.0**.
+
+So the claim is corrected everywhere it appears, in the report, in the spec, and in the doc
+comments on `TEMPORAL_KNEE`:
+
+> ~~`1.83e-4` was never a living world~~ → **`1.83e-4` is not a living magnitude *under the current
+> genome*.** The `tv` ↔ alive mapping is genome-dependent; the knee is valid under today's
+> `KernelGenome::default()`, not as a property of the dynamics.
+
+**And the loop Task 7 left open is now closed.**
+`test_the_measured_anchors_still_straddle_the_knee_under_the_default_genome` **measures** both
+anchors under `KernelGenome::default()` every run and asserts each is still on its own side of the
+knee, with `phase_entropy` still `0` and `> 0` respectively, and each `tv` still matching the
+constant recorded in the doc. A genome change that invalidates the anchor now turns something red
+instead of passing silently — which is precisely what did *not* happen across the three genome
+changes since Task 7.
+
+## Finding 3 — a two-sided form was never tried. Correct; tried now; conclusion holds.
+
+The review is right that round 0's evidence supported only "a monotone-increasing gradient at the
+top is wrong", not the stronger "flat at the top is correct", because all twelve candidates were
+monotone non-decreasing while the underlying relationship is an inverted U.
+
+**First, the peak located properly.** Round 0's decile table put the het optimum near 0.43; at
+half-decade resolution it is far sharper:
+
+| `tv` bin (half-decade) | n | mean het_pass | mean het_var | mean org_gap |
+|---|---|---|---|---|
+| 1.00e-4 | 347 | 0.000 | 0.00018 | 0.01493 |
+| 3.16e-4 | 108 | 0.037 | 0.00128 | 0.02696 |
+| 1.00e-3 | 37 | 0.216 | 0.00501 | 0.01976 |
+| **3.16e-3** | 102 | **0.716** | **0.00834** | 0.00923 |
+| 1.00e-2 | 172 | 0.302 | 0.00463 | 0.01008 |
+| 3.16e-2 | 496 | 0.254 | 0.00412 | 0.00492 |
+| 1.00e-1 | 738 | 0.079 | 0.00162 | 0.00289 |
+
+A pronounced inverted U peaking at `tv ≈ 3.2e-3` — the valley's upper edge, exactly where the
+review predicted a two-sided term should peak.
+
+**Twelve two-sided candidates**, scored exactly over all 2000 genomes: log-Gaussian bumps (peaks
+2.2e-3 / 7.1e-3 / 2.2e-2 / 5e-2 × widths 1.0–2.5), plateaus with a ceiling (`4.35e-4 … 7e-3 / 3e-2
+/ 7e-2`), and two-sided log-L1 in **the same shape as the density term** (`−c·|ln(tv/peak)|`).
+
+| form | winner `tv` | winner het_pass | winner org_gap | top-20 mean het |
+|---|---|---|---|---|
+| **shipped sigmoid (monotone)** | 0.07923 | **3/10** | 0.00054 | 1.30 |
+| removed | 0.07923 | **3/10** | 0.00054 | 1.80 |
+| bump peak 2.2e-2 / 5.0e-2 (s = 1.5) | 0.07923 | **3/10** | 0.00054 | 1.20–1.25 |
+| bump peak 7.1e-3 (s = 1.0 / 1.5) | 0.06228 | 2/10 | 0.00040 | 0.80–1.00 |
+| bump peak 7.1e-3 (s = 2.5) | 0.06028 | 2/10 | 0.00138 | 1.30 |
+| logL1 peak 7.1e-3 (c = 0.5) | 0.06028 | 2/10 | 0.00138 | 1.50 |
+| logL1 peak 2.2e-2 (c = 1.0) | 0.06342 | 2/10 | 0.00018 | 1.25 |
+| logL1 peak 7.1e-3 (c = 1.0) | 0.04286 | 1/10 | 0.01019 | 0.95 |
+| bump peak 2.2e-3, all three plateaus | 0.02569 | **0/10** | 0.00020 | 0.30–0.95 |
+
+**No two-sided form picks a better genome.** The ones peaked at the measured het optimum — the
+data-derived choice — pick 0/10 to 2/10. The only two-sided forms that keep 3/10 are those peaked
+so high (2.2e-2, 5e-2) that they are effectively monotone across the region that matters.
+
+**And the adversarial case, because "no form in the family I chose" is a weak claim.** The best
+het_pass anywhere in 2000 genomes is 5/10 (`tv = 0.052649`, `nonJ = +0.4745`); the objective's
+winner is `nonJ = +0.8563` at `tv = 0.079225`, a gap of **0.3819**. A bump peaked *exactly* at the
+5/10 genome's `tv`, swept across widths:
+
+| width `s` | term@5/10-genome − term@winner | winner het_pass | winner `tv` |
+|---|---|---|---|
+| 1.50 | 0.1093 | 3/10 | 0.07923 |
+| 0.80 | 0.3669 | 3/10 | 0.07923 |
+| 0.50 | 0.8518 | 2/10 | 0.08411 |
+| 0.30 | 1.8136 | 2/10 | 0.08411 |
+| 0.20 | 2.6280 | 1/10 | 0.09021 |
+| 0.15 | 2.9266 | 2/10 | 0.09540 |
+| 0.05 | 3.0000 | 2/10 | 0.09540 |
+
+At widths too broad to clear 0.3819 it cannot promote the 5/10 genome; at widths narrow enough,
+some *other* genome is promoted further. **It is never selected at any width.** A term built to
+select a predetermined genome would not have worked even as cheating — which is the strongest
+available form of the answer.
+
+**Conclusion unchanged, now on evidence that supports it.** Flat above the knee is retained, and
+the two-sided result is recorded on
+`test_temporal_term_is_flat_across_the_measured_top_region` so the next reader finds it there.
+
+## Framing and numeric corrections
+
+- **"live cluster" → "high mode"** throughout report and spec. Its `sd(entropy)` ≈ 0.35 on a
+  `[0,1]` variable is a floor-to-ceiling sweep — the **entropy-saturation regime** this plan pinned
+  two commits ago, not straightforwardly "living". The adopted genome finishes four of eight zones
+  at exactly `entropy = 1.0`. Knee placement is unaffected (three decades below); the label was
+  misleading in a document later tasks read.
+- **Two boundary markers, not three.** `|Δe|/tick` reads **1.3e-3 vs 1.5e-3** at the two anchors —
+  it does no classifying work there and is no longer billed as evidence. It separates across the
+  whole ladder (6.1e-4 at the floor vs 1.9e-2 at the adopted genome); that is a different claim.
+- **`phase_entropy` is not independent of `J`** — it is the `phase` term at weight 1.5. Stated
+  wherever it is used as a marker, and it partly explains the inertness finding: a frozen world has
+  already forfeited ~0.87 via `phase` before `temporal` says anything.
+- **Frozen-cluster share is 30%, not 36%.** 36% was the mass below `1e-3`, which is inside the
+  valley. Below p30 = 3.185e-4: **30%**; valley: **10%**; high mode: **60%**. Round 0's commit body
+  totalled 101%.
+- **Three genome changes since Task 7**, not two: Task 9, Task 9b round 0, Task 9b fix round 1.
+
+## Bite-checks added this round
+
+| # | change | observed |
+|---|---|---|
+| **G** | `TEMPORAL_KNEE` 4.35e-4 → 2.0e-3 (drifts above the living-floor anchor) | **4 FAILED**, including the new anchor test — *"thế giới SỐNG yếu nhất … chỉ nhận 0.1292/3"* |
+| **H** | `objective()` grows a second `tv`-dependent term `temporal_term` does not know | **2 FAILED** — *"nonJ phụ thuộc temporal_variance: tại tv = 0.000001 cho 2.4961515135592403 thay vì 2.496151413559241"* |
+
+Round 0's six bite-checks (A–F) all still bite.
+
+## Verification
+
+The adopted genome **did not change** — Finding 3's candidates all lost, so there was nothing to
+escalate.
+
+```
+cargo run --release --bin calibrate -- --trials 1000 --ticks 2000 --seeds 3
+  baseline J = 3.856349, winner J = 3.856349, winner genome == baseline (all 10 dimensions)
+
+cargo test --workspace                              182 passed / 0 failed / 2 ignored
+                                                    (round 0: 180 / 0 / 2)
+php artisan test --filter=GenomeDefaultParityTest   5 passed (111 assertions)
+```
+
+Two tests added: `test_removing_the_temporal_term_removes_all_temporal_dependence` and
+`test_the_measured_anchors_still_straddle_the_knee_under_the_default_genome`. Golden master
+untouched at `3536483372854442860`. Quarantined tests unchanged at 3/10 and 0.000537; no threshold
+touched. No PHP file changed, so Pint had nothing to run on.
+
+## What this round taught me
+
+Round 0's central finding was that a derived constant had been anchored to a reference point that
+later moved, with nothing to detect the drift. I then wrote a probe column anchored to a formula
+that moved within the same task, and a knee anchored to two fixtures with nothing to detect *their*
+drift — and hardcoded those fixtures into the very tests that were supposed to guard them.
+
+The pattern I documented and the pattern I reproduced are the same one, one level down. The
+generalisable rule is not "re-measure your anchors"; it is **anchors must be re-measured by
+something that runs, or they are decoration**. That is what the new anchor test does, and it is the
+only reason the next genome change will be noisy rather than silent.
