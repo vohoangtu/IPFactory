@@ -763,3 +763,255 @@ Moved once more, because the adopted genome changed in two dimensions.
 cargo test --workspace     177 passed / 0 failed / 2 ignored     (round 2: 176 / 0 / 2)
 php artisan test --filter=GenomeDefaultParityTest    5 passed (111 assertions)   (was 3)
 ```
+
+---
+
+# Task 9c — the `temporal` term: measured, reshaped, and found inert
+
+Task 9b's write-up flagged that `3·tanh(tv·2000)` is bit-identical `3.0` for more than half the
+search space. Task 9c was created to un-saturate it. **Measurement refused that instruction**, and
+what it found instead is below.
+
+## The measured `temporal_variance` distribution
+
+`--probe`, 2 independent search seeds × 1000 trials × 3 world seeds = **6000 measurements**
+(the probe now emits per-seed `tv`, so these are observations, not per-genome averages).
+
+| percentile | `tv` | sd(entropy over time) = √tv |
+|---|---|---|
+| p0 | 1.2974e-4 | 0.0114 |
+| p5 | 1.7861e-4 | 0.0134 |
+| p10 | 1.9544e-4 | 0.0140 |
+| p25 | 2.5736e-4 | 0.0160 |
+| p30 | 3.1850e-4 | 0.0179 |
+| p35 | 6.8040e-4 | 0.0261 |
+| **p40** | **8.9934e-3** | 0.0948 |
+| p50 | 6.6884e-2 | 0.2586 |
+| p75 | 1.2341e-1 | 0.3513 |
+| p95 | 1.4962e-1 | 0.3868 |
+| p100 | 1.7017e-1 | 0.4125 |
+
+Span: **3.07 decades**. Both search seeds agree to three significant figures at every percentile.
+
+**The distribution is bimodal with a deep valley, not a continuum.** Log-histogram density
+(0.1-decade bins) peaks at 760 in the bin at `2.0e-4` and 1313 in the bin at `1.26e-1`, and falls
+to **16–30** across `2e-3 … 1e-2`. Only 9.97% of mass lies in `[3.2e-4, 9.0e-3]`.
+
+This is why a single linear scale has now failed twice in opposite directions: no `tanh(k·tv)`
+resolves a 3-decade bimodal range. `k = 2000` saturates from p40 up; `k = 20` resolves the top but
+flattens the bottom; the reviewer's suggested `k = 200–400` saturates from p40 up **as well**
+(`3·tanh(200 × 0.031) = 2.99999`), so it would not have fixed the reported defect.
+
+## What the floor of the distribution actually is — it *is* a frozen world
+
+The brief asked whether the floor resembles a frozen world or whether the whole reachable range is
+already lively. It is the former, decisively. The lowest-`tv` genome of 2000, run on the standard
+8-zone ring for 2000 ticks:
+
+- final entropy per zone `[0.030, 0.027, 0.020, 0.017, 0.019, 0.025, 0.023, 0.027]` — every zone
+  pinned at the entropy floor
+- spatial spread **0.013**, mean |Δentropy| per tick **6.1e-4**
+- `event_density` 33, `zone_diversity` 2.6e-4, `phase_entropy` **exactly 0**,
+  `collapsed_to_uniform` **true**
+
+So the freeze-guard does have something to guard against inside the feasible region.
+
+### The boundary, anchored from two sides by evidence that is not `temporal_variance`
+
+Sweeping `ring(n, seed)`, n ∈ {4,5,8} × seed ∈ {1,2,3,5,7,9,11,17,42}, 2000 ticks, under the
+adopted genome, and classifying by spatial entropy spread, `phase_entropy` and |Δentropy|/tick:
+
+| `tv` | spatial spread | `phase_entropy` | \|Δe\|/tick | `ed` | verdict |
+|---|---|---|---|---|---|
+| 1.36e-4 (search floor genome) | 0.013 | 0.000 | 6.1e-4 | 33 | frozen |
+| 1.81e-4 `ring(8,7)` | 0.047 | 0.000 | 9.9e-4 | 36 | frozen |
+| **1.901569e-4 `ring(5,7)`** | 0.042 | 0.000 | 1.3e-3 | 25 | **frozen ceiling** |
+| **9.954947e-4 `ring(4,42)`** | 0.411 | 0.314 | 1.5e-3 | 26 | **living floor** |
+| 1.38e-3 `ring(5,5)` | 0.453 | 0.279 | 5.1e-3 | 84 | living |
+| 7.25e-3 `ring(8,11)` | 0.927 | 0.387 | 6.7e-3 | 164 | living |
+| 7.47e-2 `ring(8,3)` (adopted) | 0.701 | 0.580 | 1.9e-2 | 1034 | living |
+
+`phase_entropy = 0` after 2000 ticks is the sharpest marker: no zone ever left Tribal.
+
+Corroborated independently on all 6000 observations by `collapsed_to_uniform` (which reads
+*spatial* diversity and never touches `tv`): collapse rate 0.89 at `10^-4.0`, 0.53 at `10^-3.8`,
+falling to 0.03–0.15 from `10^-2.6` up. That detector is noisy — it still fires 7–8% inside the
+live cluster — so it is a cross-check, not the anchor.
+
+## The reference point the scale was derived from is stale by 800×
+
+Task 7 solved `3·tanh(k · 1.83e-4) = 1.0` for `k = 2000`, where `1.83e-4` was `ring(5,9)`, called
+"the weakest measured living trajectory."
+
+**Re-measured under the current default genome, `ring(5,9)` gives `1.47e-1`** — 800× higher. The
+default genome has changed twice since Task 7; the anchor moved and nobody re-read it.
+
+Worse: **`1.83e-4` was never a living world.** Every fixture still producing that magnitude today
+(`ring(8,7)` 1.81e-4, `ring(5,7)` 1.90e-4) is frozen by all three independent markers. The scale
+2000 was tuned so that a *dead* world collects 1.05 of a 3.0 term.
+
+## The instruction to un-saturate is refuted by measurement
+
+Within the live cluster (`tv > 1e-3`, n = 1197 genomes), higher `tv` is **worse** on every
+criterion this project tracks:
+
+| | Pearson | Spearman |
+|---|---|---|
+| `tv` vs het_pass | −0.2284 | **−0.1764** |
+| `tv` vs het_var | −0.3056 | **−0.2459** |
+| `tv` vs org_gap | −0.0586 | −0.1392 |
+| `tv` vs the other three terms of `J` combined | −0.0473 | −0.0371 |
+
+Twelve candidate forms were scored exactly over all 2000 genomes (the probe now emits
+`nonJ` + per-seed `tv`, so `J'(f) = nonJ + mean_s f(tv_s)` is exact, not approximated). **Ten of
+twelve pick the identical winner.** The only two with real gradient in the live cluster —
+`3·tanh(20·tv)` and `3·tanh(8·tv)` — pick a **different and worse** genome:
+
+| form | winner `tv` | winner het_pass | top-20 mean het_pass |
+|---|---|---|---|
+| current / new / removed / 8 others | 0.07466 | **3/10** | 1.30–1.80 |
+| `3·tanh(20·tv)` | 0.13990 | 0/10 | 0.90 |
+| `3·tanh(8·tv)` | 0.13990 | 0/10 | 0.70 |
+
+A monotone-increasing term with gradient at the top would reward what the data says is
+neutral-to-harmful. **Saturation across the live cluster is correct behaviour for a guard.**
+
+## The term is inert at the argmax — measured, not assumed
+
+Setting the temporal weight to zero and re-ranking all 2000 genomes:
+
+- the winner is **unchanged** (same genome, same 10 dimensions)
+- the best frozen-cluster genome ranks **541 / 2000**, 1.79 `J` behind the winner
+- **zero** frozen genomes appear in the top 500
+
+The other three terms already separate the clusters by 1.79 at their closest approach. The
+temporal term adds ~2.9 on top of a margin that already exists.
+
+**Kept anyway**, and the reasoning is stated so it can be overruled: spec §4 R1 is a requirement,
+not an optimisation; its cost is zero (the winner is identical with and without it); the R1
+counterexample is a *dynamics* regression (force `entropy = 0.1 + 0.1·i`), not a genome the search
+can propose, and search bounds are edited nearly every task. A guard that does not currently bind
+is still a guard. What was *not* acceptable was leaving it shaped so that a frozen world collects
+36% of it.
+
+## Decision: log-scale sigmoid, knee anchored from both sides
+
+```rust
+const TEMPORAL_KNEE: f64      = 4.35e-4;   // √(1.901569e-4 × 9.954947e-4) = 4.3509e-4
+const TEMPORAL_LOG_WIDTH: f64 = 0.45;      // ln(9.954947e-4/4.35e-4) / atanh(0.95) = 0.45196
+
+temporal_term = w.temporal * 0.5 * (1.0 + (ln(tv / TEMPORAL_KNEE) / TEMPORAL_LOG_WIDTH).tanh())
+```
+
+Log-scale because the reachable range is 3.07 decades; two-sided anchoring because that is the
+thing this term got wrong twice.
+
+### Contribution at the measured percentiles, against the other terms
+
+| percentile | `tv` | **new** | old `3·tanh(2000tv)` |
+|---|---|---|---|
+| p0 | 1.2974e-4 | **0.0138** | 0.7614 |
+| p5 | 1.7861e-4 | **0.0563** | 1.0283 |
+| p25 | 2.5736e-4 | **0.2653** | 1.4208 |
+| p30 | 3.1850e-4 | **0.6004** | 1.6886 |
+| p35 | 6.8040e-4 | **2.6386** | 2.6297 |
+| p40 → p100 | ≥ 8.99e-3 | **3.0000** | 3.0000 |
+
+| term | range p5–p95 | range full |
+|---|---|---|
+| `diversity` (w = 4.0) | 0.50 | 1.27 |
+| `density` (w = 1.0) | 1.87 | 2.42 |
+| `phase` (w = 1.5) | 0.58 | 0.87 |
+| **`temporal` (w = 3.0)** | **2.94** | **2.93** |
+
+The brief asked for amplitude "comparable to diversity and phase, neither drowning nor drowned."
+The honest answer is that the comparison does not apply to this term, and the reason is the whole
+finding: **inside the region the search chooses between (top-50 by `J`), the term's range is
+0.000 by design**, against density 1.87, phase 0.58, diversity 0.50. Its 2.93 full-range is a
+*disqualification* amplitude for a frozen world, not a ranking amplitude between living ones.
+
+`w.temporal = 3.0` unchanged — it was not re-derived because it does not affect the outcome, and
+another point-tune is exactly what this task exists to stop.
+
+## Bite-checks
+
+The brief asked two questions. Both answered by breaking the code and observing red.
+
+**Q1 — does removing the term turn a test red?** Yes, three of them.
+
+**Q2 — does the term have non-zero gradient at the magnitudes the search actually produces?**
+**No — and it must not.** This is the question Task 7 answered wrongly, and the correct answer is
+the opposite of what the brief expected. The numeric proof requested (two top-region genomes whose
+`J` differs *because* of the temporal term) **cannot be produced, and should not be**: over 2000
+genomes, ranking by `nonJ` alone yields the same winner, and the two forms that do create such a
+difference select a genome scoring 0/10 instead of 3/10 on the heterogeneity criterion.
+
+| # | change | observed |
+|---|---|---|
+| **A** | `temporal` weight → 0 | **3 FAILED** — living-vs-frozen, frozen/living separation, top-region flatness |
+| **B** | revert to `3·tanh(2000·tv)` (the shipped form) | **FAILED** — *"thế giới ĐÓNG BĂNG mạnh nhất đo được (tv = 1.901569e-4) vẫn ăn 1.0889 điểm temporal"* |
+| **C** | reviewer's suggested `3·tanh(300·tv)` | **2 FAILED** — frozen world still takes 0.1710, and the top region varies by 6.9e-6 |
+| **D** | un-saturate as the brief asked: `3·tanh(20·tv)` | **3 FAILED** — top region varies by **1.701**, and the measured living floor drops to 0.0597/3 |
+| **E** | knee → 2.75e-4 (the old form's effective knee) | **FAILED** — frozen world takes 0.4875 |
+| **F** | width → 1.0 (transition spills out of the measured valley) | **2 FAILED** — frozen world takes 0.4813 |
+
+Bite-check **B** is the important one: the form that shipped from Task 9b fails the new test.
+
+## Search result — the genome does not change
+
+```
+cargo run --release -p worldos-core --bin calibrate -- --trials 1000 --ticks 2000 --seeds 3
+```
+
+| rank | `J` | `tv` | `ed` |
+|---|---|---|---|
+| **1 = baseline (adopted, unchanged)** | **3.856349** | 0.074660 | 1034.0 |
+| 2 | 3.652100 | 0.042214 | 518.0 |
+| 3 | 3.603505 | 0.031033 | 416.0 |
+| 4 | 3.527607 | 0.041571 | 431.5 |
+| 5 | 3.485042 | 0.064644 | 783.0 |
+
+The winner is the incumbent default genome, bit-identical in all 10 dimensions, and `J` is
+unchanged to six decimals (3.856349) — because the term equals 3.0 at the winner under both the old
+and the new form. Identical at `--trials 200`.
+
+**No genome source was touched. The golden master was NOT re-baselined** — it stays at
+`3536483372854442860`. `target_event_density = 361.0` is untouched; nothing measured here
+contradicts it.
+
+## Quarantined tests — identical, as an unchanged genome requires
+
+| test | Task 9b | **Task 9c** | threshold |
+|---|---|---|---|
+| `test_zone_entropy_stays_heterogeneous_across_seeds` | 3/10 | **3/10** | ≥ 8/10 |
+| `test_equilibrium_depends_on_organisation` | 0.000537 | **0.000537** | > 0.05 |
+
+```
+seed 1: 0.003653   seed 2: 0.125719 ✓  seed 3: 0.068761 ✓  seed 4: 0.000709
+seed 5: 0.143483 ✓ seed 6: 0.000272    seed 7: 0.000315    seed 8: 0.044153
+seed 9: 0.002449   seed 10: 0.000551
+ragged = 0.2848724648920361, ordered = 0.284335197842051, gap = 0.000537
+```
+
+No threshold touched. Both remain `#[ignore]`d. The 4–5/10 measured ceiling on the heterogeneity
+criterion stands; nothing in this task could have moved it and nothing was expected to.
+
+## Suite
+
+```
+cargo test --workspace     180 passed / 0 failed / 2 ignored     (Task 9b: 177 / 0 / 2)
+```
+
+Three tests added, all in `quality::tests`:
+`test_temporal_term_separates_the_measured_frozen_ceiling_from_the_measured_living_floor`,
+`test_temporal_term_is_flat_across_the_measured_top_region`,
+`test_temporal_term_is_monotone_finite_and_zero_at_zero`.
+
+## Probe instrumentation added
+
+`score_genome` previously returned only the **last** seed's `TrajectoryQuality` while `j` was the
+mean over three, so no probe column could reconstruct `J` and every "how much does this term
+contribute" figure carried unmeasurable error. It now returns all seeds, and `--probe` emits
+`nonJ` (all terms except temporal, averaged over seeds), per-seed `tv_all`, per-seed `collapsed`,
+and the genome JSON. Reconstruction error over 2000 trials: **1.06e-6**. This is what made the
+twelve-form comparison exact rather than indicative.

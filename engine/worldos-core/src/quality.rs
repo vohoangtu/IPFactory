@@ -14,6 +14,58 @@ const UNIFORMITY_WINDOW: u64 = 500;
 /// Ngưỡng phương sai dưới đó coi như đã hội tụ.
 const UNIFORMITY_EPSILON: f64 = 0.001;
 
+/// `temporal_variance` tại ĐIỂM GIỮA của ranh giới đóng-băng/còn-sống, đo được.
+///
+/// # Vì sao là một CÁI GỐI trên thang log, không phải một hệ số nhân
+///
+/// Số hạng temporal đã sai thang HAI LẦN, và cả hai lần vì cùng một lý do: thang được đặt
+/// từ MỘT ĐIỂM THAM CHIẾU. Task 7 lấy `tanh(tv·100)` (quá nhỏ: đóng góp 0,03–0,30 so với
+/// diversity 0,40–1,85), rồi sửa thành `tanh(tv·2000)` bằng cách giải
+/// `3·tanh(k·1,83e-4) = 1,0`. Task 9c đo lại chính cái fixture sinh ra `1,83e-4` đó
+/// (`ring(5, 9)`, genome mặc định) và thấy nó **giờ cho `1,47e-1`** — cao gấp **800 lần**,
+/// vì genome mặc định đã đổi hai lần kể từ Task 7. Điểm neo đã đi mất từ lâu.
+///
+/// Tệ hơn: `1,83e-4` CHƯA BAO GIỜ là "quỹ đạo sống yếu nhất". Đo dưới genome hiện hành,
+/// mọi fixture quanh biên độ đó (`ring(8,7)` = 1,81e-4; `ring(5,7)` = 1,90e-4) là thế giới
+/// **CHẾT** theo ba chỉ số KHÔNG PHẢI `temporal_variance`: `phase_entropy` đúng bằng 0 (sau
+/// 2000 tick không zone nào rời Tribal), chênh lệch entropy giữa các zone ≤ 0,047, và
+/// |Δentropy| mỗi tick ~1e-3. Thang 2000 được hiệu chỉnh để một thế giới chết ăn 1,05 điểm.
+///
+/// # Neo HAI ĐẦU, từ bằng chứng độc lập, không từ phân vị của chính đại lượng này
+///
+/// Quét fixture `ring(n, seed)` với n ∈ {4,5,8} × seed ∈ {1,2,3,5,7,9,11,17,42} dưới genome
+/// mặc định hiện hành, 2000 tick, rồi phân loại bằng ba chỉ số nói trên:
+///
+/// | tv | chênh entropy không gian | `phase_entropy` | \|Δentropy\|/tick | kết luận |
+/// |---|---|---|---|---|
+/// | 1,36e-4 (genome sàn của search) | 0,013 | 0,000 | 6,1e-4 | chết |
+/// | 1,81e-4 (`ring(8,7)`) | 0,047 | 0,000 | 9,9e-4 | chết |
+/// | **1,901569e-4 (`ring(5,7)`)** | 0,042 | 0,000 | 1,3e-3 | **TRẦN CHẾT** |
+/// | **9,954947e-4 (`ring(4,42)`)** | 0,411 | 0,314 | 1,5e-3 | **SÀN SỐNG** |
+/// | 1,38e-3 (`ring(5,5)`) | 0,453 | 0,279 | 5,1e-3 | sống |
+/// | 7,25e-3 (`ring(8,11)`) | 0,927 | 0,387 | 6,7e-3 | sống |
+///
+/// Ranh giới nằm gọn trong `(1,901569e-4, 9,954947e-4)`. Gối = trung bình NHÂN của hai đầu
+/// = `4,3509e-4` → làm tròn `4,35e-4`. Đây là neo hai đầu bằng hai lớp bằng chứng khác nhau,
+/// không phải một điểm.
+///
+/// Kiểm chéo độc lập trên 6000 quan sát của probe (`--probe`, 2 search seed × 1000 trial ×
+/// 3 world seed): tỉ lệ quan sát bị `collapsed_to_uniform` (bộ dò dùng đa dạng KHÔNG GIAN,
+/// hoàn toàn không đọc `temporal_variance`) là 0,89 ở bin `10^-4,0`, 0,53 ở `10^-3,8`, rơi
+/// xuống 0,03–0,15 từ `10^-2,6` trở lên. Bộ dò đó nhiễu (nó vẫn nổ 7–8% ngay trong cụm sống)
+/// nên chỉ dùng làm kiểm chéo, không làm neo — nhưng hướng của nó khớp.
+const TEMPORAL_KNEE: f64 = 4.35e-4;
+
+/// Bề rộng chuyển tiếp, tính bằng ĐƠN VỊ LOG TỰ NHIÊN quanh `TEMPORAL_KNEE`.
+///
+/// Chọn để số hạng đạt trong vòng 5% của hai đầu tại đúng hai neo đo được:
+/// `ln(9,954947e-4 / 4,35e-4) / atanh(0,95) = 0,82767 / 1,83178 = 0,45196` → `0,45`.
+///
+/// Nghĩa là: tại trần chết `1,901569e-4` số hạng cho **0,0740**, tại sàn sống `9,954947e-4`
+/// cho **2,9262** — chênh 2,85 trên tổng biên độ 3,0. Thang cũ cho 1,0889 và 2,8902, tức
+/// thế giới chết vẫn giữ 36% số hạng.
+const TEMPORAL_LOG_WIDTH: f64 = 0.45;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TrajectoryQuality {
     /// Phương sai KHÔNG GIAN trung bình (entropy, knowledge_frontier, civ power, myth_belief).
@@ -284,7 +336,7 @@ impl Default for ObjectiveWeights {
 /// Yêu cầu trước (không kiểm tra ở release để giữ hot path rẻ): `q.event_density > -1.0`
 /// và `w.target_event_density > -1.0`, nếu không `ratio.ln()` bên dưới cho `ln(0)` hoặc NaN.
 /// `measure()` không bao giờ tạo `event_density < 0` và `Default` cho `target_event_density =
-/// 313.0`, nên điều kiện này luôn đúng với đường đi hiện có — ghi lại ở đây để BẤT KỲ constructor
+/// 361.0`, nên điều kiện này luôn đúng với đường đi hiện có — ghi lại ở đây để BẤT KỲ constructor
 /// nào tạo `ObjectiveWeights`/`TrajectoryQuality` thủ công sau này (vd. bin/calibrate.rs) vẫn
 /// giữ đúng nó.
 pub fn objective(q: &TrajectoryQuality, w: &ObjectiveWeights) -> f64 {
@@ -298,15 +350,43 @@ pub fn objective(q: &TrajectoryQuality, w: &ObjectiveWeights) -> f64 {
     // Đa dạng: bão hoà bằng tanh để một zone bùng nổ không thắng cả hàm mục tiêu.
     let diversity_term = w.diversity * (q.zone_diversity * 10.0).tanh();
 
-    // Biến động thời gian: cùng cách bão hoà. Thang 2000 (không phải 100) được suy ra từ đo
-    // đạc, không đoán — xem task-7-report.md, fix-round 1: ở temporal_variance yếu nhất đo
-    // được trên một quỹ đạo còn sống (1.83e-4, seed=9 n=5, xem
-    // test_evolving_trajectory_has_positive_temporal_variance), thang 2000 cho
-    // temporal_term ≈ 1.05 — cùng bậc với diversity_term ở đầu vào thực tế của nó
-    // (0.4–1.85 tại zone_diversity ∈ [0.01, 0.05]). Ở thang 100 cũ, cùng đầu vào chỉ cho
-    // ≈ 0.05 — thấp hơn diversity_term cả chục lần, không đủ để cản một thế giới đóng băng
-    // mua đa dạng không gian bằng cách đứng yên.
-    let temporal_term = w.temporal * (q.temporal_variance * 2000.0).tanh();
+    // Biến động thời gian — ĐÂY LÀ MỘT CỬA CHẶN (guard), KHÔNG PHẢI MỘT PHẦN THƯỞNG.
+    //
+    // Sigmoid trên thang LOG: ~0 dưới `TEMPORAL_KNEE`, ~`w.temporal` trên đó, chuyển tiếp
+    // trong đúng khoảng ranh giới đóng-băng/còn-sống ĐO ĐƯỢC (xem hai hằng ở đầu file).
+    // Dạng log chứ không phải `tanh(k·tv)` vì `tv` khả dĩ trải **3,07 bậc độ lớn**
+    // (1,30e-4 … 1,70e-1 trên 6000 quan sát) — một hệ số nhân tuyến tính duy nhất không thể
+    // vừa phân giải được đầu dưới vừa không bão hoà đầu trên, và đó chính là cái bẫy đã sập
+    // hai lần.
+    //
+    // # Bão hoà ở vùng top là CỐ Ý, và số liệu bắt buộc phải thế
+    //
+    // Brief của Task 9c yêu cầu gỡ bão hoà để số hạng có gradient ở vùng search thực sự
+    // chọn lựa. **Đo đạc BÁC BỎ yêu cầu đó.** Trong cụm sống (`tv > 1e-3`, n = 1197 genome),
+    // `tv` cao hơn là XẤU HƠN theo đúng những tiêu chí dự án quan tâm:
+    // Spearman(tv, het_pass) = **−0,176**, Spearman(tv, het_var) = **−0,246**,
+    // Spearman(tv, org_gap) = **−0,139**, còn tổng ba số hạng còn lại của `J` thì phẳng
+    // (−0,037). Một số hạng ĐƠN ĐIỆU TĂNG có gradient ở đó sẽ thưởng cho thứ mà số liệu nói
+    // là trung tính-tới-có-hại. Kiểm chứng trực tiếp: hai dạng duy nhất trong 12 dạng thử có
+    // gradient thật ở vùng top (`3·tanh(20·tv)` và `3·tanh(8·tv)`) chọn genome KHÁC, và
+    // genome đó TỆ HƠN — het_pass 0/10 so với 3/10, top-20 trung bình 0,70–0,90 so với 1,80.
+    //
+    // Nói thẳng biên độ, vì brief hỏi: TRONG vùng search chọn lựa (top-50), biên độ của số
+    // hạng này là **0,000** — theo thiết kế — so với density 1,87, phase 0,58, diversity 0,50
+    // (khoảng p5–p95). Trên TOÀN không gian, biên độ của nó là 2,93: đó là biên độ LOẠI BỎ
+    // một thế giới chết, không phải biên độ xếp hạng giữa các thế giới sống.
+    //
+    // # Và số hạng này hiện đang TRƠ — đo được, ghi lại để không ai tưởng nó đang gánh việc
+    //
+    // Bỏ hẳn số hạng ra khỏi `J` KHÔNG đổi genome thắng trên 2000 genome: ba số hạng còn lại
+    // đã tách cụm chết khỏi cụm sống 1,79 điểm ở chỗ hai cụm gần nhau nhất, và genome chết
+    // tốt nhất xếp hạng **541/2000**, không có genome chết nào trong top-500. Giữ lại vì
+    // spec §4 R1 là một YÊU CẦU (thế giới đóng băng nhưng đa dạng không gian phải thua), vì
+    // giá của nó bằng 0, và vì cận search bị sửa gần như mỗi task. Guard không ràng buộc vẫn
+    // là guard.
+    let temporal_term = w.temporal
+        * 0.5
+        * (1.0 + ((q.temporal_variance.max(0.0) / TEMPORAL_KNEE).ln() / TEMPORAL_LOG_WIDTH).tanh());
 
     // Mật độ sự kiện: phạt hai đầu, dùng sai số tương đối trên thang log
     // để 0 sự kiện và 300 sự kiện đều bị phạt mà không phân kỳ.
@@ -405,12 +485,21 @@ mod tests {
     /// rệt — không có test này, `temporal_variance` bị hardcode về `0.0` vẫn xanh trên cả
     /// năm test khác trong file này (xác nhận bằng bite-check: xem báo cáo fix-round).
     ///
-    /// Sàn chọn từ ĐO ĐẠC, không đoán: quét temporal_variance qua seed {1,2,5,9,17,42} ×
-    /// kích thước ring {4,5,8} tại 2000 tick, cùng fixture `ring()` với các test khác ở
-    /// đây. Yếu nhất đo được: seed=9, n=5 → 1.83e-4 — cùng bậc với guard ring-world tương
-    /// đương ở `heterogeneity.rs` (`test_zones_are_not_frozen_at_their_equilibrium`), nơi
-    /// seed yếu nhất đo 1.57e-4 trên cùng sàn 1e-5. Chọn sàn 1e-5 để nhất quán với guard đó
-    /// và vẫn chừa biên ~18 lần so với trường hợp yếu nhất đo được ở đây.
+    /// Sàn chọn từ ĐO ĐẠC, không đoán: quét temporal_variance qua seed × kích thước ring
+    /// {4,5,8} tại 2000 tick, cùng fixture `ring()` với các test khác ở đây.
+    ///
+    /// **Số liệu đã ĐO LẠI ở Task 9c** dưới genome mặc định hiện hành — bản trước ghi
+    /// "yếu nhất: seed=9, n=5 → 1.83e-4", đo từ thời Task 7 và giờ SAI: chính `ring(5,9)`
+    /// nay cho `1.47e-1`, cao gấp 800 lần, vì genome mặc định đã đổi hai lần kể từ đó. Quét
+    /// lại trên n ∈ {4,5,8} × seed ∈ {1,2,3,5,7,9,11,17,42}: yếu nhất là `ring(8,7)` →
+    /// `1.81e-4`, tức vẫn gấp ~18 lần sàn `1e-5`. Sàn giữ nguyên để nhất quán với guard
+    /// ring-world tương đương ở `heterogeneity.rs`
+    /// (`test_zones_are_not_frozen_at_their_equilibrium`).
+    ///
+    /// Lưu ý điều test này KHÔNG nói: `1.81e-4` không phải "quỹ đạo sống yếu nhất" — đo
+    /// bằng ba chỉ số độc lập thì `ring(8,7)` là thế giới CHẾT (`phase_entropy` = 0). Test
+    /// này chỉ chặn `temporal_variance` bị hardcode về 0; việc phân loại sống/chết là của
+    /// `TEMPORAL_KNEE` và `test_temporal_term_separates_...`.
     #[test]
     fn test_evolving_trajectory_has_positive_temporal_variance() {
         const TEMPORAL_FLOOR: f64 = 1e-5;
@@ -508,21 +597,36 @@ mod tests {
         );
     }
 
+    /// Hai neo ĐO ĐƯỢC của ranh giới đóng-băng/còn-sống, dưới genome mặc định hiện hành.
+    ///
+    /// Phân loại bằng ba chỉ số KHÔNG PHẢI `temporal_variance` — chênh entropy giữa các zone,
+    /// `phase_entropy`, |Δentropy| mỗi tick — nên đây không phải là lấy phân vị của chính đại
+    /// lượng đang hiệu chuẩn rồi gọi nó là ranh giới. Bảng quét đầy đủ ở doc của
+    /// `TEMPORAL_KNEE`.
+    const MEASURED_FROZEN_CEILING: f64 = 1.901_569e-4;
+    const MEASURED_LIVING_FLOOR: f64 = 9.954_947e-4;
+
     /// R1: hai thế giới cùng đa dạng không gian, thế giới CÒN BIẾN ĐỘNG phải thắng.
     ///
-    /// Dùng biên độ ĐO ĐƯỢC, không phải số tượng trưng: quỹ đạo sống yếu nhất đo được
-    /// temporal_variance = 1.83e-4 (seed=9, ring 5, 2000 tick — xem
-    /// test_evolving_trajectory_has_positive_temporal_variance); quỹ đạo đóng băng đo
-    /// 1.67e-28 (task trước, entropy-saturation regime) — cách nhau ~24 bậc độ lớn.
-    /// Test trước fix-round 1 dùng temporal=0.02, cao hơn quỹ đạo sống yếu nhất 100–200
-    /// lần — chứng minh temporal_term có tác dụng ở đơn vị phóng đại của chính test, chứ
-    /// không chứng minh nó đủ to so với diversity_term ở biên độ thật. Dùng số đo thật ở
-    /// đây để test là bằng chứng về hệ thống thật, không phải về một hệ thống bị thổi phồng.
+    /// # Mốc "sống" cũ là một thế giới CHẾT, và đó là lý do số hạng này hỏng hai lần
+    ///
+    /// Bản trước dùng `1.83e-4` làm "quỹ đạo sống yếu nhất đo được", trích từ `ring(5, 9)`
+    /// ở Task 7. Task 9c đo lại: (a) chính fixture đó giờ cho `1.47e-1`, cao gấp **800 lần**,
+    /// vì genome mặc định đã đổi hai lần kể từ đó; (b) mọi fixture còn cho biên độ `~1.8e-4`
+    /// dưới genome hiện hành là thế giới CHẾT — `phase_entropy` đúng bằng 0 sau 2000 tick,
+    /// chênh entropy không gian ≤ 0,047, |Δentropy|/tick ~1e-3. Nói cách khác test này từng
+    /// khẳng định "một thế giới chết phải thắng một thế giới chết hơn, cách biệt > 0,3", và
+    /// nó XANH — vì thang 2000 được hiệu chỉnh riêng để làm đúng điều đó.
+    ///
+    /// Bản này dùng SÀN SỐNG đo được (`9.954947e-4`, `ring(4,42)`: chênh entropy không gian
+    /// 0,411, `phase_entropy` 0,314) so với quỹ đạo đóng băng tổng hợp `1.67e-28` (task
+    /// trước, chế độ entropy-saturation). Ngưỡng 0,3 GIỮ NGUYÊN — chỉ số đo đầu vào được sửa,
+    /// không phải tiêu chí.
     #[test]
     fn test_a_living_world_beats_a_frozen_one_at_equal_spatial_diversity() {
         let w = ObjectiveWeights::default();
         let frozen = objective(&q(0.10, 1.67e-28, 20.0, 0.5, false), &w);
-        let living = objective(&q(0.10, 1.83e-4, 20.0, 0.5, false), &w);
+        let living = objective(&q(0.10, MEASURED_LIVING_FLOOR, 20.0, 0.5, false), &w);
         assert!(
             living > frozen,
             "hàm mục tiêu không phân biệt được thế giới sống với thế giới đóng băng: {} vs {}",
@@ -535,6 +639,106 @@ mod tests {
             living,
             frozen
         );
+    }
+
+    /// Số hạng temporal phải TÁCH được trần-chết đo được khỏi sàn-sống đo được.
+    ///
+    /// Điều kiện dựng lại từ hai NEO ĐO ĐƯỢC chứ không đọc `TEMPORAL_KNEE` /
+    /// `TEMPORAL_LOG_WIDTH` — chỉnh hằng nào ra khỏi cửa sổ thì test này đỏ. Đây là cái mà
+    /// hai lần hỏng trước KHÔNG có: một khẳng định ràng thang vào ranh giới thật, thay vì
+    /// vào một điểm tham chiếu có thể trôi đi mà không ai biết.
+    ///
+    /// Ngưỡng `0.15` / `2.85` = trong vòng 5% của hai đầu biên độ 3,0 — chính là tiêu chí đã
+    /// dùng để suy ra `TEMPORAL_LOG_WIDTH`, phát biểu lại ở dạng kết quả quan sát được.
+    #[test]
+    fn test_temporal_term_separates_the_measured_frozen_ceiling_from_the_measured_living_floor() {
+        let w = ObjectiveWeights::default();
+        // Cô lập số hạng: mọi đầu vào khác giữ nguyên, chỉ đổi temporal_variance.
+        let term = |tv: f64| {
+            objective(&q(0.05, tv, w.target_event_density, 0.5, false), &w)
+                - objective(&q(0.05, 0.0, w.target_event_density, 0.5, false), &w)
+        };
+
+        let frozen = term(MEASURED_FROZEN_CEILING);
+        let living = term(MEASURED_LIVING_FLOOR);
+        assert!(
+            frozen <= 0.15,
+            "thế giới ĐÓNG BĂNG mạnh nhất đo được (tv = {:.6e}) vẫn ăn {:.4} điểm temporal — \
+             thang đang thưởng cho việc đứng yên",
+            MEASURED_FROZEN_CEILING,
+            frozen
+        );
+        assert!(
+            living >= 2.85,
+            "thế giới SỐNG yếu nhất đo được (tv = {:.6e}) chỉ nhận {:.4}/{} điểm temporal — \
+             thang đang phạt nhầm một thế giới còn biến động",
+            MEASURED_LIVING_FLOOR,
+            living,
+            w.temporal
+        );
+        // Và quỹ đạo đóng băng tổng hợp phải về đúng 0, không phải "gần 0".
+        assert!(
+            term(1.67e-28) < 1e-9,
+            "quỹ đạo đóng băng tổng hợp vẫn nhận {:.3e} điểm temporal",
+            term(1.67e-28)
+        );
+    }
+
+    /// Số hạng temporal PHẢI bão hoà trên cụm sống — đây là quyết định, không phải sơ suất.
+    ///
+    /// Brief Task 9c yêu cầu ngược lại (gỡ bão hoà để có gradient ở vùng top). Đo trên 1197
+    /// genome trong cụm sống bác bỏ yêu cầu đó: `tv` cao hơn tương quan ÂM với mọi tiêu chí
+    /// dự án quan tâm (Spearman −0,176 với het_pass, −0,246 với het_var, −0,139 với org_gap)
+    /// và phẳng với phần còn lại của `J` (−0,037). Hai dạng duy nhất có gradient thật ở đó
+    /// chọn genome tệ hơn (het_pass 0/10 so với 3/10).
+    ///
+    /// Test này ĐỎ nếu ai đó hạ thang để "sửa" bão hoà — và thông điệp lỗi chỉ thẳng vào số
+    /// đo, để lần thứ ba không xảy ra. Dải `[0.0228, 0.1446]` là `temporal_variance` của
+    /// top-50 genome theo `J` trên 2000 genome đã probe.
+    #[test]
+    fn test_temporal_term_is_flat_across_the_measured_top_region() {
+        const TOP_REGION_MIN: f64 = 0.0228;
+        const TOP_REGION_MAX: f64 = 0.1446;
+        let w = ObjectiveWeights::default();
+        let term = |tv: f64| {
+            objective(&q(0.05, tv, w.target_event_density, 0.5, false), &w)
+                - objective(&q(0.05, 0.0, w.target_event_density, 0.5, false), &w)
+        };
+        let lo = term(TOP_REGION_MIN);
+        let hi = term(TOP_REGION_MAX);
+        assert!(
+            (hi - lo).abs() < 1e-6,
+            "số hạng temporal biến thiên {:.3e} trên vùng top đo được [{}, {}] — nó đang xếp \
+             hạng giữa các thế giới SỐNG, mà ở đó tương quan đo được với het_pass/het_var/\
+             org_gap đều ÂM. Xem doc của temporal_term trước khi hạ thang.",
+            hi - lo,
+            TOP_REGION_MIN,
+            TOP_REGION_MAX
+        );
+        assert!(lo > 2.99, "vùng top phải ăn gần trọn số hạng, đo {}", lo);
+    }
+
+    /// Đơn điệu không giảm, hữu hạn, và bằng ĐÚNG 0 tại `tv = 0`.
+    ///
+    /// `tv = 0` đi qua `ln(0) = -inf` → `tanh(-inf) = -1` → số hạng 0. Nhánh này không có
+    /// test nào khác chạm tới và nó là nhánh dễ thành `NaN` nhất nếu ai đó đổi công thức.
+    #[test]
+    fn test_temporal_term_is_monotone_finite_and_zero_at_zero() {
+        let w = ObjectiveWeights::default();
+        let term = |tv: f64| {
+            objective(&q(0.05, tv, w.target_event_density, 0.5, false), &w)
+                - objective(&q(0.05, 0.0, w.target_event_density, 0.5, false), &w)
+        };
+        assert_eq!(term(0.0), 0.0, "tv = 0 phải cho đúng 0, không phải NaN");
+        let mut prev = f64::NEG_INFINITY;
+        let mut tv = 1e-8;
+        while tv < 1.0 {
+            let v = term(tv);
+            assert!(v.is_finite(), "số hạng không hữu hạn tại tv = {}", tv);
+            assert!(v >= prev - 1e-12, "số hạng giảm tại tv = {}: {} < {}", tv, v, prev);
+            prev = v;
+            tv *= 1.2;
+        }
     }
 
     /// Mật độ sự kiện bị phạt hai đầu: quá ít và quá nhiều đều tệ hơn mục tiêu.

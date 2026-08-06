@@ -169,19 +169,16 @@ fn build_universe(zone_count: u32) -> UniverseState {
 
 /// Điểm trung bình của một genome trên nhiều seed thế giới — tránh chọn genome
 /// chỉ tình cờ tốt với một seed.
-fn score_genome(genome: &KernelGenome, world_seeds: &[u64], ticks: u64) -> (f64, TrajectoryQuality) {
+///
+/// Trả về CẢ danh sách chất lượng từng seed, không chỉ seed cuối. Trước Task 9c hàm này
+/// chỉ trả `last`, nên mọi cột chỉ số trong probe là của MỘT seed trong khi cột `j` là
+/// trung bình của ba — không thể dựng lại `J` từ các cột, và mọi phân tích "số hạng này
+/// đóng góp bao nhiêu" phải chấp nhận sai lệch không đo được. Với `Vec` đầy đủ, probe in
+/// được phân rã CHÍNH XÁC (xem `run_probe`).
+fn score_genome(genome: &KernelGenome, world_seeds: &[u64], ticks: u64) -> (f64, Vec<TrajectoryQuality>) {
     let w = ObjectiveWeights::default();
     let mut total = 0.0;
-    let mut last = TrajectoryQuality {
-        zone_diversity: 0.0,
-        temporal_variance: 0.0,
-        event_density: 0.0,
-        phase_entropy: 0.0,
-        cascade_phase_entropy: 0.0,
-        cascade_phase_entropy_final: 0.0,
-        collapsed_to_uniform: false,
-        final_tick: 0,
-    };
+    let mut all: Vec<TrajectoryQuality> = Vec::with_capacity(world_seeds.len());
 
     for &ws in world_seeds {
         let world = WorldConfig {
@@ -196,10 +193,10 @@ fn score_genome(genome: &KernelGenome, world_seeds: &[u64], ticks: u64) -> (f64,
         // Genome phân kỳ cho NaN/inf. Chấm -inf để nó không bao giờ thắng, và
         // không làm hỏng phép trung bình của các seed còn lại.
         total += if j.is_finite() { j } else { f64::NEG_INFINITY };
-        last = q;
+        all.push(q);
     }
 
-    (total / world_seeds.len() as f64, last)
+    (total / world_seeds.len() as f64, all)
 }
 
 /// Điểm của `tests/heterogeneity.rs::test_zone_entropy_stays_heterogeneous_across_seeds`
@@ -279,18 +276,48 @@ fn organisation_gap(genome: &KernelGenome, ticks: u64) -> f64 {
 /// quan của đa dạng `cascade_phase` với điểm heterogeneity.
 fn run_probe(trials: u64, ticks: u64, seed_count: u64, search_seed: u64) {
     let world_seeds: Vec<u64> = (1..=seed_count).collect();
-    println!("trial\tj\tevent_density\tzone_diversity\ttemporal_variance\tphase_entropy\tcpe_mean\tcpe_final\thet_pass\thet_var\thet_cpe_mean\thet_cpe_final\torg_gap");
+    let w = ObjectiveWeights::default();
+    // `nonJ` = trung bình trên seed của (diversity + density + phase − penalty), tức TOÀN BỘ
+    // `J` trừ số hạng temporal; `tv_all` = `temporal_variance` của TỪNG seed. Hai cột đó cho
+    // phép dựng lại chính xác điểm của MỘT DẠNG SỐ HẠNG TEMPORAL BẤT KỲ mà không phải chạy
+    // lại mô phỏng:  J'(f) = nonJ + mean_s f(tv_s).
+    // Đây là thứ Task 9c cần để so các dạng ứng viên trên cả 2000 genome thay vì tại một
+    // điểm — chính lỗi mà số hạng này đã mắc hai lần.
+    // `collapsed` = số seed mà `measure()` gắn cờ `collapsed_to_uniform` — một bộ dò
+    // "thế giới đã chết" ĐỘC LẬP với `temporal_variance` (nó đọc đa dạng KHÔNG GIAN ở đuôi
+    // quỹ đạo). Task 9c dùng nó để neo đầu dưới của số hạng temporal bằng bằng chứng khác,
+    // thay vì bằng một phân vị của chính đại lượng đang hiệu chuẩn.
+    println!("trial\tj\tnonJ\ttv_all\tcollapsed\tevent_density\tzone_diversity\ttemporal_variance\tphase_entropy\tcpe_mean\tcpe_final\thet_pass\thet_var\thet_cpe_mean\thet_cpe_final\torg_gap\tgenome");
 
     for trial in 0..trials {
         let g = sample_genome(search_seed, trial);
-        let (j, q) = score_genome(&g, &world_seeds, ticks);
+        let (j, qs) = score_genome(&g, &world_seeds, ticks);
+        let q = qs.last().copied().expect("ít nhất một world seed");
         let (hp, hv, hcm, hcf) = heterogeneity_score(&g, ticks);
         let og = organisation_gap(&g, ticks);
+
+        let non_j: f64 = qs
+            .iter()
+            .map(|x| objective(x, &w) - w.temporal * (x.temporal_variance * 2000.0).tanh())
+            .sum::<f64>()
+            / qs.len() as f64;
+        let tv_all: Vec<String> = qs.iter().map(|x| format!("{:.10}", x.temporal_variance)).collect();
+
+        // Theo TỪNG seed, khớp một-một với `tv_all`, để ghép được cặp (tv, đã-chết-chưa)
+        // ở mức quan sát chứ không mức genome.
+        let collapsed: Vec<&str> = qs
+            .iter()
+            .map(|x| if x.collapsed_to_uniform { "1" } else { "0" })
+            .collect();
+        let collapsed = collapsed.join(";");
+
         println!(
-            "{}\t{:.6}\t{:.3}\t{:.6}\t{:.8}\t{:.4}\t{:.6}\t{:.6}\t{}\t{:.6}\t{:.6}\t{:.6}\t{:.6}",
-            trial, j, q.event_density, q.zone_diversity, q.temporal_variance,
+            "{}\t{:.6}\t{:.6}\t{}\t{}\t{:.3}\t{:.6}\t{:.8}\t{:.4}\t{:.6}\t{:.6}\t{}\t{:.6}\t{:.6}\t{:.6}\t{:.6}\t{}",
+            trial, j, non_j, tv_all.join(";"), collapsed,
+            q.event_density, q.zone_diversity, q.temporal_variance,
             q.phase_entropy, q.cascade_phase_entropy, q.cascade_phase_entropy_final,
-            hp, hv, hcm, hcf, og
+            hp, hv, hcm, hcf, og,
+            serde_json::to_string(&g).unwrap()
         );
         eprintln!("probe {}/{}", trial + 1, trials);
     }
@@ -322,11 +349,13 @@ fn main() {
 
     // Genome mặc định hiện hành làm baseline, luôn ở hàng đầu bảng để so.
     let baseline = KernelGenome::default();
-    let (baseline_j, baseline_q) = score_genome(&baseline, &world_seeds, ticks);
+    let (baseline_j, baseline_qs) = score_genome(&baseline, &world_seeds, ticks);
+    let baseline_q = *baseline_qs.last().expect("ít nhất một world seed");
 
     for trial in 0..trials {
         let g = sample_genome(search_seed, trial);
-        let (j, q) = score_genome(&g, &world_seeds, ticks);
+        let (j, qs) = score_genome(&g, &world_seeds, ticks);
+        let q = *qs.last().expect("ít nhất một world seed");
         rows.push((j, g, q));
         eprintln!("trial {}/{}  J = {:.4}", trial + 1, trials, j);
     }
