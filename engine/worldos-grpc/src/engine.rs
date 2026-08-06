@@ -74,6 +74,7 @@ fn build_world_config(world_meta: Option<GrpcWorldConfig>) -> WorldConfig {
                 mutation_rate: g.mutation_rate,
                 attractor_gravity: g.attractor_gravity,
                 complexity_bonus: g.complexity_bonus,
+                ..Default::default()
             }),
             behavior_graph: None,
             sharding_config: None,

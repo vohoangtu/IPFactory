@@ -149,6 +149,35 @@ pub struct KernelGenome {
     pub mutation_rate: Fix,
     pub attractor_gravity: Fix,
     pub complexity_bonus: Fix,
+
+    // --- P2: năm chiều mới ---
+    // Mỗi field có serde default BẰNG ĐÚNG hằng nó thay thế, nên state_vector cũ
+    // (không có các khoá này) deserialise ra hành vi y hệt trước đây.
+    /// λ_base — tốc độ sink entropy vô điều kiện. 0.0 = tắt sink (hành vi tiền-P2).
+    #[serde(default)]
+    pub entropy_sink_rate: Fix,
+    /// κ — mức tổ chức của zone khuếch đại sink bao nhiêu. 0.0 = không phụ thuộc tổ chức.
+    #[serde(default)]
+    pub entropy_order_coupling: Fix,
+    /// Biên độ biến thiên tham số theo vùng. Trước P2 là hằng PARAM_SPREAD trong zone_params.rs.
+    #[serde(default = "default_param_spread")]
+    pub param_spread: Fix,
+    /// Trước P2 là hằng MYTH_DECAY_PER_TICK trong scar_ledger.rs.
+    #[serde(default = "default_myth_decay")]
+    pub myth_decay_per_tick: Fix,
+    /// Trước P2 là hằng SCAR_DECAY_PER_TICK trong scar_ledger.rs.
+    #[serde(default = "default_scar_decay")]
+    pub scar_decay_per_tick: Fix,
+}
+
+fn default_param_spread() -> Fix {
+    0.5
+}
+fn default_myth_decay() -> Fix {
+    0.995
+}
+fn default_scar_decay() -> Fix {
+    0.995
 }
 
 impl Default for KernelGenome {
@@ -159,6 +188,11 @@ impl Default for KernelGenome {
             mutation_rate: 0.05,
             attractor_gravity: 1.0,
             complexity_bonus: 1.0,
+            entropy_sink_rate: 0.0,
+            entropy_order_coupling: 0.0,
+            param_spread: default_param_spread(),
+            myth_decay_per_tick: default_myth_decay(),
+            scar_decay_per_tick: default_scar_decay(),
         }
     }
 }
@@ -848,5 +882,47 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(top_level.seed_u64(1), nested.seed_u64(1));
+    }
+}
+
+#[cfg(test)]
+mod genome_tests {
+    use super::*;
+
+    /// Mặc định của 5 chiều mới phải bằng ĐÚNG hằng chúng thay thế, nếu không
+    /// mọi vũ trụ đang chạy đổi quỹ đạo ngay khi deploy.
+    #[test]
+    fn test_new_dimensions_default_to_the_constants_they_replace() {
+        let g = KernelGenome::default();
+        assert_eq!(g.param_spread, 0.5, "phải khớp zone_params.rs PARAM_SPREAD");
+        assert_eq!(g.myth_decay_per_tick, 0.995, "phải khớp scar_ledger.rs MYTH_DECAY_PER_TICK");
+        assert_eq!(g.scar_decay_per_tick, 0.995, "phải khớp scar_ledger.rs SCAR_DECAY_PER_TICK");
+    }
+
+    /// Sink tắt theo mặc định: đó là thứ giữ golden master không đổi ở task này.
+    #[test]
+    fn test_entropy_sink_is_off_by_default() {
+        let g = KernelGenome::default();
+        assert_eq!(g.entropy_sink_rate, 0.0);
+        assert_eq!(g.entropy_order_coupling, 0.0);
+    }
+
+    /// HỒI QUY R4: state_vector cũ không có 5 khoá mới. Deserialise phải thành công
+    /// và rơi về đúng mặc định, không phải lỗi hay 0.
+    #[test]
+    fn test_legacy_genome_json_deserialises_with_defaults() {
+        let legacy = r#"{
+            "diffusion_rate": 0.05,
+            "entropy_coefficient": 1.0,
+            "mutation_rate": 0.05,
+            "attractor_gravity": 1.0,
+            "complexity_bonus": 1.0
+        }"#;
+        let g: KernelGenome = serde_json::from_str(legacy).expect("genome cũ phải đọc được");
+        assert_eq!(g.param_spread, 0.5);
+        assert_eq!(g.myth_decay_per_tick, 0.995);
+        assert_eq!(g.scar_decay_per_tick, 0.995);
+        assert_eq!(g.entropy_sink_rate, 0.0);
+        assert_eq!(g.entropy_order_coupling, 0.0);
     }
 }
