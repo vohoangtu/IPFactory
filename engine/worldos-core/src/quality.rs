@@ -142,6 +142,54 @@ pub fn measure(state: &mut UniverseState, world: &WorldConfig, ticks: u64) -> Tr
     }
 }
 
+/// Trọng số của hàm mục tiêu. Đây là chỗ mã hoá "câu chuyện thế nào là hay" —
+/// chỉnh ở đây, không chỉnh hằng số động lực học.
+#[derive(Debug, Clone, Copy)]
+pub struct ObjectiveWeights {
+    pub diversity: f64,
+    /// Trọng số cho biến động theo thời gian. Không có nó thì một thế giới đóng băng
+    /// ở cân bằng ăn điểm ngang một thế giới còn sống — xem spec §4 R1.
+    pub temporal: f64,
+    pub event_density: f64,
+    pub phase_entropy: f64,
+    pub uniformity_penalty: f64,
+    /// Số sự kiện mong muốn trên 1000 tick (~1 sự kiện mỗi 50 tick).
+    pub target_event_density: f64,
+}
+
+impl Default for ObjectiveWeights {
+    fn default() -> Self {
+        Self {
+            diversity: 4.0,
+            temporal: 3.0,
+            event_density: 1.0,
+            phase_entropy: 1.5,
+            uniformity_penalty: 2.0,
+            target_event_density: 20.0,
+        }
+    }
+}
+
+/// Điểm chất lượng của một quỹ đạo. Cao hơn là tốt hơn.
+pub fn objective(q: &TrajectoryQuality, w: &ObjectiveWeights) -> f64 {
+    // Đa dạng: bão hoà bằng tanh để một zone bùng nổ không thắng cả hàm mục tiêu.
+    let diversity_term = w.diversity * (q.zone_diversity * 10.0).tanh();
+
+    // Biến động thời gian: cùng cách bão hoà, thang khác vì biên độ nhỏ hơn hẳn.
+    let temporal_term = w.temporal * (q.temporal_variance * 100.0).tanh();
+
+    // Mật độ sự kiện: phạt hai đầu, dùng sai số tương đối trên thang log
+    // để 0 sự kiện và 300 sự kiện đều bị phạt mà không phân kỳ.
+    let ratio = (q.event_density + 1.0) / (w.target_event_density + 1.0);
+    let density_term = w.event_density * (-ratio.ln().abs());
+
+    let phase_term = w.phase_entropy * q.phase_entropy;
+
+    let penalty = if q.collapsed_to_uniform { w.uniformity_penalty } else { 0.0 };
+
+    diversity_term + temporal_term + density_term + phase_term - penalty
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,5 +296,69 @@ mod tests {
         // Chỉ 20 tick — chưa zone nào vượt ngưỡng structured_mass > 50 để rời Tribal.
         let q = measure(&mut s, &w, 20);
         assert_eq!(q.phase_entropy, 0.0, "mọi zone đang ở Tribal nên entropy phải là 0");
+    }
+
+    fn q(diversity: f64, temporal: f64, events: f64, phase: f64, collapsed: bool) -> TrajectoryQuality {
+        TrajectoryQuality {
+            zone_diversity: diversity,
+            temporal_variance: temporal,
+            event_density: events,
+            phase_entropy: phase,
+            collapsed_to_uniform: collapsed,
+            final_tick: 2000,
+        }
+    }
+
+    #[test]
+    fn test_more_diversity_scores_higher() {
+        let w = ObjectiveWeights::default();
+        assert!(
+            objective(&q(0.10, 0.01, 20.0, 0.5, false), &w)
+                > objective(&q(0.01, 0.01, 20.0, 0.5, false), &w)
+        );
+    }
+
+    /// R1: hai thế giới cùng đa dạng không gian, thế giới CÒN BIẾN ĐỘNG phải thắng.
+    #[test]
+    fn test_a_living_world_beats_a_frozen_one_at_equal_spatial_diversity() {
+        let w = ObjectiveWeights::default();
+        let frozen = objective(&q(0.10, 0.0, 20.0, 0.5, false), &w);
+        let living = objective(&q(0.10, 0.02, 20.0, 0.5, false), &w);
+        assert!(
+            living > frozen,
+            "hàm mục tiêu không phân biệt được thế giới sống với thế giới đóng băng: {} vs {}",
+            living,
+            frozen
+        );
+    }
+
+    /// Mật độ sự kiện bị phạt hai đầu: quá ít và quá nhiều đều tệ hơn mục tiêu.
+    #[test]
+    fn test_event_density_is_penalised_on_both_sides() {
+        let w = ObjectiveWeights::default();
+        let at_target = objective(&q(0.05, 0.01, w.target_event_density, 0.5, false), &w);
+        let too_few = objective(&q(0.05, 0.01, 0.0, 0.5, false), &w);
+        let too_many = objective(&q(0.05, 0.01, 300.0, 0.5, false), &w);
+        assert!(at_target > too_few, "quá ít sự kiện phải bị phạt");
+        assert!(at_target > too_many, "quá nhiều sự kiện phải bị phạt");
+    }
+
+    #[test]
+    fn test_uniform_collapse_is_heavily_penalised() {
+        let w = ObjectiveWeights::default();
+        let ok = objective(&q(0.05, 0.01, 20.0, 0.5, false), &w);
+        let collapsed = objective(&q(0.05, 0.01, 20.0, 0.5, true), &w);
+        assert!(collapsed < ok - 0.5, "hội tụ đồng nhất chưa bị phạt đủ nặng");
+    }
+
+    #[test]
+    fn test_objective_is_finite_for_extreme_inputs() {
+        let w = ObjectiveWeights::default();
+        for v in [
+            objective(&q(0.0, 0.0, 0.0, 0.0, true), &w),
+            objective(&q(1e6, 1e6, 1e6, 1.0, false), &w),
+        ] {
+            assert!(v.is_finite(), "J = {} không hữu hạn", v);
+        }
     }
 }
