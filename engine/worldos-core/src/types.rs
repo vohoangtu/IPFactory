@@ -198,10 +198,16 @@ impl Default for KernelGenome {
     /// mẫu `scar_decay_per_tick` xuống tới 0.98 — dưới bất biến trí nhớ mà
     /// `scar_ledger::tests::test_strong_scars_outlive_weak_ones` đã khẳng định từ trước.
     ///
-    /// Hạng 1/1000 trial × 3 seed × 2000 tick dưới hàm mục tiêu đã sửa: **J = 3.713221** so
-    /// với genome Task 9 chấm bằng CÙNG hàm mục tiêu đó, **J = 0.842714**. Cùng một genome
-    /// thắng ở cả hai vòng 200 và 1000 trial. Lưu ý: con số J này KHÔNG so được với J của
-    /// Task 9 (1.463870) — thang của hàm mục tiêu đã đổi; chỉ so được trong cùng một vòng.
+    /// Fix round 1 sửa tiếp: cửa sổ khả thi của `scar_decay_per_tick` và `myth_decay_per_tick`
+    /// được suy ra từ MỌI assertion của các test bất biến sổ scar (round 0 chỉ suy ra một
+    /// vế và làm vế kia tệ đi) — xem `scar_ledger::{SCAR_DECAY_MIN, SCAR_DECAY_MAX,
+    /// MYTH_DECAY_MAX}`. Genome thắng là CÙNG một trial như round 0, chỉ khác đúng hai
+    /// chiều có cận đổi.
+    ///
+    /// Hạng 1/1000 trial × 3 seed × 2000 tick dưới hàm mục tiêu đã sửa: **J = 3.856349** so
+    /// với genome Task 9 chấm bằng CÙNG hàm mục tiêu đó, **J = 0.700462**. Lưu ý: con số J
+    /// này KHÔNG so được với J của Task 9 (1.463870) — thang của hàm mục tiêu đã đổi; chỉ
+    /// so được trong cùng một vòng.
     ///
     /// Xem docs/superpowers/specs/2026-08-06-genome-calibration-results.md.
     ///
@@ -221,8 +227,8 @@ impl Default for KernelGenome {
             entropy_sink_rate: 0.030719800418673737,
             entropy_order_coupling: 2.3390024979827944,
             param_spread: 0.8649165706270756,
-            myth_decay_per_tick: 0.9959050654845132,
-            scar_decay_per_tick: 0.9930560938647486,
+            myth_decay_per_tick: 0.9954972432926025,
+            scar_decay_per_tick: 0.99283193035378,
         }
     }
 }
@@ -926,8 +932,8 @@ mod genome_tests {
     /// Task 9b hiệu chuẩn lại (giá trị dưới đây là của vòng 9b, không phải vòng 9):
     /// `param_spread`, `myth_decay_per_tick`, `scar_decay_per_tick`
     /// của genome mặc định KHÔNG còn bằng hằng chúng từng thay thế — search 10 chiều
-    /// (`bin/calibrate`) tìm ra bộ giá trị điểm J cao hơn hẳn (J = 3.713221 so với
-    /// 0.842714 của genome Task 9, chấm bằng cùng hàm mục tiêu đã sửa ở Task 9b).
+    /// (`bin/calibrate`) tìm ra bộ giá trị điểm J cao hơn hẳn (J = 3.856349 so với
+    /// 0.700462 của genome Task 9, chấm bằng cùng hàm mục tiêu đã sửa ở Task 9b).
     /// `default_param_spread()`/`default_myth_decay()`/`default_scar_decay()` vẫn
     /// trả đúng hằng cũ — chúng phục vụ deserialize state_vector CŨ (thiếu 5 khoá P2),
     /// không phục vụ `KernelGenome::default()` nữa. Test này giờ PIN giá trị đã hiệu
@@ -938,8 +944,8 @@ mod genome_tests {
     fn test_new_dimensions_default_to_the_calibrated_values() {
         let g = KernelGenome::default();
         assert_eq!(g.param_spread, 0.8649165706270756);
-        assert_eq!(g.myth_decay_per_tick, 0.9959050654845132);
-        assert_eq!(g.scar_decay_per_tick, 0.9930560938647486);
+        assert_eq!(g.myth_decay_per_tick, 0.9954972432926025);
+        assert_eq!(g.scar_decay_per_tick, 0.99283193035378);
         assert_ne!(
             g.param_spread,
             default_param_spread(),
@@ -950,7 +956,7 @@ mod genome_tests {
     /// Mặc định của sink là genome thắng cuộc của search Task 9b, không phải trọng tâm
     /// cửa sổ đo ở Task 4 nữa (Task 4 chỉ cấp CẬN cho search, không cấp giá trị mặc định).
     ///
-    /// `(0.030719800418673737, 2.3390024979827944)` — hạng 1/1000 trial, xem
+    /// `(0.030719800418673737, 2.3390024979827944)` — hạng 1/1000 trial (fix round 1), xem
     /// docs/superpowers/specs/2026-08-06-genome-calibration-results.md.
     #[test]
     fn test_entropy_sink_defaults_to_the_calibrated_genome() {

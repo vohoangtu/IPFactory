@@ -233,30 +233,48 @@ impl Default for ObjectiveWeights {
             phase_entropy: 1.5,
             uniformity_penalty: 2.0,
             // ĐO mà ra, không đặt tay. Giá trị cũ 20.0 là con số plan-author viết theo trực
-            // giác "~1 sự kiện mỗi 50 tick" và chưa từng được đối chiếu với thứ hệ thống
-            // thật sự sinh ra. Task 9b Bước 1 chấm 2000 genome (2 search seed độc lập ×
-            // 1000 trial, 8 zone × 2000 tick × 3 world seed mỗi trial) và đo dải
-            // `event_density` khả dĩ là [31.0, 3881.0], trung vị 474.2 — **0/2000 trial rơi
-            // xuống dưới 20.0**. Nghĩa là "phạt hai đầu" quanh 20.0 trên thực tế là phạt
-            // MỘT đầu: nó đơn điệu giảm trên toàn miền khả dĩ, tức chỉ nói "càng ít sự kiện
-            // càng tốt". Đó cũng là số hạng LỚN NHẤT của J (biên độ 4.80 trên 1000 trial, so
+            // giác "~1 sự kiện mỗi 50 tick" và chưa từng đối chiếu với thứ hệ thống thật sự
+            // sinh ra. Task 9b Bước 1 chấm 2000 genome (2 search seed độc lập × 1000 trial,
+            // 8 zone × 2000 tick × 3 world seed mỗi trial) và đo dải `event_density` khả dĩ
+            // là [31.0, 3881.0], trung vị 474.2 — **0/2000 trial rơi xuống dưới 20.0**.
+            // Nghĩa là "phạt hai đầu" quanh 20.0 trên thực tế là phạt MỘT đầu: nó đơn điệu
+            // giảm trên toàn miền khả dĩ. Đó cũng là số hạng LỚN NHẤT của J (biên độ 4.80 so
             // với diversity 1.24, phase 0.87, temporal 2.20-nhưng-bão-hoà), nên gradient sai
-            // đó át phần còn lại — nghịch đảo của lỗi Task 7 (ở đó số hạng quá NHỎ để nghe thấy).
+            // đó át phần còn lại — nghịch đảo của lỗi Task 7 (ở đó số hạng quá NHỎ để nghe
+            // thấy). Số liệu trên được ĐO LẠI ở fix round 1 sau khi cận `scar_decay`/
+            // `myth_decay` đổi, và không xê dịch một chữ số nào — xem ghi chú ở cuối.
             //
-            // 313.0 = trung bình NHÂN của phân bố đo được (2000 mẫu gộp). Kiểm chéo độc lập:
-            // tổng ba số hạng KHÔNG-density của J (diversity + temporal + phase) đạt đỉnh
-            // 3.509 tại bin ed_geo = 361 — trong vòng 15% của 313. Hai cách tính khác nhau,
-            // một thuần phân bố một thuần nội tại hàm mục tiêu, cùng chỉ vào dải 300–360.
+            // 361.0 = đỉnh của TỔNG BA SỐ HẠNG KHÔNG-DENSITY của chính J
+            // (diversity + temporal + phase), đo trên 20 log-bin gộp 2000 mẫu: đạt 3.5093
+            // tại bin có trung bình nhân `ed_geo = 361.2`, so với 1.11 ở bin thấp nhất và
+            // ~3.30 trên cả đuôi trên. Đây là lập luận CHỊU LỰC, và nó nội tại hàm mục tiêu:
+            // nó nói "thế giới đáng kể chuyện nhất, theo đúng định nghĩa của ba số hạng kia,
+            // nằm ở đây" — không phụ thuộc vào việc sampler rút ra hình dạng gì.
             //
-            // GIỮ ĐỐI XỨNG có chủ ý. Dữ liệu cho thấy phía DƯỚI target đã bị các số hạng khác
-            // phạt sẵn (tổng không-density rơi 3.51 → 1.11 khi ed đi từ 361 xuống 35, chủ yếu
-            // qua `temporal_variance`), còn phía TRÊN thì KHÔNG số hạng nào khác phạt (tổng đó
-            // phẳng ~3.3 tới tận ed = 2932). Bất đối xứng hoá số hạng này sẽ đếm hai lần phía
-            // dưới; sự bất đối xứng cần thiết đã do các số hạng khác cung cấp.
+            // Kiểm chéo (yếu hơn, ghi lại để minh bạch): trung bình nhân của phân bố đo được
+            // là 313.35, trung vị là 474.2. Cả ba đều rơi trên cùng một cao nguyên. Lưu ý
+            // trung bình nhân là lập luận YẾU: `-|ln(·)|` là chuẩn L1 trong không gian log,
+            // mà tâm tối ưu của L1 là TRUNG VỊ chứ không phải trung bình; và phân bố này
+            // lưỡng đỉnh rõ (p25 = 54 so với trung vị 447), nên không thống kê tâm nào thật
+            // sự có ý nghĩa một mình.
+            //
+            // ĐO ĐỘ NHẠY, vì ba con số trên lệch nhau tới 51%: chạy lại nguyên vòng search
+            // 1000 trial ở cả 313.0, 361.0 và 474.0 cho **cùng một genome thắng**, giống
+            // nhau tới từng chữ số của cả 10 chiều. Lựa chọn tâm trong cao nguyên này không
+            // đổi kết quả; chỉ đổi thang của J (winner J = 3.714 / 3.856 / 4.128).
+            //
+            // GIỮ ĐỐI XỨNG có chủ ý. Dữ liệu cho thấy phía DƯỚI target đã bị các số hạng
+            // khác phạt sẵn (tổng không-density rơi 3.51 → 1.11 khi ed đi từ 361 xuống 35,
+            // chủ yếu qua `temporal_variance`), còn phía TRÊN thì KHÔNG số hạng nào khác
+            // phạt (tổng đó phẳng ~3.3 tới tận ed = 2932). Bất đối xứng hoá số hạng này sẽ
+            // đếm hai lần phía dưới; sự bất đối xứng cần thiết đã do các số hạng khác cấp.
             //
             // Cảnh báo: hằng này là tính chất của KHÔNG GIAN SEARCH đo được ở `bin/calibrate`,
-            // không phải hằng số vật lý. Đổi cận trong `sample_genome` thì phải đo lại.
-            target_event_density: 313.0,
+            // không phải hằng số vật lý. Đổi cận trong `sample_genome` thì phải đo lại. Fix
+            // round 1 ĐÃ đo lại sau khi đổi cận hai chiều tiêu tán: phân bố `event_density`
+            // ra giống hệt tới từng bit trên cả 1000 trial (hai chiều đó đổi `zone_diversity`
+            // và do đó J, nhưng KHÔNG đổi `event_density` ở bất kỳ trial nào).
+            target_event_density: 361.0,
         }
     }
 }

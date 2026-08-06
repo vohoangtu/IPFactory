@@ -53,27 +53,21 @@ const B_SINK: (f64, f64) = (0.005, 0.031);
 const B_COUPLING: (f64, f64) = (0.0, 20.0);
 
 const B_SPREAD: (f64, f64) = (0.0, 1.0);
-const B_MYTH_DECAY: (f64, f64) = (0.98, 0.9995);
-
-/// Cận DƯỚI của `scar_decay_per_tick` là một BẤT BIẾN CỦA ENGINE, không phải con số tròn.
+/// Hai dải tiêu tán KHÔNG có cận tự do — chúng là CỬA SỔ KHẢ THI của các bất biến engine,
+/// định nghĩa ở `scar_ledger.rs` ngay cạnh những test suy ra chúng. Xem
+/// `scar_ledger::{SCAR_DECAY_MIN, SCAR_DECAY_MAX, MYTH_DECAY_MAX}` để biết đạo hàm đầy đủ
+/// của TỪNG ĐẦU, kèm số đo lưới xác nhận.
 ///
-/// `scar_ledger::tests::test_strong_scars_outlive_weak_ones` khẳng định một scar cường độ
-/// 1.0 phải còn > 0.1 sau 299 tick tiêu tán thuần (sổ chỉ có 2 scar nên không có lượt khải
-/// lộ nào chen vào; xem `REVELATION_THRESHOLD = 64`). Điều kiện đó là
-/// `d^299 > 0.1`, tức `d > 0.1^(1/299) = 0.992328623…`. Đó là phát biểu thiết kế về hệ
-/// trí nhớ — thảm hoạ phải còn trong ký ức sống ít nhất ~300 tick — có trước task này.
-///
-/// Cận cũ `0.98` nằm DƯỚI ngưỡng đó, nên **63,2% dải lấy mẫu sinh ra genome phá vỡ một
-/// test engine đang xanh**. Đo được ở Task 9b: genome hạng 1 của vòng search không ràng
-/// buộc (`scar_decay = 0.98017`) làm chính test ấy ĐỎ. Search không được phép đề cử điểm
-/// nằm ngoài miền khả thi — cùng nguyên tắc với bất biến ổn định Euler và hình nêm λ/κ ở
-/// trên, chỉ khác là bất biến này bị bỏ sót ở Task 8.
-///
-/// `0.9930` = ngưỡng `0.9923286` cộng biên an toàn, đủ để một scar 1.0 còn 0.1226 ở tick
-/// 299 (thay vì 0.1000 sát ngưỡng) và vẫn còn > 0.02 — tức không bị `SCAR_MIN_INTENSITY`
-/// cắt — tới tick 557.
-const SCAR_DECAY_ENGINE_FLOOR: f64 = 0.9930;
-const B_SCAR_DECAY: (f64, f64) = (SCAR_DECAY_ENGINE_FLOOR, 0.9995);
+/// Search không được đề cử điểm ngoài miền khả thi — cùng nguyên tắc với bất biến ổn định
+/// Euler và hình nêm λ/κ ở trên. Task 8 bỏ sót cả hai bất biến này; Task 9b fix round 0 vá
+/// được ĐÚNG MỘT VẾ của một trong hai (cận dưới của scar) và vô tình làm vế còn lại tệ đi
+/// — cận trên 0.9995 để 39,4% dải vi phạm `scars.len() == 1`, so với 13,1% của cận cũ.
+/// Fix round 1 suy ra cả bốn đầu từ chính các assertion.
+const B_MYTH_DECAY: (f64, f64) = (0.98, worldos_core::scar_ledger::MYTH_DECAY_MAX);
+const B_SCAR_DECAY: (f64, f64) = (
+    worldos_core::scar_ledger::SCAR_DECAY_MIN,
+    worldos_core::scar_ledger::SCAR_DECAY_MAX,
+);
 
 const PSI_MAX: f64 = 2.5;
 
@@ -392,32 +386,63 @@ mod tests {
                 g.entropy_order_coupling
             );
             assert!((0.0..=1.0).contains(&g.param_spread), "spread {}", g.param_spread);
-            assert!((0.98..=0.9995).contains(&g.myth_decay_per_tick), "myth {}", g.myth_decay_per_tick);
-            // Literal, not `B_SCAR_DECAY.0` — an independent guard that fails if the
-            // constant drifts back below the engine invariant. See the test below.
-            assert!((0.993..=0.9995).contains(&g.scar_decay_per_tick), "scar {}", g.scar_decay_per_tick);
+            // Literals, not `B_*` — independent guards that fail if a constant drifts
+            // outside the invariant windows. The windows themselves are checked by
+            // `test_sampled_decay_rates_respect_every_ledger_invariant` below, which
+            // reconstructs the conditions instead of comparing to any constant.
+            assert!((0.98..=0.9990).contains(&g.myth_decay_per_tick), "myth {}", g.myth_decay_per_tick);
+            assert!((0.9928..=0.9965).contains(&g.scar_decay_per_tick), "scar {}", g.scar_decay_per_tick);
         }
     }
 
-    /// Bất biến TRÍ NHỚ: mọi genome lấy mẫu phải giữ được
-    /// `scar_ledger::tests::test_strong_scars_outlive_weak_ones` xanh.
+    /// Bất biến SỔ SCAR/HUYỀN THOẠI: mọi genome lấy mẫu phải giữ MỌI assertion của
+    /// `scar_ledger`'s ba test tiêu tán xanh — không phải chỉ cái đầu tiên cắn mình.
     ///
-    /// Điều kiện tái dựng ĐỘC LẬP ở đây từ chính phát biểu của test kia (scar 1.0, 299 lượt
-    /// tiêu tán, phải còn > 0.1) chứ không đọc `SCAR_DECAY_ENGINE_FLOOR` — nếu hằng đó bị
-    /// hạ xuống thì test này đỏ, đúng như mong muốn. Trước Task 9b cận dưới là 0.98 và
-    /// 63,2% dải lấy mẫu phá vỡ bất biến này mà không test nào bắt.
+    /// Fix round 0 của Task 9b chỉ mã hoá vế `intensity > 0.1` và vì thế bỏ lọt vế
+    /// `scars.len() == 1`; cận trên khi ấy (0.9995) để **39,4%** dải lấy mẫu vi phạm vế bị
+    /// bỏ lọt — tệ hơn 13,1% của cận cũ (0.98, 0.9995) mà nó thay thế. Đó là lý do test này
+    /// giờ liệt kê TỪNG assertion một cách tường minh.
+    ///
+    /// Ba điều kiện dựng lại ĐỘC LẬP từ phát biểu của các test kia, KHÔNG đọc
+    /// `SCAR_DECAY_MIN`/`SCAR_DECAY_MAX`/`MYTH_DECAY_MAX` — nới hằng nào thì test này đỏ.
     #[test]
-    fn test_sampled_scar_decay_keeps_strong_scars_in_living_memory() {
+    fn test_sampled_decay_rates_respect_every_ledger_invariant() {
         for trial in 0..500u64 {
             let g = sample_genome(913, trial);
-            let remaining = g.scar_decay_per_tick.powi(299);
+
+            // test_strong_scars_outlive_weak_ones, vế 2: `assert!(intensity > 0.1)`.
+            // Scar 1.0, 299 lượt tiêu tán thuần (vòng `1..300`).
+            let strong_left = g.scar_decay_per_tick.powi(299);
             assert!(
-                remaining > 0.1,
-                "trial {}: scar_decay {} để scar cường độ 1.0 chỉ còn {} ở tick 299 (cần > 0.1) \
-                 — genome này làm scar_ledger::tests::test_strong_scars_outlive_weak_ones đỏ",
+                strong_left > 0.1,
+                "trial {}: scar_decay {} để scar 1.0 chỉ còn {} ở tick 299 (cần > 0.1)",
                 trial,
                 g.scar_decay_per_tick,
-                remaining
+                strong_left
+            );
+
+            // test_strong_scars_outlive_weak_ones, vế 1: `assert_eq!(scars.len(), 1)`.
+            // Scar yếu 0.05 phải bị SCAR_MIN_INTENSITY (0.02) cắt trong cùng 299 lượt,
+            // nếu không sổ còn 2 mục. ĐÂY LÀ VẾ FIX ROUND 0 BỎ SÓT.
+            let weak_left = 0.05 * g.scar_decay_per_tick.powi(299);
+            assert!(
+                weak_left < 0.02,
+                "trial {}: scar_decay {} để scar yếu 0.05 còn {} ở tick 299 (cần < 0.02) \
+                 — sổ còn 2 mục và assert_eq!(len, 1) đỏ",
+                trial,
+                g.scar_decay_per_tick,
+                weak_left
+            );
+
+            // test_myth_belief_fades_without_new_revelations: myth 1.0, 999 tick không
+            // khải lộ, phải < 0.5.
+            let myth_left = g.myth_decay_per_tick.powi(999);
+            assert!(
+                myth_left < 0.5,
+                "trial {}: myth_decay {} để myth 1.0 còn {} ở tick 999 (cần < 0.5)",
+                trial,
+                g.myth_decay_per_tick,
+                myth_left
             );
         }
     }

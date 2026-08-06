@@ -31,6 +31,61 @@ pub const SCAR_DECAY_PER_TICK: Fix = 0.995;
 /// Dưới ngưỡng này thì scar bị quên hẳn.
 pub const SCAR_MIN_INTENSITY: Fix = 0.02;
 
+// ---------------------------------------------------------------------------------------
+// Cửa sổ khả thi của hai hệ số tiêu tán, SUY RA TỪ CHÍNH CÁC TEST BẤT BIẾN Ở DƯỚI.
+//
+// Đặt ở đây chứ không ở `bin/calibrate.rs`: đây là bất biến của ENGINE (module này định
+// nghĩa vòng đời scar/myth), không phải tham số của vòng search. `bin/calibrate.rs` tham
+// chiếu vào đây; test guard bên đó dựng lại ĐIỀU KIỆN một cách độc lập chứ không đọc hằng,
+// để hạ hằng xuống là test đỏ.
+//
+// Bài học Task 9b fix round 1: vòng trước chỉ suy ra MỘT vế của `test_strong_scars_
+// outlive_weak_ones` (vế `intensity > 0.1`) rồi đặt cận dưới theo nó — và vô tình làm vế
+// kia (`scars.len() == 1`) TỆ ĐI, vì cận trên 0.9995 nằm ngoài cửa sổ. Cửa sổ phải suy ra
+// từ MỌI assertion mà bất biến khẳng định, không phải từ assertion đầu tiên cắn mình.
+// ---------------------------------------------------------------------------------------
+
+/// Cận DƯỚI của `scar_decay_per_tick`, từ vế `intensity > 0.1` của
+/// `tests::test_strong_scars_outlive_weak_ones`.
+///
+/// Test chạy 299 lượt tiêu tán thuần (vòng `1..300`, sổ chỉ có 2 scar nên không lượt khải
+/// lộ nào chen vào — xem `REVELATION_THRESHOLD = 64`) trên một scar cường độ 1.0, và đòi
+/// nó còn > 0.1. Điều kiện: `d^299 > 0.1` ⇔ `d > 0.1^(1/299) = 0.992328623`.
+///
+/// `0.9928` = ngưỡng đó cộng biên; ở đó scar 1.0 còn **0.115250** so với ngưỡng 0.1,
+/// tức dư **15,2%**. ĐO ĐƯỢC, không suy: quét lưới bước 0.0005 thấy 0.99200 hỏng
+/// (intensity 0.090571) và 0.99250 đạt (0.105299) — ngưỡng giải tích nằm đúng giữa.
+pub const SCAR_DECAY_MIN: Fix = 0.9928;
+
+/// Cận TRÊN của `scar_decay_per_tick`, từ vế `scars.len() == 1` của cùng test đó.
+///
+/// Scar YẾU (cường độ 0.05) phải tiêu tán hết — tức tụt xuống dưới `SCAR_MIN_INTENSITY`
+/// trong 299 lượt — nếu không sổ còn 2 mục và `assert_eq!(len, 1)` đỏ. Điều kiện:
+/// `0.05·d^299 < 0.02` ⇔ `d^299 < 0.4` ⇔ `d < 0.4^(1/299) = 0.996940173`.
+///
+/// `0.9965` = ngưỡng đó trừ biên; ở đó scar yếu còn **0.017527** so với ngưỡng cắt 0.02,
+/// tức thấp hơn **12,4%**. ĐO ĐƯỢC: 0.99650 đạt (n = 1), 0.99700 hỏng (n = 2).
+///
+/// Đây chính là vế mà fix round 0 bỏ sót: cận trên cũ 0.9995 để **39,4%** dải lấy mẫu vi
+/// phạm vế này — TỆ HƠN 13,1% của cận cũ (0.98, 0.9995) mà nó thay thế.
+pub const SCAR_DECAY_MAX: Fix = 0.9965;
+
+/// Cận TRÊN của `myth_decay_per_tick`, từ `tests::test_myth_belief_fades_without_new_revelations`.
+///
+/// Test đặt `myth_belief = 1.0`, chạy 999 tick KHÔNG có scar nào (nên không khải lộ nào
+/// nuôi lại), và đòi kết quả < 0.5. Điều kiện: `d^999 < 0.5` ⇔
+/// `d < 0.5^(1/999) = 0.999306400`.
+///
+/// `0.9990` = ngưỡng đó trừ biên; ở đó myth còn **0.368063** so với ngưỡng 0.5, tức thấp
+/// hơn **26,4%**. ĐO ĐƯỢC: 0.99900 đạt (0.368063), 0.99950 hỏng (0.606758).
+///
+/// Không có cận DƯỚI: quét toàn dải `[0.98, 0.9995]` thấy
+/// `test_repeated_revelations_sustain_myth` (vế `m > 0.2`) đạt ở mọi điểm — khải lộ liên
+/// tục bơm myth lên đủ nhanh để bù mọi tốc độ phai trong dải đó. Quét chéo 9×9 trên hộp
+/// `scar ∈ [0.9925, 0.9973] × myth ∈ [0.980, 0.9992]` xác nhận test ghép đôi ấy KHÔNG
+/// thêm ràng buộc nào ngoài hai cận scar ở trên.
+pub const MYTH_DECAY_MAX: Fix = 0.9990;
+
 /// Số scar khiến sổ "đầy" và kích hoạt một lượt khải lộ.
 pub const REVELATION_THRESHOLD: usize = 64;
 
@@ -165,6 +220,52 @@ mod tests {
             tick_scar_ledger(&mut s, 42, &KernelGenome::default());
         }
         assert!(s.scars.is_empty(), "scar yếu vẫn còn: {:?}", s.scars.len());
+    }
+
+    /// `KernelGenome::default()` phải nằm TRONG cả hai cửa sổ khả thi.
+    ///
+    /// Guard này tồn tại vì Task 9b đã suýt adopt một genome
+    /// (`scar_decay_per_tick = 0.98017`) làm `test_strong_scars_outlive_weak_ones` đỏ, và
+    /// thứ duy nhất bắt được là chạy nguyên bộ test — không có test nào NÓI RA ràng buộc.
+    /// Nó cũng canh đúng thứ mà cận search KHÔNG canh được: bất kỳ đường nào đặt genome
+    /// mặc định (adopt bằng tay, mutate, import) chứ không chỉ đường lấy mẫu của
+    /// `bin/calibrate`.
+    ///
+    /// Điều kiện dựng lại ĐỘC LẬP từ phát biểu của các test kia, không đọc `SCAR_DECAY_MIN`
+    /// / `SCAR_DECAY_MAX` / `MYTH_DECAY_MAX` — nếu ba hằng đó bị nới ra ngoài cửa sổ thật
+    /// thì test này vẫn đỏ.
+    #[test]
+    fn test_default_genome_lies_inside_the_decay_invariant_windows() {
+        let g = KernelGenome::default();
+
+        // test_strong_scars_outlive_weak_ones, vế `intensity > 0.1`.
+        let strong_left = g.scar_decay_per_tick.powi(299);
+        assert!(
+            strong_left > 0.1,
+            "scar_decay {} để scar 1.0 chỉ còn {} ở tick 299 (cần > 0.1)",
+            g.scar_decay_per_tick,
+            strong_left
+        );
+
+        // test_strong_scars_outlive_weak_ones, vế `scars.len() == 1`: scar yếu 0.05 phải
+        // bị `SCAR_MIN_INTENSITY` cắt trong cùng 299 lượt.
+        let weak_left = 0.05 * g.scar_decay_per_tick.powi(299);
+        assert!(
+            weak_left < SCAR_MIN_INTENSITY,
+            "scar_decay {} để scar yếu 0.05 còn {} ở tick 299 (cần < {}) — sổ còn 2 mục",
+            g.scar_decay_per_tick,
+            weak_left,
+            SCAR_MIN_INTENSITY
+        );
+
+        // test_myth_belief_fades_without_new_revelations.
+        let myth_left = g.myth_decay_per_tick.powi(999);
+        assert!(
+            myth_left < 0.5,
+            "myth_decay {} để myth 1.0 còn {} ở tick 999 (cần < 0.5)",
+            g.myth_decay_per_tick,
+            myth_left
+        );
     }
 
     /// Scar mạnh phải sống lâu hơn scar yếu.

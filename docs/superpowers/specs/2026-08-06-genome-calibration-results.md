@@ -601,3 +601,165 @@ ignored tests are the same two as before.
 $ php artisan test --filter=GenomeDefaultParityTest
 Tests: 3 passed (33 assertions)
 ```
+
+---
+
+## Round 2, fix round 1 — invariant windows derived from *every* assertion
+
+Round 2 above shipped a defect of exactly the kind it was created to fix. It is corrected
+here, and the numbers it produced are re-measured rather than assumed.
+
+### The defect: half an invariant
+
+`scar_ledger::tests::test_strong_scars_outlive_weak_ones` makes **two** assertions. Round 2
+derived only the second:
+
+| assertion | condition | bound |
+|---|---|---|
+| `assert!(scars[0].intensity > 0.1)` | `1.0·d^299 > 0.1` | `d > 0.1^(1/299) = 0.992329` |
+| `assert_eq!(scars.len(), 1)` — the weak 0.05 scar must fall under `SCAR_MIN_INTENSITY` | `0.05·d^299 < 0.02` ⟺ `d^299 < 0.4` | `d < 0.4^(1/299) = 0.996940` |
+
+The feasible window is **`(0.992329, 0.996940)`** — bounded on *both* sides. Round 2 shipped
+`B_SCAR_DECAY = (0.9930, 0.9995)`, which leaves **39.4%** of the sampled range violating the
+assertion it missed — **worse than the 13.1%** the old `(0.98, 0.9995)` bound violated on that
+same condition. Nothing was red only because the adopted genome happened to land inside.
+
+`B_MYTH_DECAY` had the same shape and the same escape:
+`test_myth_belief_fades_without_new_revelations` runs 999 decay ticks with no revelations and
+requires `< 0.5`, i.e. `d < 0.5^(1/999) = 0.999306` — and the bound topped out at 0.9995.
+
+### Windows verified by measurement, not only algebra
+
+A throwaway scan (`tests/zz_tmp_invariant_scan.rs`, deleted after use) swept both dimensions on
+a 0.0005 grid, running the real fixtures:
+
+```
+scar_decay:  0.99200 → FAIL (intensity 0.090571)   0.99250 → pass (0.105299)
+             0.99650 → pass (n = 1)                0.99700 → FAIL (n = 2)
+myth_decay:  0.99900 → pass (m = 0.368063)         0.99950 → FAIL (m = 0.606758)
+```
+
+The grid brackets both analytic endpoints exactly. A 9×9 joint sweep confirmed
+`test_repeated_revelations_sustain_myth` adds no further constraint, and that `myth_decay` has
+no lower bound within `[0.98, 0.9995]`.
+
+### Bounds now, with their margins stated in outcome space
+
+Rule: each bound is inset so the **asserted quantity** keeps ≥ 10% headroom against its own
+threshold.
+
+| constant | value | asserted quantity at that bound | threshold | headroom |
+|---|---|---|---|---|
+| `SCAR_DECAY_MIN` | 0.9928 | strong scar = 0.115250 | > 0.1 | +15.2% |
+| `SCAR_DECAY_MAX` | 0.9965 | weak scar = 0.017527 | < 0.02 | −12.4% |
+| `MYTH_DECAY_MAX` | 0.9990 | myth = 0.368063 | < 0.5 | −26.4% |
+
+They now live in **`scar_ledger.rs`**, next to the tests that imply them, not in
+`bin/calibrate.rs` — they are engine invariants, and `bin/calibrate.rs` references them.
+`GrpcRequestBuilder`-style drift is prevented by guards that reconstruct each condition
+independently rather than comparing against the constants.
+
+### The re-probe: process failure real, numbers unmoved
+
+Round 2 changed a search bound without re-measuring, contradicting its own recorded warning.
+Both probes were re-run on the corrected space (2 × 1000 trials).
+
+| quantity | round 2 | fix round 1 |
+|---|---|---|
+| `event_density` min / max | 31.0 / 3881.0 | **31.0 / 3881.0** |
+| trials below 20.0 | 0 / 2000 | **0 / 2000** |
+| geometric mean | 313.4 | **313.35** |
+| non-density peak | `ed_geo = 361` | **`ed_geo = 361.2`, nonJ = 3.5093** |
+| het_pass ceiling (seed A / B) | 4 / 5 | **4 / 5** |
+| genomes at ≥ 8/10 | 0 | **0** |
+| `org_gap > 0.05` (seed A / B) | 40 / 23 per 1000 | **40 / 23 per 1000** |
+
+Column-by-column over the 1000 paired rows of seed A:
+
+```
+event_density   differ in    0/1000 rows
+het_pass        differ in    0/1000 rows
+het_var         differ in    0/1000 rows
+org_gap         differ in    0/1000 rows
+zone_diversity  differ in  677/1000 rows
+j               differ in  986/1000 rows
+```
+
+So `scar_decay`/`myth_decay` move `zone_diversity` (via `myth_belief`, one of its four fields)
+and therefore `J`, but are **dynamically decoupled** from event density and from both
+quarantined metrics on these fixtures. The re-measure was necessary — and it exonerated every
+distribution-derived number, which is why the test literals `[31.0, 3881.0]` and the `#[ignore]`
+ceilings are unchanged. They are now re-verified rather than assumed.
+
+### `target_event_density`: 313.0 → 361.0, and a sensitivity measurement
+
+The load-bearing argument is the peak of `J`'s own non-density terms at `ed_geo = 361.2`, which
+is internal to the objective. The geometric mean (313.35) is the **weaker** argument and is now
+presented as a cross-check only: `-|ln(·)|` is L1 in log-space, whose optimal centre is the
+**median** (474.2), and the distribution is strongly bimodal (p25 = 54 vs median = 447), so no
+single centre statistic is meaningful alone.
+
+Because those three candidates span 51%, the search was re-run at all three:
+
+| target | winner `J` | winning genome |
+|---|---|---|
+| 313.0 | 3.714098 | identical in all 10 dimensions |
+| **361.0** | **3.856349** | identical |
+| 474.0 | 4.128019 | identical |
+
+**The anchor choice does not change the outcome** — only `J`'s scale. 361.0 was adopted because
+it is the argument that actually carries the conclusion.
+
+### Adopted genome
+
+Same trial as round 2; only the two dimensions whose bounds changed differ.
+
+```json
+{"diffusion_rate":0.007502435500062972,"entropy_coefficient":1.8127075739240304,"mutation_rate":0.02934905167352998,"attractor_gravity":1.5659595174906036,"complexity_bonus":1.2935979652903693,"entropy_sink_rate":0.030719800418673737,"entropy_order_coupling":2.3390024979827944,"param_spread":0.8649165706270756,"myth_decay_per_tick":0.9954972432926025,"scar_decay_per_tick":0.99283193035378}
+```
+
+| | round 2 | fix round 1 |
+|---|---|---|
+| `myth_decay_per_tick` | 0.9959050654845132 | 0.9954972432926025 |
+| `scar_decay_per_tick` | 0.9930560938647486 | 0.99283193035378 |
+| other 8 dimensions | — | unchanged |
+
+`J = 3.856349` versus the Task 9 genome at **`J = 0.700462`** under the same final objective
+(+450.5%). Still not comparable to Task 9's own `+41.6%`.
+
+### The production path was worse than the search path
+
+`KernelMutationService::mutate()` scales each dimension by a factor in `[0.8, 1.2]` and clamped
+only to `[0.001, 5.0]`. Measured: a fork produced `scar_decay_per_tick = 0.86674` — a violation
+far outside anything the search ever proposed. The search was guarded in round 2; the
+*production* path was not, and no test named the constraint. Both are guarded now
+(`KernelMutationService::{SCAR_DECAY_MIN, SCAR_DECAY_MAX, MYTH_DECAY_MIN, MYTH_DECAY_MAX}`),
+with `GenomeDefaultParityTest::test_mutate_never_escapes_the_decay_invariant_windows`
+reconstructing the conditions independently.
+
+### Quarantined tests — unchanged, re-verified
+
+| test | round 2 | fix round 1 | threshold |
+|---|---|---|---|
+| `test_zone_entropy_stays_heterogeneous_across_seeds` | 3/10 | **3/10** | ≥ 8/10 |
+| `test_equilibrium_depends_on_organisation` | 0.000537 | **0.000537** | > 0.05 |
+
+Identical to the digit, as the 0/1000 column diff predicts. Both remain `#[ignore]`d; no
+threshold touched. The rank-4 tension persists: rank 4 (`J = 3.527607`, now **−8.5%**) still
+clears `org_gap = 0.05115` and still turns that test green.
+
+### Golden master
+
+Moved once more, because the adopted genome changed in two dimensions.
+
+| | hash |
+|---|---|
+| round 2 | `18441526644796869125` |
+| **fix round 1** | **`3536483372854442860`** |
+
+### Suite
+
+```
+cargo test --workspace     177 passed / 0 failed / 2 ignored     (round 2: 176 / 0 / 2)
+php artisan test --filter=GenomeDefaultParityTest    5 passed (111 assertions)   (was 3)
+```

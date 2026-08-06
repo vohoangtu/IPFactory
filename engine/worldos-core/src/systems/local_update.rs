@@ -355,8 +355,8 @@ mod tests {
                 KHÁC với `heterogeneity::test_zone_entropy_stays_heterogeneous_across_seeds`, \
                 tiêu chí này VỚI TỚI ĐƯỢC bằng genome: Task 9b Bước 1 đo đúng fixture này \
                 trên 1000 genome lấy mẫu và thấy 40/1000 (4,0%) vượt 0.05, cao nhất 0.13823. \
-                Cụ thể hơn, genome HẠNG 4 của chính vòng search đã chốt (J = 3.477500 so với \
-                3.713221 của genome được chọn, tức thấp hơn 6,3%) cho gap = 0.05115 và làm \
+                Cụ thể hơn, genome HẠNG 4 của chính vòng search đã chốt (J = 3.527607 so với \
+                3.856349 của genome được chọn, tức thấp hơn 8,5%) cho gap = 0.05115 và làm \
                 test này XANH — đã chạy thật để xác nhận, không phải suy luận. \
                 \
                 Vì sao vẫn chọn hạng 1: đổi sang hạng 4 là chọn genome theo một tiêu chí \
@@ -368,7 +368,12 @@ mod tests {
                 đổi động lực học kế tiếp. Muốn tách thật ở trạng thái dừng thì phải đụng vào \
                 động lực học của chính `structured_mass` (extraction_rate/decay). \
                 NGƯỠNG 0.05 GIỮ NGUYÊN. Quyết định chọn hạng 1 hay hạng 4 thuộc về chủ dự án \
-                — xem task-9b-report.md, mục 'Sự căng thẳng hạng 1 / hạng 4'."]
+                — xem task-9b-report.md, mục 'Sự căng thẳng hạng 1 / hạng 4'. \
+                \
+                ĐO LẠI ở fix round 1 sau khi cận `scar_decay`/`myth_decay` đổi: mọi con số \
+                trên giữ nguyên tới từng chữ số (gap 0.000537, 40/1000, hạng 4 = 0.05115). \
+                Hai chiều tiêu tán đó đổi `zone_diversity` và do đó J, nhưng KHÔNG đổi \
+                `org_gap` ở bất kỳ trial nào trong 1000 — đo được 0/1000 hàng khác nhau."]
     #[test]
     fn test_equilibrium_depends_on_organisation() {
         let ordered = run_ticks(80.0, 2000);

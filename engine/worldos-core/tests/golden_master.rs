@@ -133,10 +133,27 @@ fn test_golden_master_hash_is_pinned() {
     // `scar_ledger::tests::test_strong_scars_outlive_weak_ones` đã khẳng định (cần
     // `d^299 > 0.1`, tức `d > 0.99233`); cận dưới giờ là 0.9930.
     // `KernelGenome::default()` đổi cả 10 chiều sang genome hạng 1/1000 trial dưới hàm mục
-    // tiêu đã sửa (J = 3.713221 so với 0.842714 của genome Task 9 chấm bằng CÙNG hàm đó).
-    // Mặc định genome thay đổi ⇒ fixture này (không mang genome tường minh, nên rơi về
-    // `unwrap_or_default()` ở local_update/diffusion/cascade) đổi động lực học từ tick 0.
-    const EXPECTED_HASH: u64 = 18441526644796869125;
+    // tiêu đã sửa. Mặc định genome thay đổi ⇒ fixture này (không mang genome tường minh,
+    // nên rơi về `unwrap_or_default()` ở local_update/diffusion/cascade) đổi động lực học
+    // từ tick 0.
+    //
+    // Re-baseline P2 Task 9b FIX ROUND 1 — lần thứ hai và cuối cùng trong task này. Hai
+    // nguyên nhân, cả hai bắt buộc:
+    // (1) Cửa sổ khả thi của `scar_decay_per_tick`/`myth_decay_per_tick` được suy lại từ
+    //     MỌI assertion của các test bất biến sổ scar, không phải chỉ vế đầu tiên cắn mình.
+    //     Round 0 chỉ suy `d > 0.1^(1/299) = 0.992329` (vế `intensity > 0.1`) và bỏ lọt
+    //     `d < 0.4^(1/299) = 0.996940` (vế `scars.len() == 1`), nên cận trên 0.9995 để
+    //     39,4% dải lấy mẫu vi phạm — TỆ HƠN 13,1% của cận cũ. Cận giờ là
+    //     `scar_ledger::{SCAR_DECAY_MIN, SCAR_DECAY_MAX, MYTH_DECAY_MAX}`.
+    // (2) `target_event_density` 313.0 → 361.0: lập luận chịu lực là đỉnh của tổng ba số
+    //     hạng không-density của J (3.5093 tại ed_geo = 361.2), không phải trung bình nhân.
+    //     Đo độ nhạy: search ở 313/361/474 cho CÙNG genome thắng, nên đổi này không đổi kết
+    //     quả — nhưng lý lẽ được ghi phải là lý lẽ thật sự chịu lực.
+    // Genome thắng vẫn là CÙNG một trial như round 0; chỉ hai chiều có cận đổi thì đổi giá
+    // trị (myth 0.9959050654845132 → 0.9954972432926025, scar 0.9930560938647486 →
+    // 0.99283193035378). Tám chiều còn lại giống hệt. J = 3.856349 so với 0.700462 của
+    // genome Task 9 chấm bằng CÙNG hàm mục tiêu cuối.
+    const EXPECTED_HASH: u64 = 3536483372854442860;
 
     let actual = hash_state(&state);
     assert_eq!(

@@ -71,7 +71,11 @@ fn ring_state() -> UniverseState {
             \
             Muốn đạt thì phải đụng vào chính ĐỘNG LỰC HỌC (cường độ khuếch tán so với \
             nguồn phân hoá, hoặc bước tổ chức), không phải vào genome hay vào J. \
-            NGƯỠNG 0.05 GIỮ NGUYÊN theo quyết định của chủ dự án."]
+            NGƯỠNG 0.05 GIỮ NGUYÊN theo quyết định của chủ dự án. \
+            \
+            ĐO LẠI ở fix round 1 sau khi cận `scar_decay`/`myth_decay` đổi: trần 4/10 và \
+            5/10, và cả 10 con số variance ở trên, giữ nguyên tới từng chữ số — hai chiều \
+            tiêu tán đó không đổi `het_pass`/`het_var` ở bất kỳ trial nào trong 1000."]
 #[test]
 fn test_zone_entropy_stays_heterogeneous_across_seeds() {
     let mut passed = 0;
