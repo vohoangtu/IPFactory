@@ -4,7 +4,7 @@
 //! toàn hiệu chuẩn theo **phân bố câu chuyện mong muốn** được. Module này định lượng
 //! "câu chuyện tốt" để vòng search ở `bin/calibrate.rs` có thứ để tối ưu.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use crate::cascade::{tick_with_cascade, SimEvent};
 use crate::types::{CivilizationPhase, UniverseState, WorldConfig};
@@ -57,7 +57,11 @@ fn phase_shannon_entropy(state: &UniverseState) -> f64 {
     if state.zones.is_empty() {
         return 0.0;
     }
-    let mut counts: HashMap<CivilizationPhase, usize> = HashMap::new();
+    // BTreeMap, not HashMap: iteration order must be fixed by the key (CivilizationPhase's
+    // declared Ord), not by per-process hasher state. Two `measure()` calls with identical
+    // seeds otherwise fold `counts.values().sum()` over different orderings and can disagree
+    // in a low-order bit, which breaks the determinism this whole module promises.
+    let mut counts: BTreeMap<CivilizationPhase, usize> = BTreeMap::new();
     for z in &state.zones {
         *counts.entry(z.state.phase).or_insert(0) += 1;
     }
@@ -173,6 +177,9 @@ mod tests {
         assert_eq!(qa.zone_diversity, qb.zone_diversity);
         assert_eq!(qa.temporal_variance, qb.temporal_variance);
         assert_eq!(qa.event_density, qb.event_density);
+        // phase_entropy sums over a CivilizationPhase-keyed map; a HashMap here would let
+        // hasher-seeded iteration order flip a low-order bit between runs. BTreeMap fixes it.
+        assert_eq!(qa.phase_entropy, qb.phase_entropy);
     }
 
     #[test]
@@ -194,15 +201,42 @@ mod tests {
         assert_eq!(q.zone_diversity, 0.0);
     }
 
-    /// R1: một quỹ đạo đóng băng phải cho temporal_variance ~0, kể cả khi
-    /// zone_diversity cao. Dựng bằng cách không chạy tick nào.
+    /// Chạy đúng 1 tick nên mỗi chuỗi entropy theo zone chỉ có 1 phần tử — `variance` trả
+    /// về 0 qua nhánh bảo vệ `len() < 2`, bất kể công thức bên trong đúng hay sai. Test này
+    /// CHỈ bắt lỗi lấy mẫu kép (vd. ghi entropy cả trước lẫn sau vòng lặp `measure`, tạo
+    /// chuỗi dài 2 phần tử "giả"); nó KHÔNG kiểm chứng tuyên bố R1 (một quỹ đạo đóng băng
+    /// qua NHIỀU tick vẫn phải cho temporal_variance ~0) — đó là việc của
+    /// `test_evolving_trajectory_has_positive_temporal_variance` bên dưới, đo trên trục
+    /// đối lập: quỹ đạo THẬT SỰ tiến triển thì variance phải rõ ràng dương.
     #[test]
-    fn test_frozen_trajectory_has_zero_temporal_variance() {
+    fn test_single_tick_measurement_reports_zero_temporal_variance() {
         let (mut s, w) = ring(4, 9);
         let q = measure(&mut s, &w, 1);
         assert!(
             q.temporal_variance < 1e-12,
             "một tick duy nhất không thể có biến động thời gian: {}",
+            q.temporal_variance
+        );
+    }
+
+    /// R1, vế còn lại: một quỹ đạo THẬT SỰ tiến triển phải cho temporal_variance dương rõ
+    /// rệt — không có test này, `temporal_variance` bị hardcode về `0.0` vẫn xanh trên cả
+    /// năm test khác trong file này (xác nhận bằng bite-check: xem báo cáo fix-round).
+    ///
+    /// Sàn chọn từ ĐO ĐẠC, không đoán: quét temporal_variance qua seed {1,2,5,9,17,42} ×
+    /// kích thước ring {4,5,8} tại 2000 tick, cùng fixture `ring()` với các test khác ở
+    /// đây. Yếu nhất đo được: seed=9, n=5 → 1.83e-4 — cùng bậc với guard ring-world tương
+    /// đương ở `heterogeneity.rs` (`test_zones_are_not_frozen_at_their_equilibrium`), nơi
+    /// seed yếu nhất đo 1.57e-4 trên cùng sàn 1e-5. Chọn sàn 1e-5 để nhất quán với guard đó
+    /// và vẫn chừa biên ~18 lần so với trường hợp yếu nhất đo được ở đây.
+    #[test]
+    fn test_evolving_trajectory_has_positive_temporal_variance() {
+        const TEMPORAL_FLOOR: f64 = 1e-5;
+        let (mut s, w) = ring(5, 9);
+        let q = measure(&mut s, &w, 2000);
+        assert!(
+            q.temporal_variance > TEMPORAL_FLOOR,
+            "quỹ đạo 2000 tick phải có biến động entropy thời gian thật sự, đo được {:.3e}",
             q.temporal_variance
         );
     }
