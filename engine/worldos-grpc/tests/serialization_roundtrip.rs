@@ -23,6 +23,7 @@ fn advance_request_roundtrip() {
                 mutation_rate: 0.3,
                 attractor_gravity: 0.4,
                 complexity_bonus: 0.5,
+                ..Default::default()
             }),
         }),
     };

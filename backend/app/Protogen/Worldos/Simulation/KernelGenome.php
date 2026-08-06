@@ -33,6 +33,28 @@ class KernelGenome extends \Google\Protobuf\Internal\Message
      * Generated from protobuf field <code>double complexity_bonus = 5;</code>
      */
     protected $complexity_bonus = 0.0;
+    /**
+     * P2: năm chiều mới. Field number 6-10 là MỚI, không tái dùng số đã nghỉ hưu.
+     *
+     * Generated from protobuf field <code>double entropy_sink_rate = 6;</code>
+     */
+    protected $entropy_sink_rate = 0.0;
+    /**
+     * Generated from protobuf field <code>double entropy_order_coupling = 7;</code>
+     */
+    protected $entropy_order_coupling = 0.0;
+    /**
+     * Generated from protobuf field <code>double param_spread = 8;</code>
+     */
+    protected $param_spread = 0.0;
+    /**
+     * Generated from protobuf field <code>double myth_decay_per_tick = 9;</code>
+     */
+    protected $myth_decay_per_tick = 0.0;
+    /**
+     * Generated from protobuf field <code>double scar_decay_per_tick = 10;</code>
+     */
+    protected $scar_decay_per_tick = 0.0;
 
     /**
      * Constructor.
@@ -45,6 +67,12 @@ class KernelGenome extends \Google\Protobuf\Internal\Message
      *     @type float $mutation_rate
      *     @type float $attractor_gravity
      *     @type float $complexity_bonus
+     *     @type float $entropy_sink_rate
+     *           P2: năm chiều mới. Field number 6-10 là MỚI, không tái dùng số đã nghỉ hưu.
+     *     @type float $entropy_order_coupling
+     *     @type float $param_spread
+     *     @type float $myth_decay_per_tick
+     *     @type float $scar_decay_per_tick
      * }
      */
     public function __construct($data = NULL) {
@@ -158,6 +186,120 @@ class KernelGenome extends \Google\Protobuf\Internal\Message
     {
         GPBUtil::checkDouble($var);
         $this->complexity_bonus = $var;
+
+        return $this;
+    }
+
+    /**
+     * P2: năm chiều mới. Field number 6-10 là MỚI, không tái dùng số đã nghỉ hưu.
+     *
+     * Generated from protobuf field <code>double entropy_sink_rate = 6;</code>
+     * @return float
+     */
+    public function getEntropySinkRate()
+    {
+        return $this->entropy_sink_rate;
+    }
+
+    /**
+     * P2: năm chiều mới. Field number 6-10 là MỚI, không tái dùng số đã nghỉ hưu.
+     *
+     * Generated from protobuf field <code>double entropy_sink_rate = 6;</code>
+     * @param float $var
+     * @return $this
+     */
+    public function setEntropySinkRate($var)
+    {
+        GPBUtil::checkDouble($var);
+        $this->entropy_sink_rate = $var;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>double entropy_order_coupling = 7;</code>
+     * @return float
+     */
+    public function getEntropyOrderCoupling()
+    {
+        return $this->entropy_order_coupling;
+    }
+
+    /**
+     * Generated from protobuf field <code>double entropy_order_coupling = 7;</code>
+     * @param float $var
+     * @return $this
+     */
+    public function setEntropyOrderCoupling($var)
+    {
+        GPBUtil::checkDouble($var);
+        $this->entropy_order_coupling = $var;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>double param_spread = 8;</code>
+     * @return float
+     */
+    public function getParamSpread()
+    {
+        return $this->param_spread;
+    }
+
+    /**
+     * Generated from protobuf field <code>double param_spread = 8;</code>
+     * @param float $var
+     * @return $this
+     */
+    public function setParamSpread($var)
+    {
+        GPBUtil::checkDouble($var);
+        $this->param_spread = $var;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>double myth_decay_per_tick = 9;</code>
+     * @return float
+     */
+    public function getMythDecayPerTick()
+    {
+        return $this->myth_decay_per_tick;
+    }
+
+    /**
+     * Generated from protobuf field <code>double myth_decay_per_tick = 9;</code>
+     * @param float $var
+     * @return $this
+     */
+    public function setMythDecayPerTick($var)
+    {
+        GPBUtil::checkDouble($var);
+        $this->myth_decay_per_tick = $var;
+
+        return $this;
+    }
+
+    /**
+     * Generated from protobuf field <code>double scar_decay_per_tick = 10;</code>
+     * @return float
+     */
+    public function getScarDecayPerTick()
+    {
+        return $this->scar_decay_per_tick;
+    }
+
+    /**
+     * Generated from protobuf field <code>double scar_decay_per_tick = 10;</code>
+     * @param float $var
+     * @return $this
+     */
+    public function setScarDecayPerTick($var)
+    {
+        GPBUtil::checkDouble($var);
+        $this->scar_decay_per_tick = $var;
 
         return $this;
     }

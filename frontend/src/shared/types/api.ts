@@ -355,6 +355,26 @@ export interface MultiverseResonance {
   global_narrative_entropy: number;
 }
 
+// ── Genome ───────────────────────────────────
+
+/**
+ * Vector tham số của một vũ trụ. Phản chiếu KernelGenome trong
+ * engine/worldos-core/src/types.rs và message cùng tên trong simulation.proto.
+ * Năm chiều cuối thêm ở P2 (hiệu chuẩn genome).
+ */
+export interface KernelGenome {
+  diffusion_rate: number;
+  entropy_coefficient: number;
+  mutation_rate: number;
+  attractor_gravity: number;
+  complexity_bonus: number;
+  entropy_sink_rate: number;
+  entropy_order_coupling: number;
+  param_spread: number;
+  myth_decay_per_tick: number;
+  scar_decay_per_tick: number;
+}
+
 // ── Universe Dossier ─────────────────────────
 
 export interface UniverseMetrics {

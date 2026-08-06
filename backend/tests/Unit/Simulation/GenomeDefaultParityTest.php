@@ -27,6 +27,11 @@ final class GenomeDefaultParityTest extends TestCase
         'mutation_rate' => 0.05,
         'attractor_gravity' => 1.0,
         'complexity_bonus' => 1.0,
+        'entropy_sink_rate' => 0.0,
+        'entropy_order_coupling' => 0.0,
+        'param_spread' => 0.5,
+        'myth_decay_per_tick' => 0.995,
+        'scar_decay_per_tick' => 0.995,
     ];
 
     public function test_php_default_genome_matches_the_rust_kernel(): void
@@ -62,5 +67,21 @@ final class GenomeDefaultParityTest extends TestCase
             $builder,
             'GrpcRequestBuilder phải lấy mặc định từ nguồn chân lý duy nhất'
         );
+    }
+
+    public function test_proto_declares_all_ten_genome_fields(): void
+    {
+        $proto = file_get_contents(base_path('../engine/proto/worldos/simulation.proto'));
+        $start = strpos($proto, 'message KernelGenome {');
+        $this->assertNotFalse($start, 'không tìm thấy message KernelGenome trong proto');
+        $body = substr($proto, $start, strpos($proto, '}', $start) - $start);
+
+        foreach (array_keys(self::RUST_DEFAULTS) as $field) {
+            $this->assertStringContainsString(
+                $field,
+                $body,
+                "proto KernelGenome thiếu field {$field} — hợp đồng lệch với kernel Rust"
+            );
+        }
     }
 }

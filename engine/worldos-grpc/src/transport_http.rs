@@ -83,12 +83,18 @@ fn http_world_config_to_grpc(wc: Option<AdvanceHttpWorldConfig>) -> Option<World
             origin: wc.origin,
             axiom_json: wc.axiom.map(|v| v.to_string()).unwrap_or_else(|| "{}".to_string()),
             world_seed_json: wc.world_seed.map(|v| v.to_string()).unwrap_or_else(|| "{}".to_string()),
+            // P2: the JSON DTO (AdvanceHttpKernelGenome) is not part of the Rust → proto →
+            // Laravel DTO → frontend types chain this task widens, so it still only carries
+            // five dimensions. The other five fall back to the proto message's own
+            // Default::default() (all 0.0), same as before this task — unlike the PHP/gRPC
+            // path, nothing here regresses because nothing here previously carried real values.
             genome: Some(KernelGenome {
                 diffusion_rate: g.diffusion_rate,
                 entropy_coefficient: g.entropy_coefficient,
                 mutation_rate: g.mutation_rate,
                 attractor_gravity: g.attractor_gravity,
                 complexity_bonus: g.complexity_bonus,
+                ..Default::default()
             }),
         }
     })

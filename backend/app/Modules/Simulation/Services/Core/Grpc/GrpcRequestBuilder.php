@@ -70,6 +70,11 @@ class GrpcRequestBuilder
             $genome->setMutationRate($worldConfig['genome']['mutation_rate'] ?? $defaults['mutation_rate']);
             $genome->setAttractorGravity($worldConfig['genome']['attractor_gravity'] ?? $defaults['attractor_gravity']);
             $genome->setComplexityBonus($worldConfig['genome']['complexity_bonus'] ?? $defaults['complexity_bonus']);
+            $genome->setEntropySinkRate($worldConfig['genome']['entropy_sink_rate'] ?? $defaults['entropy_sink_rate']);
+            $genome->setEntropyOrderCoupling($worldConfig['genome']['entropy_order_coupling'] ?? $defaults['entropy_order_coupling']);
+            $genome->setParamSpread($worldConfig['genome']['param_spread'] ?? $defaults['param_spread']);
+            $genome->setMythDecayPerTick($worldConfig['genome']['myth_decay_per_tick'] ?? $defaults['myth_decay_per_tick']);
+            $genome->setScarDecayPerTick($worldConfig['genome']['scar_decay_per_tick'] ?? $defaults['scar_decay_per_tick']);
             $config->setGenome($genome);
         }
 

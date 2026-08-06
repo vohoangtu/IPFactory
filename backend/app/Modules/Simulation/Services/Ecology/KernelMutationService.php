@@ -25,6 +25,11 @@ class KernelMutationService
         'mutation_rate' => 0.05,       // Tỉ lệ đột biến của genome này (Mu)
         'attractor_gravity' => 1.0,    // Sức hút của các Attractor Fields
         'complexity_bonus' => 1.0,     // Hệ số thưởng cho tri thức/văn minh
+        'entropy_sink_rate' => 0.0,        // λ_base — tốc độ sink entropy vô điều kiện
+        'entropy_order_coupling' => 0.0,   // κ — mức tổ chức của zone khuếch đại sink
+        'param_spread' => 0.5,             // Biên độ biến thiên tham số theo vùng
+        'myth_decay_per_tick' => 0.995,    // Tốc độ suy giảm huyền thoại mỗi tick
+        'scar_decay_per_tick' => 0.995,    // Tốc độ suy giảm vết sẹo mỗi tick
     ];
 
     /**
@@ -54,7 +59,7 @@ class KernelMutationService
                 $childGenome[$key] = round($value * $factor, 5);
 
                 // Clamp values
-                if (in_array($key, ['diffusion_rate', 'mutation_rate'])) {
+                if (in_array($key, ['diffusion_rate', 'mutation_rate', 'param_spread'])) {
                     $childGenome[$key] = max(0.001, min(0.9, $childGenome[$key]));
                 } else {
                     $childGenome[$key] = max(0.001, min(5.0, $childGenome[$key]));
