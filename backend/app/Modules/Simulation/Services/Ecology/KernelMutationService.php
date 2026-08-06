@@ -92,7 +92,13 @@ class KernelMutationService
             if ($prng->nextInt(0, 1000) / 1000 < $mutationRate) { // Used $prng->nextInt
                 // Mutate value slightly
                 $factor = 0.8 + ($prng->nextInt(0, 400) / 1000);
-                $childGenome[$key] = round($value * $factor, 5);
+                // KHÔNG làm tròn. Bản trước có `round($value * $factor, 5)`, tức độ phân
+                // giải 1e-5 tuyệt đối trên MỌI chiều — trong khi genome đã hiệu chuẩn có
+                // `diffusion_rate = 0.0075024355`, nên 5 chữ số thập phân vứt đi khoảng
+                // 0,13% mỗi lần chạm và hai chiều tiêu tán (cửa sổ khả thi rộng 0.0037)
+                // chỉ còn ~370 giá trị phân biệt được. Làm tròn ở đây không mua được gì:
+                // giá trị đi thẳng vào cột JSON, không có định dạng hiển thị nào phụ thuộc.
+                $childGenome[$key] = $value * $factor;
 
                 // Clamp values. Hai hệ số tiêu tán có cửa sổ RIÊNG suy từ bất biến engine
                 // (xem hằng ở trên) — kẹp chung [0.001, 5.0] cho phép 0.794 và phá vỡ

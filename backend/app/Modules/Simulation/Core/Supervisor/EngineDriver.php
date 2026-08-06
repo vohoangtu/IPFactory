@@ -3,21 +3,23 @@
 namespace App\Modules\Simulation\Core\Supervisor;
 
 use App\Contracts\SimulationEngineClientInterface;
-use App\Modules\World\Models\Universe;
-use App\Modules\Simulation\Services\Ecology\GeographyResourceService;
 use App\Modules\Simulation\Core\Contracts\StateCacheInterface;
+use App\Modules\Simulation\Services\Ecology\GeographyResourceService;
+use App\Modules\World\Models\Universe;
 
 /**
  * Drives the simulation engine: prepare state/config, call advance, ensure entropy/zones.
  * When state_cache=redis, prefers cached state for prepareEngineStateInput if cache tick >= universe.current_tick (Phase 2 §2.3).
  */
 final class EngineDriver
-{    public function __construct(
+{
+    public function __construct(
         private readonly SimulationEngineClientInterface $engine,
         private readonly GeographyResourceService $geographyResource,
         private readonly StateCacheInterface $stateCache,
         private readonly \App\Modules\Simulation\Contracts\WorldRepositoryInterface $worldRepository,
-    ) {}
+    ) {
+    }
 
     /**
      * @return array{ok: bool, snapshot?: array, error_message?: string, _tick_duration_ms_per_tick?: float}
@@ -47,7 +49,7 @@ final class EngineDriver
                 foreach ($snapshotData['zones'] as &$newZone) {
                     $zoneId = $newZone['id'] ?? null;
                     if ($zoneId !== null) {
-                        $oldZone = collect($stateInput['zones'])->first(fn($z) => ($z['id'] ?? null) == $zoneId);
+                        $oldZone = collect($stateInput['zones'])->first(fn ($z) => ($z['id'] ?? null) == $zoneId);
                         if ($oldZone && isset($oldZone['state'])) {
                             $newZone['state'] = array_merge($oldZone['state'], $newZone['state']);
                         }
@@ -115,7 +117,7 @@ final class EngineDriver
     {
         $world = $this->worldRepository->findById($universe->worldId);
         if (!$world) {
-             throw new \RuntimeException("World not found for universe {$universe->id}");
+            throw new \RuntimeException("World not found for universe {$universe->id}");
         }
 
         return [
@@ -185,5 +187,3 @@ final class EngineDriver
         $snapshotData['state_vector'] = $stateVector;
     }
 }
-
-
