@@ -11,9 +11,17 @@
 //!      đến khi cả hai loại ô suy biến (dính trần, dính sàn) đều xuất hiện, và ngưỡng
 //!      `interior*4>=total` — vốn không còn ý nghĩa một khi lưới cố tình quét vào vùng suy
 //!      biến — được thay bằng kiểm tra liên thông thật (flood-fill).
-//!   3. Test tách-order chỉ đo cận lý thuyết (order ép cứng về 0/1). Đã thêm phép đo tách biệt
-//!      THẬT mà hệ ghép tạo ra khi hai zone chỉ khác nhau ở biên độ lambda_base theo
-//!      PARAM_SPREAD của zone_params.rs.
+//!   3. Test tách-order chỉ đo "order-only separation" (order ép cứng về 0/1, lambda_base CỐ
+//!      ĐỊNH). Đã thêm phép đo "realised zone separation" (lambda_base biến thiên 0.5x/1.5x
+//!      theo PARAM_SPREAD của zone_params.rs, order TỰ DO theo động lực học thật).
+//!
+//! FIX VÒNG 2 (review chỉ ra nhãn "cận lý thuyết" ở finding 3 vòng 1 là SAI): hai số đo trong
+//! `test_order_coupling_separates_organised_from_ragged` giữ cố định các biến KHÁC NHAU — một
+//! cái cố định lambda_base và chỉ cho order thay đổi (ép cứng 0/1), cái kia cố định KHÔNG biến
+//! nào và cho cả lambda_base (spread 0.5x/1.5x) lẫn order (theo động lực học) cùng thay đổi. Vì
+//! vậy 0.281 KHÔNG phải là cận trên của 0.667 — chúng là hai đại lượng khác nhau, không so sánh
+//! trực tiếp được, và việc số thứ hai lớn hơn số thứ nhất KHÔNG phải nghịch lý. Xem comment tại
+//! từng test để biết biến nào cố định, biến nào tự do trong từng phép đo.
 
 use worldos_core::constants;
 use worldos_core::types::KernelGenome;
@@ -228,60 +236,80 @@ fn test_there_is_a_connected_interior_window_in_the_lambda_kappa_grid() {
 }
 
 /// Điều kiện then chốt cho test thứ ba của P1: zone tổ chức tốt phải dừng ở
-/// entropy THẤP HƠN zone tồi, với cùng lambda_base.
+/// entropy THẤP HƠN zone tồi.
+///
+/// Đo HAI đại lượng khác nhau, đặt tên rõ để không lẫn (fix vòng 2 — vòng 1 gọi số đo thứ nhất
+/// là "cận lý thuyết"/"bound" của số đo thứ hai, ĐIỀU ĐÓ SAI):
+///   - "order-only separation" — lambda_base CỐ ĐỊNH ở 0.008, chỉ order bị ép cứng 0/1. Cô lập
+///     một mình hiệu ứng kappa/order, không cho lambda_base biến thiên.
+///   - "realised zone separation" — lambda_base biến thiên 0.5x/1.5x (PARAM_SPREAD của
+///     zone_params.rs), order TỰ DO theo động lực học đầy đủ của hệ ghép, không bị ép.
+/// Hai phép đo giữ cố định các biến KHÁC NHAU nên KHÔNG so sánh trực tiếp được: cái đầu không
+/// phải "cận trên" của cái sau. Việc "realised" > "order-only" không phải nghịch lý — chúng trả
+/// lời hai câu hỏi khác nhau (một mình kappa tách được bao nhiêu, so với lambda_base spread +
+/// kappa cùng tách được bao nhiêu).
 #[test]
 fn test_order_coupling_separates_organised_from_ragged() {
     let lambda = 0.008;
     let kappa = 3.0;
 
-    // Cận lý thuyết: ép order về 0.0/1.0 cứng, bỏ qua động lực học riêng của x. Đây là mức
-    // TỐI ĐA kappa có thể tách được, KHÔNG phải mức một zone thật đạt tới — ở chính
-    // (lambda_base, kappa) này, hệ ghép đầy đủ tự ổn định ở order ≈ 0.22 (xem settle() bên
-    // dưới), không gần đầu nào của [0,1] (fix vòng 1, finding 3).
-    let (h_ragged_bound, _) = settle_fixed_order(lambda, kappa, 0.0, 5000);
-    let (h_organised_bound, _) = settle_fixed_order(lambda, kappa, 1.0, 5000);
-    let bound_gap = h_ragged_bound - h_organised_bound;
+    // "order-only separation": lambda_base CỐ ĐỊNH, order ép cứng 0.0/1.0, bỏ qua động lực học
+    // riêng của x. Đo một mình hiệu ứng kappa/order tại một lambda_base — KHÔNG phải mức một
+    // zone thật đạt tới: ở chính (lambda_base, kappa) này, hệ ghép đầy đủ tự ổn định ở
+    // order ≈ 0.22 (xem settle() bên dưới), không gần đầu nào của [0,1].
+    let (h_ragged_order_only, _) = settle_fixed_order(lambda, kappa, 0.0, 5000);
+    let (h_organised_order_only, _) = settle_fixed_order(lambda, kappa, 1.0, 5000);
+    let order_only_gap = h_ragged_order_only - h_organised_order_only;
     println!(
-        "[cận lý thuyết, order ép cứng 0/1] ragged H* = {:.6}, organised H* = {:.6}, gap = {:.6}",
-        h_ragged_bound, h_organised_bound, bound_gap
+        "[order-only separation, lambda_base CỐ ĐỊNH=0.008, order ép cứng 0/1] ragged H* = {:.6}, organised H* = {:.6}, gap = {:.6}",
+        h_ragged_order_only, h_organised_order_only, order_only_gap
     );
     assert!(
-        h_organised_bound < h_ragged_bound - 0.05,
-        "tổ chức không kéo entropy xuống đủ (cận lý thuyết): {} vs {}",
-        h_organised_bound,
-        h_ragged_bound
+        h_organised_order_only < h_ragged_order_only - 0.05,
+        "tổ chức không kéo entropy xuống đủ (order-only separation): {} vs {}",
+        h_organised_order_only,
+        h_ragged_order_only
     );
 
-    // Tách biệt THẬT mà hệ ghép tạo ra: hai zone cùng chia sẻ lambda_base genome nhưng khác
-    // nhau đúng bằng biên độ mà zone_params.rs áp cho entropy_coefficient hôm nay (và một thay
-    // đổi kernel sau này sẽ áp tương tự cho entropy_sink_rate) — PARAM_SPREAD = 0.5 nghĩa là
-    // nhân tử zone nằm trong [0.5x, 1.5x] giá trị genome. Ở đây x được chạy với ĐỘNG LỰC HỌC
-    // ĐẦY ĐỦ của nó (không ép order), đúng như một zone thật.
+    // "realised zone separation": hai zone cùng chia sẻ lambda_base genome nhưng khác nhau đúng
+    // bằng biên độ mà zone_params.rs áp cho entropy_coefficient hôm nay (và một thay đổi kernel
+    // sau này sẽ áp tương tự cho entropy_sink_rate) — PARAM_SPREAD = 0.5 nghĩa là nhân tử zone
+    // nằm trong [0.5x, 1.5x] giá trị genome. Ở đây CẢ lambda_base LẪN order đều được thả tự do
+    // (order chạy theo động lực học đầy đủ của x, không bị ép) — đúng như một zone thật, và vì
+    // vậy đo một đại lượng KHÁC với order-only ở trên, không phải một phiên bản "thật hơn" của
+    // cùng một con số.
     let (h_low_zone, x_low) = settle(lambda * 0.5, kappa, 5000);
     let (h_high_zone, x_high) = settle(lambda * 1.5, kappa, 5000);
-    let real_gap = h_low_zone - h_high_zone;
+    let realised_gap = h_low_zone - h_high_zone;
     println!(
-        "[tách biệt THẬT, spread lambda_base 0.5x/1.5x] zone-yếu H* = {:.6} (order={:.4}), \
+        "[realised zone separation, lambda_base spread 0.5x/1.5x, order TỰ DO] zone-yếu H* = {:.6} (order={:.4}), \
          zone-mạnh H* = {:.6} (order={:.4}), gap = {:.6}",
         h_low_zone,
         x_low / 100.0,
         h_high_zone,
         x_high / 100.0,
-        real_gap
+        realised_gap
     );
-    if real_gap < 0.05 {
+    println!(
+        "GHI CHÚ: order-only separation ({:.6}) và realised zone separation ({:.6}) giữ cố định \
+         các biến KHÁC NHAU (lambda_base cố định vs. lambda_base+order cùng tự do) nên KHÔNG so \
+         sánh trực tiếp được — số thứ hai lớn hơn số thứ nhất KHÔNG phải nghịch lý, chỉ là hai \
+         câu hỏi khác nhau.",
+        order_only_gap, realised_gap
+    );
+    if realised_gap < 0.05 {
         println!(
-            "GHI CHÚ: gap thật ({:.6}) nhỏ hơn ngưỡng 0.05 dùng cho cận lý thuyết — đây là \
-             thông tin cho Task 5, KHÔNG phải một assert thất bại ở đây. Cận lý thuyết ở trên \
-             là mức kappa CÓ THỂ đạt được, không phải mức một cặp zone thật với spread đạt tới.",
-            real_gap
+            "GHI CHÚ THÊM: realised gap ({:.6}) nhỏ hơn ngưỡng 0.05 dùng cho order-only — đây là \
+             thông tin cho Task 5, KHÔNG phải một assert thất bại ở đây.",
+            realised_gap
         );
     }
 }
 
 /// Bản `settle` với `order` giữ cố định — cô lập ảnh hưởng của kappa khỏi động lực học của x.
-/// Dùng riêng cho cận lý thuyết ở trên; KHÔNG có số hạng k1 vì order không tự do biến thiên nên
-/// không có "delta_structured" thật để tính k1*delta_structured từ đó.
+/// Dùng riêng cho phép đo "order-only separation" ở trên (lambda_base cố định, chỉ order bị ép);
+/// KHÔNG có số hạng k1 vì order không tự do biến thiên nên không có "delta_structured" thật để
+/// tính k1*delta_structured từ đó.
 fn settle_fixed_order(lambda_base: f64, kappa: f64, order: f64, ticks: u64) -> (f64, f64) {
     const DRIFT: f64 = 0.003;
     let lambda = lambda_base * (1.0 + kappa * order);

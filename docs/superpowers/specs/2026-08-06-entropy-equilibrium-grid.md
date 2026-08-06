@@ -75,20 +75,38 @@ if the raw cell count still happened to clear the old ratio. See
 `settle_fixed_order` pins `order` to literal `0.0`/`1.0`, bypassing `x`'s own dynamics. At
 `(lambda_base=0.008, kappa=3.0)` the fully-coupled system actually settles at `order ≈ 0.222`
 (from the original grid's row for these coefficients) — nowhere near either endpoint, so the
-fixed-order test's 0.28 gap was a **bound**, not a measurement of what a real zone pair reaches.
+fixed-order test's 0.28 gap was not a measurement of what a real zone pair reaches.
 
 A second measurement was added: two zones sharing the same genome `lambda_base` but differing
 only by the per-zone spread `zone_params.rs` applies today to `entropy_coefficient` (and a future
 kernel change would apply the same way to `entropy_sink_rate`) — `PARAM_SPREAD = 0.5`, so
 multipliers span `[0.5x, 1.5x]`. Both zones run the **full** coupled `settle()` (not
 `settle_fixed_order`), so `x` reaches whatever order the dynamics actually give it. Both numbers
-are now printed side by side, labelled. Result (see full table below): the **real** coupled-system
-gap turned out to be *larger* than the theoretical bound (0.667 vs. 0.281), driven by a
-reinforcing feedback the fixed-order test cannot see — the weaker zone's higher `H*` suppresses
-`x` growth (`local_update.rs:56` decay term), which keeps `order` and thus `lambda` low, which
-keeps `H*` high; the stronger zone's lower `H*` does the opposite. This is a favourable finding,
-not a wash — it is reported plainly either way per the owner's instruction, and would have been
-reported plainly had it gone the other way.
+are now printed side by side, labelled.
+
+**Fix round 2 correction — the two numbers are not comparable, and neither is a "bound" on the
+other.** The first revision of this document called the fixed-order number a "theoretical bound"
+on the real-zone number. That label is wrong and is corrected here. The two measurements hold
+different variables fixed:
+
+- **order-only separation** (`lambda_base` fixed at `0.008`, `order` forced to `0.0`/`1.0`):
+  isolates the kappa/order effect alone, with `lambda_base` never varying.
+- **realised zone separation** (`lambda_base` spread `0.5x`/`1.5x`, `order` free to settle from
+  the full coupled dynamics): lets **both** `lambda_base` and `order` vary together, the way a
+  real zone pair would.
+
+Because the two measurements fix different things, **order-only separation is not an upper bound
+on realised zone separation** — it answers a narrower question (how much can `kappa`/`order`
+alone separate two zones at one fixed `lambda_base`), while the realised number answers a
+different, broader question (how much do two zones actually separate once `lambda_base` also
+varies by the real per-zone spread). The realised gap coming out larger (0.667 vs. 0.281,
+labelled below) is **not a contradiction** — the two numbers were never measuring the same thing.
+Beyond that basic reason, there is also a mechanism worth noting for why the realised gap is as
+large as it is: a reinforcing feedback the order-only test cannot see, because it holds `order`
+constant instead of letting it respond to `H`. The weaker zone's higher `H*` suppresses `x`
+growth (`local_update.rs:56` decay term), which keeps `order` — and thus `lambda` — low, which
+keeps `H*` high; the stronger zone's lower `H*` runs the same loop in reverse. This mechanism is
+secondary to the variable-holding explanation above, not a replacement for it.
 
 ### Minor (noted, not modelled)
 
@@ -105,12 +123,15 @@ incus exec ipfactory -- sh -c 'export PATH=$PATH:/root/.cargo/bin; cd /work/engi
 (`--test-threads=1` used only to keep the three tests' `--nocapture` output from interleaving in
 this document; it does not change what is measured.)
 
-## Full grid output (verbatim `--nocapture`, fix round 1)
+## Full grid output (verbatim `--nocapture`; grid numbers from fix round 1, separation-test print
+labels updated in fix round 2 — same numbers, corrected labels only, re-verified by rerunning
+just that test)
 
 ```
 running 3 tests
-test test_order_coupling_separates_organised_from_ragged ... [cận lý thuyết, order ép cứng 0/1] ragged H* = 0.375000, organised H* = 0.093750, gap = 0.281250
-[tách biệt THẬT, spread lambda_base 0.5x/1.5x] zone-yếu H* = 0.848823 (order=0.0589), zone-mạnh H* = 0.181506 (order=0.2755), gap = 0.667317
+test test_order_coupling_separates_organised_from_ragged ... [order-only separation, lambda_base CỐ ĐỊNH=0.008, order ép cứng 0/1] ragged H* = 0.375000, organised H* = 0.093750, gap = 0.281250
+[realised zone separation, lambda_base spread 0.5x/1.5x, order TỰ DO] zone-yếu H* = 0.848823 (order=0.0589), zone-mạnh H* = 0.181506 (order=0.2755), gap = 0.667317
+GHI CHÚ: order-only separation (0.281250) và realised zone separation (0.667317) giữ cố định các biến KHÁC NHAU (lambda_base cố định vs. lambda_base+order cùng tự do) nên KHÔNG so sánh trực tiếp được — số thứ hai lớn hơn số thứ nhất KHÔNG phải nghịch lý, chỉ là hai câu hỏi khác nhau.
 ok
 test test_sink_rate_must_exceed_drift ... ok
 test test_there_is_a_connected_interior_window_in_the_lambda_kappa_grid ... lambda_base  kappa    H*        x*      interior
@@ -336,12 +357,16 @@ midpoint of this wider sweep's raw axis extents (`lambda_base ≈ 0.016, kappa �
 concrete proof that axis-extent midpoints are not a safe way to pick an operating point once the
 window is not rectangular.
 
-## Organised vs. ragged separation — theoretical bound and real coupled measurement
+## Organised vs. ragged separation — two different, non-comparable quantities
 
-`test_order_coupling_separates_organised_from_ragged` fixes `lambda_base = 0.008`, `kappa = 3.0`.
+`test_order_coupling_separates_organised_from_ragged` fixes `lambda_base = 0.008`, `kappa = 3.0`
+as its starting coefficients and measures **two distinct quantities that hold different
+variables fixed**. Neither is a bound on the other — see the fix-round-2 correction below the
+numbers.
 
-**Theoretical bound** (`order` forced to literal `0.0`/`1.0`, bypassing `x`'s own dynamics — the
-maximum kappa *could* separate, not what a real zone reaches):
+**Order-only separation** (`lambda_base` held fixed at `0.008`; `order` forced to literal
+`0.0`/`1.0`, bypassing `x`'s own dynamics — isolates the `kappa`/`order` effect alone, with
+`lambda_base` never varying):
 
 ```
 ragged H*    = 0.375000
@@ -349,9 +374,10 @@ organised H* = 0.093750
 gap          = 0.281250
 ```
 
-**Real coupled-system separation** (finding 3 — two zones sharing the same genome `lambda_base`
-but differing by the `[0.5x, 1.5x]` per-zone spread `zone_params.rs` applies via `PARAM_SPREAD`,
-each run through the full `settle()` so `x`/`order` follow their own dynamics):
+**Realised zone separation** (finding 3 — two zones sharing the same genome `lambda_base` but
+differing by the `[0.5x, 1.5x]` per-zone spread `zone_params.rs` applies via `PARAM_SPREAD`; both
+`lambda_base` **and** `order` are free — each zone runs the full `settle()` so `x`/`order` follow
+their own dynamics):
 
 ```
 weak zone (0.5x lambda_base = 0.004):   H* = 0.848823, order = 0.0589
@@ -359,27 +385,39 @@ strong zone (1.5x lambda_base = 0.012): H* = 0.181506, order = 0.2755
 gap                                   = 0.667317
 ```
 
-The real gap (0.667) is **larger** than the theoretical bound (0.281), which is the opposite of
-what "the theoretical value is a maximum" would naively suggest, and it is reported exactly as
-measured per the owner's instruction to report the real number plainly either way. The mechanism:
-the weak zone's higher `H*` suppresses `x` growth via the decay term
+**Correction (fix round 2): these two numbers are not comparable, and the realised gap being
+larger is not a contradiction.** The first revision of this document labelled the order-only
+number a "theoretical bound" on the realised number. That is wrong. The two measurements fix
+different variables — order-only holds `lambda_base` fixed and forces `order`; realised holds
+neither fixed, letting both `lambda_base` (via the real per-zone spread) and `order` (via the
+real dynamics) vary together. Because they answer different questions — "how much can
+`kappa`/`order` alone separate two zones at one `lambda_base`" versus "how much do two zones
+actually separate once `lambda_base` also varies by its real spread" — the realised gap (0.667)
+exceeding the order-only gap (0.281) says nothing contradictory; it is simply a bigger number for
+a bigger question. Beyond that basic reason, there is also a mechanism worth noting for *why* the
+realised gap is as large as it is: a reinforcing feedback the order-only measurement cannot see,
+because it holds `order` constant instead of letting it respond to `H`. The weak zone's higher
+`H*` suppresses `x` growth via the decay term
 (`structured -= entropy * 0.02 * structured`, `local_update.rs:56`), which keeps `order` — and
 therefore `lambda = lambda_base*(1+kappa*order)` — low, which keeps `H*` high. The strong zone's
-lower `H*` runs the same loop in reverse. This is a reinforcing feedback the fixed-order bound
-cannot see because it holds `order` constant instead of letting it respond to `H`. Required
-threshold was `> 0.05` on the theoretical bound only; both numbers clear it, and the real number
-is not a marginal pass.
+lower `H*` runs the same loop in reverse. This mechanism is secondary to the variable-holding
+explanation above, not a replacement for it. Required threshold was `> 0.05` on the order-only
+number only (the realised number is reported for information, no threshold applied to it per the
+owner's instruction); both numbers clear `0.05` regardless.
 
 ## Conclusion: proceed
 
 The coupled `(H, x)` system has a genuinely connected interior fixed point — now confirmed by
 flood-fill connectivity, not just a ratio of cells — over a real window bounded by directly
 observed ceiling- and floor-pinned cells on both sides. The order-coupling term produces a large
-separation between well-organised and ragged zones under both the theoretical-bound measurement
-and the more realistic coupled zone-spread measurement (0.667, larger than the 0.281 bound). No
-failure mode was found for this functional form within the swept range; the fix-round-1 review
-changed the *numbers* (centre moved from `(0.0095, 2.5)` to `(0.013, 6.0)`; the window shape is
-now known to be a wedge, not a rectangle) but not the overall verdict.
+separation between well-organised and ragged zones under both the order-only measurement
+(`lambda_base` fixed, `0.281`) and the realised zone-spread measurement (`lambda_base` and
+`order` both free, `0.667`) — two different, non-comparable quantities (fix round 2), not a
+"real" number exceeding a "bound." No failure mode was found for this functional form within the
+swept range; the fix-round-1 review changed the *numbers* (centre moved from `(0.0095, 2.5)` to
+`(0.013, 6.0)`; the window shape is now known to be a wedge, not a rectangle) and fix round 2
+corrected the *labelling* of the two separation numbers, but neither round changed the overall
+verdict.
 
 **Task 5** should use `entropy_sink_rate = 0.013`, `entropy_order_coupling = 6.0` as the default
 genome centre (not the superseded `0.0095`/`2.5`).
