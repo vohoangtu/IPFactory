@@ -35,6 +35,14 @@ describe('schemaVersion', () => {
     expect(schemaBoundaryMessage([3, 3])).toBeNull();
   });
 
+  it('mô tả ranh giới 2→3 không dùng lại con số đã bị bác bỏ', () => {
+    const msg = schemaBoundaryMessage([2, 3]);
+    expect(msg).not.toBeNull();
+    // "0.02–0.37" là số của genome Task 5, không phải genome đang chạy.
+    expect(msg).not.toContain('0.37');
+    expect(msg).toContain('chuyển pha');
+  });
+
   // Dải nhiều bước: vũ trụ có từ trước P3 mà vẫn đang chạy có snapshot v1 lẫn v3. Bản
   // trước tra thẳng khoá '1-3', trượt, và trả về chi tiết rỗng — thông điệp có dấu hai
   // chấm lơ lửng và không nói vũ trụ đã bắc qua thay đổi nào.
