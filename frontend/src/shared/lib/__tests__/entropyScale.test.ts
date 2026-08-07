@@ -5,8 +5,28 @@ import {
   entropyAxisDomain,
   entropySlope,
   entropyStatus,
+  formatEntropyTick,
   type EntropyPoint,
 } from '@/shared/lib/entropyScale';
+
+describe('formatEntropyTick', () => {
+  // Trục thích ứng sinh ra cận thô (0.264385, 0.0629999…). Recharts in nguyên chuỗi đó lên
+  // trục và nó bị cắt — đo được trên stack đã deploy: nhãn "0.0629999…" hiện ra thành "9999999".
+  it('cắt đuôi dấu phẩy động thay vì in nguyên chuỗi thô', () => {
+    expect(formatEntropyTick(0.0629999999999999)).toBe('0.063');
+    expect(formatEntropyTick(0.264385)).toBe('0.264');
+  });
+
+  it('bỏ số 0 thừa ở đuôi để trục gọn', () => {
+    expect(formatEntropyTick(0.05)).toBe('0.05');
+    expect(formatEntropyTick(0)).toBe('0');
+    expect(formatEntropyTick(1)).toBe('1');
+  });
+
+  it('không làm tròn giá trị rất nhỏ thành 0 — thế giới khoẻ sống ở dải này', () => {
+    expect(formatEntropyTick(0.0008)).not.toBe('0');
+  });
+});
 
 /** Chuỗi có dốc ĐÚNG bằng `slope`/tick, dài `span` tick, kết thúc ở `end`. */
 function series(end: number, slope: number, span: number) {

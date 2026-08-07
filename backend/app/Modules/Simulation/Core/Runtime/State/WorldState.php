@@ -281,13 +281,41 @@ class WorldState
         return WorldStateSnapshot::getDiff($this, $originalData);
     }
 
+    /**
+     * Entropy toàn cục của vũ trụ.
+     *
+     * `state_vector` mang HAI khoá cùng nghĩa: `global_entropy` là thứ Rust engine thật sự
+     * sinh ra, còn `entropy` là bản sao mà `StateSynchronizer:60-61` gán thêm — cả hai nhận
+     * đúng cùng một giá trị `$snapshotData['entropy']`.
+     *
+     * Vì bản sao chỉ được tạo trên đường đi qua `StateSynchronizer`, mọi đường ghi khác
+     * (`CreateGenesisUniverseAction`, `ImportWorldAction`, seeder, `WorldRegulatorEngine`,
+     * `InjectCrisisAction`) để lại state KHÔNG có khoá `entropy`. Trước bản vá này, đọc mặc
+     * định 0.0 ở đó là một lỗi IM LẶNG: đo được trên stack đã deploy (2026-08-07), universe 1
+     * ở tick 50 có `global_entropy = 0.2299` khớp cả cột `universes.entropy` lẫn snapshot mới
+     * nhất, nhưng `WavefunctionProjector` nhận 0.0 nên gauge báo "ổn định" trong khi entropy
+     * đang leo ~0.0039/tick — gấp 20 lần ngưỡng cảnh báo của frontend.
+     *
+     * Đọc bản sao trước (giữ nguyên hành vi cũ ở nơi nó tồn tại), rồi mới đến nguồn. Dùng
+     * `array_key_exists` chứ không dùng `?:` — `entropy = 0.0` là một giá trị hợp lệ, không
+     * phải dấu hiệu thiếu khoá.
+     */
     public function getEntropy(): float
     {
-        return (float)$this->get('entropy', 0.0);
+        if (is_array($this->data) && array_key_exists('entropy', $this->data)) {
+            return (float) $this->data['entropy'];
+        }
+
+        return (float) $this->get('global_entropy', 0.0);
     }
+
+    /**
+     * Ghi cả hai khoá. Chỉ ghi một khoá là tự tạo lại đúng loại lệch hai nguồn mô tả ở trên.
+     */
     public function setEntropy(float $val): void
     {
         $this->set('entropy', $val);
+        $this->set('global_entropy', $val);
     }
 
     public function getStabilityIndex(): float

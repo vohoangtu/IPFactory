@@ -12,7 +12,7 @@ import {
 } from 'recharts';
 
 import SectionPanel from '@/shared/ui/SectionPanel';
-import { entropyAxisDomain } from '@/shared/lib/entropyScale';
+import { entropyAxisDomain, formatEntropyTick } from '@/shared/lib/entropyScale';
 import type { Snapshot } from '@/shared/types/api';
 
 interface Props {
@@ -85,6 +85,7 @@ export default function EntropyChart({ history }: Props) {
               stroke="#475569"
               tick={{ fill: '#64748b', fontSize: 12 }}
               domain={domain}
+              tickFormatter={formatEntropyTick}
             />
             <YAxis yAxisId="stability" orientation="right" hide domain={[0, 1]} />
             <Tooltip
