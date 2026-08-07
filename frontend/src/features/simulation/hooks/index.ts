@@ -9,9 +9,9 @@ import type { BranchComparison } from '@/shared/types/api';
 
 // ── Snapshots ───────────────────────────────────────────────────────
 
-export function useSnapshots(universeId: number | null) {
+export function useSnapshots(universeId: number | null, options?: { limit?: number }) {
   const { data, error, isLoading } = useQuery({
-    ...simulationQueries.snapshots(universeId ?? 0),
+    ...simulationQueries.snapshots(universeId ?? 0, undefined, options?.limit),
     enabled: !!universeId,
   });
   return { snapshots: data ?? [], isLoading, isError: !!error };
