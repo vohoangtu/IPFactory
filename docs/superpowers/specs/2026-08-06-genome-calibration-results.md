@@ -228,14 +228,30 @@ in `backend/app/Modules/Simulation/Services/Ecology/KernelMutationService.php`, 
 `backend/tests/Unit/Simulation/GenomeDefaultParityTest.php` were all updated to the Rank 1
 genome's 10 values in the same commit. `GenomeDefaultParityTest` (all 3 assertions) passes.
 
-The serde field-default functions `default_param_spread()`, `default_myth_decay()`,
-`default_scar_decay()` in `types.rs` were **left unchanged** — they still return the pre-P2
-constants (`zone_params::DEFAULT_PARAM_SPREAD = 0.5`, `scar_ledger::MYTH_DECAY_PER_TICK = 0.995`,
-`scar_ledger::SCAR_DECAY_PER_TICK = 0.995`). Those functions exist only to reconstruct legacy
-`state_vector` JSON that predates the five P2 genome dimensions; they answer "what did an old
-saved universe mean by these missing fields," which is a different question from "what should a
-brand-new universe start with," and calibration only answers the latter. Changing them would
-silently change the replayed behaviour of every pre-P2 universe still in the database.
+**Superseded during the final review wave — see the correction below.** At adoption time the
+serde field-default functions `default_param_spread()`, `default_myth_decay()`,
+`default_scar_decay()` in `types.rs` were left unchanged, still returning the pre-P2 constants
+(`zone_params::DEFAULT_PARAM_SPREAD = 0.5`, `scar_ledger::MYTH_DECAY_PER_TICK = 0.995`,
+`scar_ledger::SCAR_DECAY_PER_TICK = 0.995`), on the reasoning that they answer "what did an old
+saved universe mean by these missing fields," a different question from "what should a brand-new
+universe start with."
+
+**That reading was reversed, and those three functions no longer exist.** The final review wave
+found C1: `transport_http.rs` — the transport production actually runs, since
+`docker-compose.prod.yml` points `SIMULATION_ENGINE_GRPC_URL` at `http://engine:50052` — declared
+only 5 of the 10 genome fields and filled the rest from prost's `Default`, i.e. all zeros. That
+made "missing genome key" mean three different things on three different paths. The project owner
+ruled one law across all of them: **a missing genome key takes the CALIBRATED value.** `KernelGenome`
+now carries a container-level `#[serde(default)]` that delegates to `KernelGenome::default()`, the
+three per-field functions were deleted, and `zone_params::DEFAULT_PARAM_SPREAD` /
+`scar_ledger::{SCAR,MYTH}_DECAY_PER_TICK` lost their last consumer and were deleted too — their
+pre-P2 values (0.5 / 0.995 / 0.995) survive in doc comments at those sites.
+
+So old universes **do** get the new dynamics, deliberately. That is also the only reading under
+which `SnapshotManager::SCHEMA_VERSION = 3` and the frontend's 2→3 boundary warning mean anything:
+they exist precisely because the semantics changed for universes already running. The rationale
+above ("changing them would silently change replayed behaviour") no longer applies — the change is
+intended, and the schema-version bump is how it is announced rather than made silent.
 
 ## Golden master re-baseline
 
@@ -581,8 +597,11 @@ not enumerate:
 6. `engine/worldos-core/tests/golden_master.rs` — `EXPECTED_HASH`
 
 The serde field-default functions `default_param_spread()` / `default_myth_decay()` /
-`default_scar_decay()` remain unchanged, for the reason recorded in the Task 9 section: they
-reconstruct pre-P2 `state_vector` JSON and must keep reproducing that older behaviour.
+`default_scar_decay()` **were deleted in the final review wave**, and a seventh source joined the
+list: `engine/worldos-grpc/src/transport_http.rs`, which had been carrying only 5 of the 10
+dimensions. `KernelGenome` now takes a container-level `#[serde(default)]`, so a missing genome
+key deserialises to the calibrated value on every path — see the correction in the Adoption
+section for why that reversal was made, and what it means for pre-P2 universes.
 
 ## Test suite after adoption
 
