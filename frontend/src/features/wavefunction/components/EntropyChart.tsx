@@ -36,12 +36,18 @@ export function chartSeries(history: Snapshot[]) {
     }));
 }
 
+/**
+ * Trục CHỈ tính từ entropy. Gộp cả stability vào là hỏng đúng mục tiêu: ở trạng thái khoẻ
+ * (entropy 0.05–0.15, stability ~0.9–1.0) stability chi phối max, trục phình lên ~1.06 và
+ * đường entropy lại bị nén xuống đáy — chính cái bug phase này tồn tại để sửa.
+ */
+export function entropyChartDomain(history: Snapshot[]): [number, number] {
+  return entropyAxisDomain(chartSeries(history).map((p) => p.entropy));
+}
+
 export default function EntropyChart({ history }: Props) {
   const data = useMemo(() => chartSeries(history), [history]);
-  // Trục CHỈ tính từ entropy. Gộp cả stability vào là hỏng đúng mục tiêu: ở trạng thái khoẻ
-  // (entropy 0.05–0.15, stability ~0.9–1.0) stability chi phối max, trục phình lên ~1.06 và
-  // đường entropy lại bị nén xuống đáy — chính cái bug phase này tồn tại để sửa.
-  const domain = useMemo(() => entropyAxisDomain(data.map((p) => p.entropy)), [data]);
+  const domain = useMemo(() => entropyChartDomain(history), [history]);
 
   const isEmpty = data.length === 0;
 
