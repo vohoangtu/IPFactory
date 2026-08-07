@@ -2,13 +2,15 @@ import { describe, it, expect } from 'vitest';
 import { sparklineDomain } from '../components/MetricsSparkline';
 
 describe('MetricsSparkline domain', () => {
-  it('giãn theo entropy VÀ stability, không chỉ một trong hai', () => {
-    // stability 0.9 cao hơn entropy 0.04 → trục phải phủ được stability
+  it('entropy axis thích ứng độc lập với stability', () => {
+    // Trục entropy phải thích ứng theo entropy, không theo stability cao
     const domain = sparklineDomain([
       { tick: 1, entropy: 0.04, stability: 0.9 },
       { tick: 2, entropy: 0.05, stability: 0.92 },
     ]);
-    expect(domain[1]).toBeGreaterThanOrEqual(0.92);
+    // Domain phủ entropy, không phủ stability
+    expect(domain[0]).toBe(0);
+    expect(domain[1]).toBeLessThan(0.1);
   });
 
   it('ở chế độ thấp không còn nén xuống đáy khung', () => {
@@ -30,5 +32,16 @@ describe('MetricsSparkline domain', () => {
   it('lịch sử rỗng vẫn cho trục hợp lệ', () => {
     const domain = sparklineDomain([]);
     expect(domain).toEqual([0, 0.05]);
+  });
+
+  it('stability cao không kéo trục entropy lên', () => {
+    // Trường hợp thực tế: entropy thấp (0.05–0.15 — thế giới khoẻ), stability cao (0.9–1.0)
+    // Trục entropy phải nhỏ để diễn biến entropy vẫn đọc được, không phình lên theo stability
+    const domain = sparklineDomain([
+      { tick: 1, entropy: 0.05, stability: 0.9 },
+      { tick: 2, entropy: 0.15, stability: 0.95 },
+      { tick: 3, entropy: 0.10, stability: 0.98 },
+    ]);
+    expect(domain[1]).toBeLessThan(0.3);
   });
 });
