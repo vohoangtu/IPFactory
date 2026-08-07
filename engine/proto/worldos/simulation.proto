@@ -73,6 +73,12 @@ message KernelGenome {
   double mutation_rate = 3;
   double attractor_gravity = 4;
   double complexity_bonus = 5;
+  // P2: năm chiều mới. Field number 6-10 là MỚI, không tái dùng số đã nghỉ hưu.
+  double entropy_sink_rate = 6;
+  double entropy_order_coupling = 7;
+  double param_spread = 8;
+  double myth_decay_per_tick = 9;
+  double scar_decay_per_tick = 10;
 }
 
 message AdvanceResponse {

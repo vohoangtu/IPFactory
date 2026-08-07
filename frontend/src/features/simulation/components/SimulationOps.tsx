@@ -6,6 +6,7 @@ import UniverseStatusPanel from './UniverseStatusPanel';
 import SnapshotPanel from './SnapshotPanel';
 import ForkPanel from './ForkPanel';
 import CreateUniverseForm from './CreateUniverseForm';
+import GenomePanel from './GenomePanel';
 
 export function SimulationOps({ universeId }: { universeId: number | null }) {
   const { data: universes = [] } = useUniverses();
@@ -27,6 +28,7 @@ export function SimulationOps({ universeId }: { universeId: number | null }) {
       <TickAdvancePanel universeId={universeId} universe={universe} />
       <SnapshotPanel universeId={universeId} />
       <ForkPanel universeId={universeId} />
+      <GenomePanel universeId={universeId} />
       <div className="lg:col-span-2"><CreateUniverseForm /></div>
     </div>
   );

@@ -55,10 +55,17 @@ pub fn run(state: &mut UniverseState, world: &WorldConfig, macro_idx: Option<&Zo
         z.state.structured_mass -= entropy * 0.02 * structured;
         z.state.structured_mass = z.state.structured_mass.max(0.0);
 
-        // Drift nhẹ mỗi tick; có drift thì entropy không thể là 0 — sàn bằng đúng lượng drift
-        z.state.entropy = (z.state.entropy + constants::ENTROPY_DRIFT_PER_TICK).min(1.0);
-
-        z.state.entropy = z.state.entropy.max(constants::ENTROPY_DRIFT_PER_TICK);
+        // Cân bằng entropy: drift (nguồn) trừ sink vô điều kiện theo vùng.
+        // Trước P2 chỉ có dòng cộng drift và một sàn cứng `.max(DRIFT)`; mọi sink đều có
+        // điều kiện nên zone không có Ruler ghim ở trần 1.0 từ ~tick 330.
+        // Xem engine/worldos-core/src/entropy_balance.rs
+        let order = crate::entropy_balance::order_of(z.state.structured_mass, z.state.base_mass);
+        let lambda = crate::entropy_balance::sink_rate(&zp, order);
+        z.state.entropy = crate::entropy_balance::next_entropy(
+            z.state.entropy,
+            lambda,
+            constants::ENTROPY_DRIFT_PER_TICK,
+        );
 
         // Material Pressure Resolver (WorldOS V6 §8.3)
         // Resonance: >=2 materials same slug -> 1.5x effect; else 1.0
@@ -323,15 +330,8 @@ mod tests {
     /// của vật liệu). Zone không có macro-agent thì entropy chỉ đi lên: +0.003 × 2000
     /// tick = +6.0 trên thang [0,1], nên nó ghim ở trần 1.0 từ khoảng tick 330.
     /// Đó là lý do tiêu chí đa dạng của P1 cho variance đúng bằng 0.
-    #[ignore = "Chưa đạt. Entropy chỉ có nguồn vô điều kiện (+0.003/tick) còn mọi sink \
-                đều có điều kiện (Ruler macro-agent, boost trí tuệ, hệ số `order` của vật \
-                liệu), nên zone không có Ruler ghim ở trần 1.0 từ ~tick 330. Đã thử một \
-                sink tỉ lệ trật tự `k·x·H` và ĐO hai chế độ suy biến, không có khoảng giữa: \
-                k=0.03 -> H ghim 0.9985; k=0.15 -> H sụp về 0.008 (sát sàn drift). Nguyên \
-                nhân: structured_mass có điểm hút riêng (x -> 0.05 khi H=1), và khi H giảm \
-                thì x tăng nên tiêu tán mạnh thêm — phản hồi âm chạy thẳng tới sàn. Cần \
-                thiết kế lại dạng hàm, không phải dò hệ số; đây là việc của một task riêng \
-                (bộ tìm kiếm của P2 là công cụ đúng)."]
+    /// Gỡ cách ly ở P2 Task 5: `entropy_balance::next_entropy` cho entropy một sink
+    /// vô điều kiện `λ·H`, và sàn cứng `.max(DRIFT)` đã bị xoá.
     #[test]
     fn test_entropy_does_not_saturate_without_rulers() {
         let e = run_ticks(60.0, 2000);
@@ -344,10 +344,36 @@ mod tests {
 
     /// Điểm cân bằng phải PHỤ THUỘC mức tổ chức của zone. Đây mới là thứ tạo ra
     /// đa dạng không gian: hai zone tổ chức khác nhau phải dừng ở entropy khác nhau.
-    #[ignore = "Chưa đạt — cùng nguyên nhân với test_entropy_does_not_saturate_without_rulers. \
-                Ở CẢ HAI chế độ đo được, hai zone tổ chức khác nhau vẫn hội tụ về cùng một \
-                entropy (0.99849408664 vs 0.99849408558 với k=0.03; 0.008529 vs 0.008067 \
-                với k=0.15), vì x hội tụ về cùng một điểm hút bất kể structured_mass khởi đầu."]
+    /// Nguyên nhân CŨ đã hết: κ (`entropy_order_coupling`) làm λ phụ thuộc `order`,
+    /// nên hai zone tổ chức khác nhau KHÔNG còn hội tụ về cùng một số nữa. Nhưng
+    /// khoảng cách vẫn chưa đủ 0.05 — xem `#[ignore]`.
+    #[ignore = "Chưa đạt, và ĐÃ TỆ ĐI với genome mặc định Task 9b: ragged 0.2848724648920361 \
+                vs ordered 0.284335197842051, gap = 0.000537 — cần > 0.05. Lịch sử: 0.0358 \
+                trước hiệu chuẩn (Task 5), 0.0174 sau Task 9, 0.000537 sau Task 9b. Đây là \
+                một BƯỚC LÙI thật, được báo cáo chứ không giấu. \
+                \
+                KHÁC với `heterogeneity::test_zone_entropy_stays_heterogeneous_across_seeds`, \
+                tiêu chí này VỚI TỚI ĐƯỢC bằng genome: Task 9b Bước 1 đo đúng fixture này \
+                trên 1000 genome lấy mẫu và thấy 40/1000 (4,0%) vượt 0.05, cao nhất 0.13823. \
+                Cụ thể hơn, genome HẠNG 4 của chính vòng search đã chốt (J = 3.527607 so với \
+                3.856349 của genome được chọn, tức thấp hơn 8,5%) cho gap = 0.05115 và làm \
+                test này XANH — đã chạy thật để xác nhận, không phải suy luận. \
+                \
+                Vì sao vẫn chọn hạng 1: đổi sang hạng 4 là chọn genome theo một tiêu chí \
+                NGOÀI hàm mục tiêu vừa được hiệu chuẩn, để vượt ngưỡng với biên chỉ 2,3%, \
+                trong khi hạng 4 lại kém hơn ở tiêu chí không gian (1/10 so với 3/10). Ghi \
+                chú dưới đây vẫn đúng và vẫn là gốc rễ: `order = clamp(structured/base, 0, 1)` \
+                hội tụ về cùng một điểm bất kể structured_mass khởi đầu, nên hai zone chỉ \
+                khác nhau ở quỹ đạo quá độ. Một lần xanh nhờ trúng genome sẽ đỏ lại ở lần \
+                đổi động lực học kế tiếp. Muốn tách thật ở trạng thái dừng thì phải đụng vào \
+                động lực học của chính `structured_mass` (extraction_rate/decay). \
+                NGƯỠNG 0.05 GIỮ NGUYÊN. Quyết định chọn hạng 1 hay hạng 4 thuộc về chủ dự án \
+                — xem task-9b-report.md, mục 'Sự căng thẳng hạng 1 / hạng 4'. \
+                \
+                ĐO LẠI ở fix round 1 sau khi cận `scar_decay`/`myth_decay` đổi: mọi con số \
+                trên giữ nguyên tới từng chữ số (gap 0.000537, 40/1000, hạng 4 = 0.05115). \
+                Hai chiều tiêu tán đó đổi `zone_diversity` và do đó J, nhưng KHÔNG đổi \
+                `org_gap` ở bất kỳ trial nào trong 1000 — đo được 0/1000 hàng khác nhau."]
     #[test]
     fn test_equilibrium_depends_on_organisation() {
         let ordered = run_ticks(80.0, 2000);

@@ -3,21 +3,23 @@
 namespace App\Modules\Simulation\Core\Supervisor;
 
 use App\Contracts\SimulationEngineClientInterface;
-use App\Modules\World\Models\Universe;
-use App\Modules\Simulation\Services\Ecology\GeographyResourceService;
 use App\Modules\Simulation\Core\Contracts\StateCacheInterface;
+use App\Modules\Simulation\Services\Ecology\GeographyResourceService;
+use App\Modules\World\Models\Universe;
 
 /**
  * Drives the simulation engine: prepare state/config, call advance, ensure entropy/zones.
  * When state_cache=redis, prefers cached state for prepareEngineStateInput if cache tick >= universe.current_tick (Phase 2 §2.3).
  */
 final class EngineDriver
-{    public function __construct(
+{
+    public function __construct(
         private readonly SimulationEngineClientInterface $engine,
         private readonly GeographyResourceService $geographyResource,
         private readonly StateCacheInterface $stateCache,
         private readonly \App\Modules\Simulation\Contracts\WorldRepositoryInterface $worldRepository,
-    ) {}
+    ) {
+    }
 
     /**
      * @return array{ok: bool, snapshot?: array, error_message?: string, _tick_duration_ms_per_tick?: float}
@@ -47,7 +49,7 @@ final class EngineDriver
                 foreach ($snapshotData['zones'] as &$newZone) {
                     $zoneId = $newZone['id'] ?? null;
                     if ($zoneId !== null) {
-                        $oldZone = collect($stateInput['zones'])->first(fn($z) => ($z['id'] ?? null) == $zoneId);
+                        $oldZone = collect($stateInput['zones'])->first(fn ($z) => ($z['id'] ?? null) == $zoneId);
                         if ($oldZone && isset($oldZone['state'])) {
                             $newZone['state'] = array_merge($oldZone['state'], $newZone['state']);
                         }
@@ -115,7 +117,7 @@ final class EngineDriver
     {
         $world = $this->worldRepository->findById($universe->worldId);
         if (!$world) {
-             throw new \RuntimeException("World not found for universe {$universe->id}");
+            throw new \RuntimeException("World not found for universe {$universe->id}");
         }
 
         return [
@@ -127,6 +129,16 @@ final class EngineDriver
         ];
     }
 
+    /**
+     * SÀN THỨ BA TRONG BA. Ai đi tìm chỗ che entropy sụp cần biết đủ cả ba:
+     *   1. engine/worldos-core/src/systems/local_update.rs — sàn cũ trong vòng mô phỏng,
+     *      ĐÃ GỠ ở P2 Task 5. Chính nó che mất chế độ sụp sàn mà P1 đo nhầm.
+     *   2. engine/worldos-core/src/universe.rs::to_snapshot — sàn `ENTROPY_DRIFT_PER_TICK`
+     *      trên đường snapshot phía Rust.
+     *   3. đây — sàn `config('worldos.entropy_floor')` áp SAU khi engine đã trả về, nên nó
+     *      thắng cả hai cái trên. Vô hại khi entropy ngồi ở ~0.15 (P2), nhưng nếu entropy
+     *      thật sụp về 0 thì cả ba tầng cùng nói dối và không có tầng nào ghi log.
+     */
     private function ensureEntropyFloor(array &$snapshotData): void
     {
         $tick = (int) ($snapshotData['tick'] ?? 0);
@@ -175,5 +187,3 @@ final class EngineDriver
         $snapshotData['state_vector'] = $stateVector;
     }
 }
-
-

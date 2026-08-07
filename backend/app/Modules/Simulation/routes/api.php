@@ -23,6 +23,16 @@ Route::middleware('api')->prefix('apex')->group(function () {
 
     // Phase 69: Simulation Dynamic Settings (GET)
     Route::get('settings', [\App\Modules\Simulation\Http\Controllers\SimulationSettingsController::class, 'index']);
+
+    // Task 10 (P2): so genome của hai vũ trụ, hoặc một vũ trụ với genome mặc định đã hiệu chuẩn.
+    Route::get('universes/{left}/genome-comparison', function (int $left) {
+        return response()->json([
+            'data' => app(\App\Modules\Simulation\Actions\CompareGenomesAction::class)->execute([
+                'left_universe_id' => $left,
+                'right_universe_id' => request()->integer('against') ?: null,
+            ]),
+        ]);
+    })->whereNumber('left');
 });
 
 Route::middleware(['api', 'auth:sanctum'])->prefix('apex')->group(function () {
