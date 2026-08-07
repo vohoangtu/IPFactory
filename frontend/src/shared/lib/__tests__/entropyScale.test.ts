@@ -5,6 +5,7 @@ import {
   entropyAxisDomain,
   entropySlope,
   entropyStatus,
+  type EntropyPoint,
 } from '@/shared/lib/entropyScale';
 
 /** Chuỗi có dốc ĐÚNG bằng `slope`/tick, dài `span` tick, kết thúc ở `end`. */
@@ -65,6 +66,46 @@ describe('entropySlope', () => {
     const asc = series(0.25, 0.0005, SLOPE_WINDOW_TICKS);
     const desc = [...asc].reverse();
     expect(entropySlope(desc)).toBeCloseTo(entropySlope(asc)!, 9);
+  });
+
+  it('khoảng trống lớn ngay trước mốc cửa sổ không được pha loãng dốc — chọn điểm gần mốc nhất, không phải điểm cuối trước mốc', () => {
+    // entropy phẳng ở 0 cho tới tick 900, rồi leo đúng 0.0003/tick từ 900 tới 1000 (last).
+    // targetTick = 1000 - 100 = 900. Điểm đo gần nhất *trước* 900 là tick 500 (cách 400 tick,
+    // vì mọi tick từ 500 đến 900 đều bị thiếu — một khoảng trống lớn, ví dụ feed downsample).
+    // Điểm đo gần nhất *sau* 900 là tick 910 (chỉ cách 10 tick).
+    //
+    // Quy tắc cũ "điểm cuối cùng trước mốc" sẽ neo vào tick 500 → span = 500 tick, pha loãng
+    // dốc thật (0.0003) xuống còn 0.00006 — dưới CLIMB_SLOPE_THRESHOLD, bỏ sót đúng tín hiệu
+    // leo mà module này được hiệu chuẩn để bắt. Quy tắc "điểm gần mốc nhất" neo vào tick 910
+    // → span = 90 tick, đo đúng dốc thật.
+    const points: EntropyPoint[] = [
+      { tick: 500, entropy: 0 },
+      { tick: 910, entropy: 0.0003 * 10 },
+      { tick: 1000, entropy: 0.0003 * 100 },
+    ];
+
+    const slope = entropySlope(points);
+    expect(slope).not.toBeNull();
+    expect(slope!).toBeCloseTo(0.0003, 6);
+    expect(slope!).toBeGreaterThanOrEqual(CLIMB_SLOPE_THRESHOLD);
+  });
+
+  it('chuỗi lấy mẫu không đều (khoảng cách tick thay đổi) vẫn đo đúng dốc trong cửa sổ gần mốc', () => {
+    // Cùng cấu trúc phẳng-rồi-leo (0 tới tick 900, leo 0.0003/tick sau đó), nhưng lấy mẫu ở
+    // các tick cách nhau không đều: 500, 560, 630, 710, 780, 845 (mọi khoảng cách khác nhau,
+    // không có tick nào bị lặp lại đều đặn), rồi tới 921, 949, 972, 991, 1000 sau khoảng trống
+    // quanh mốc 900. Điểm gần mốc 900 nhất là tick 921 (cách 21), không phải tick 845 (cách 55).
+    const points: EntropyPoint[] = [500, 560, 630, 710, 780, 845, 921, 949, 972, 991, 1000].map(
+      (tick) => ({
+        tick,
+        entropy: tick <= 900 ? 0 : 0.0003 * (tick - 900),
+      }),
+    );
+
+    const slope = entropySlope(points);
+    expect(slope).not.toBeNull();
+    expect(slope!).toBeCloseTo(0.0003, 6);
+    expect(slope!).toBeGreaterThanOrEqual(CLIMB_SLOPE_THRESHOLD);
   });
 });
 

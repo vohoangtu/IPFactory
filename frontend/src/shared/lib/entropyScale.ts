@@ -65,10 +65,18 @@ export function entropyAxisDomain(values: number[]): [number, number] {
 }
 
 /**
- * Dốc entropy mỗi tick trên `window` tick gần nhất, hoặc `null` khi chuỗi chưa đủ dài.
+ * Dốc entropy mỗi tick trên xấp xỉ `window` tick gần nhất, hoặc `null` khi chuỗi chưa đủ dài.
  *
  * Trả `null` chứ không ngoại suy từ hai điểm: thiếu dữ liệu không phải bằng chứng của yên,
  * cũng không phải của đang leo.
+ *
+ * Điểm mốc `base` là điểm ĐO ĐƯỢC gần `last.tick - window` nhất — về một trong hai phía —
+ * chứ không phải "điểm cuối cùng trước mốc đó". Với chuỗi tick liên tục hai cách chọn trùng
+ * nhau; với chuỗi có khoảng trống (thiếu tick, feed downsample) thì "điểm cuối trước mốc" có
+ * thể lùi rất xa về quá khứ, khiến `span` phình to vô căn cứ và pha loãng dốc xuống dưới
+ * `CLIMB_SLOPE_THRESHOLD` dù dốc thật trong đúng `window` tick gần nhất đã vượt — mất đúng tín
+ * hiệu mà module này được hiệu chuẩn để bắt. Chọn điểm gần nhất giới hạn sai số còn nửa chu kỳ
+ * lấy mẫu, thay vì để nó không giới hạn.
  */
 export function entropySlope(
   points: EntropyPoint[],
@@ -83,9 +91,13 @@ export function entropySlope(
   if (sorted[0].tick > targetTick) return null;
 
   let base = sorted[0];
+  let bestDiff = Math.abs(base.tick - targetTick);
   for (const p of sorted) {
-    if (p.tick <= targetTick) base = p;
-    else break;
+    const diff = Math.abs(p.tick - targetTick);
+    if (diff < bestDiff) {
+      base = p;
+      bestDiff = diff;
+    }
   }
 
   const span = last.tick - base.tick;
