@@ -60,7 +60,7 @@ export function WavefunctionLens({ universeId }: { universeId: number }) {
         <>
           {/* Hàng đầu: gauges + entropy chart */}
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-            <WavefunctionGauges wavefunction={wavefunction} informationalMass={informationalMass} />
+            <WavefunctionGauges wavefunction={wavefunction} informationalMass={informationalMass} history={snapshots} />
             <EntropyChart history={snapshots} />
           </div>
 
