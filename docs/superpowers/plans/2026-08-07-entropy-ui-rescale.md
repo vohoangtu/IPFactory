@@ -98,7 +98,9 @@ describe('entropyAxisDomain', () => {
   });
 
   it('bỏ qua giá trị không hữu hạn', () => {
-    expect(entropyAxisDomain([0.1, Number.NaN, Number.POSITIVE_INFINITY])).toEqual([0, 0.115]);
+    // Viết `0.1 * 1.15` chứ không phải `0.115`: trong dấu phẩy động IEEE-754 chúng KHÁC nhau
+    // (0.11499999999999999), nên hằng viết tay sẽ làm test đỏ vì lý do không liên quan đến code.
+    expect(entropyAxisDomain([0.1, Number.NaN, Number.POSITIVE_INFINITY])).toEqual([0, 0.1 * 1.15]);
   });
 });
 
