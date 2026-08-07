@@ -664,10 +664,10 @@ export function chartSeries(history: Snapshot[]) {
 
 export default function EntropyChart({ history }: Props) {
   const data = useMemo(() => chartSeries(history), [history]);
-  const domain = useMemo(
-    () => entropyAxisDomain(data.flatMap((p) => [p.entropy, p.stability])),
-    [data],
-  );
+  // Trục CHỈ tính từ entropy. Gộp cả stability vào là hỏng đúng mục tiêu: ở trạng thái khoẻ
+  // (entropy 0.05–0.15, stability ~0.9–1.0) stability chi phối max, trục phình lên ~1.06 và
+  // đường entropy lại bị nén xuống đáy — chính cái bug phase này tồn tại để sửa.
+  const domain = useMemo(() => entropyAxisDomain(data.map((p) => p.entropy)), [data]);
 
   const isEmpty = data.length === 0;
 ```
@@ -680,17 +680,21 @@ Then change the heading and the `YAxis` inside the existing JSX. Heading:
       </h3>
 ```
 
-`YAxis` (currently `domain={[0, 1]}` at line ~100):
+`YAxis` (currently `domain={[0, 1]}` at line ~100) becomes **two** axes — entropy adaptive, stability fixed. A single shared axis is what broke Task 3: with entropy at 0.05–0.15 and stability near 1.0, stability dominates and squashes entropy back into the bottom of the frame.
 
 ```tsx
             <YAxis
+              yAxisId="entropy"
               stroke="#475569"
               tick={{ fill: '#64748b', fontSize: 12 }}
               domain={domain}
             />
+            <YAxis yAxisId="stability" orientation="right" hide domain={[0, 1]} />
 ```
 
-Leave the gradients, `CartesianGrid`, `XAxis`, `Tooltip` and both `Area` elements untouched.
+Then give each `Area` its axis — the entropy `Area` gets `yAxisId="entropy"`, the stability `Area` gets `yAxisId="stability"`. Leave the gradients, `CartesianGrid`, `XAxis` and `Tooltip` untouched.
+
+**Test this specifically:** a case with entropy around 0.05–0.15 and stability around 0.9–1.0 must leave the entropy domain small (well under 0.3). Make it bite — confirm it fails if the domain is computed over both series.
 
 - [ ] **Step 4: Update the lens to supply real history**
 
