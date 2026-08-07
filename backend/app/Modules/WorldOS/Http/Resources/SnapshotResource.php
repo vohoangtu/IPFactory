@@ -13,6 +13,11 @@ class SnapshotResource extends JsonResource
             'id' => $this->id,
             'universe_id' => (int) $this->universe_id,
             'tick' => (int) $this->tick,
+            // Hàng ghi trước khi cột này tồn tại (hoặc ghi mà không nêu version) đọc là 1,
+            // khớp default ở tầng cột (migration `add_schema_version_to_universe_snapshots`)
+            // và giả định `?? 1` ở FE (`SnapshotPanel.tsx`). Thiếu dòng này, FE luôn thấy
+            // mọi snapshot cùng version 1 và cảnh báo ranh giới ngữ nghĩa không bao giờ hiện.
+            'schema_version' => (int) ($this->schema_version ?? 1),
             'label' => "Snapshot {$this->tick}",
             'created_at' => optional($this->created_at)->toISOString(),
             'summary' => $this->getSummary(),

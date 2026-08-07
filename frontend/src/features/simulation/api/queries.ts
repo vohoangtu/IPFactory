@@ -11,13 +11,23 @@ import type { Snapshot, BranchSummary, GenomeComparison } from '@/shared/types/a
 const DEFAULT_POLL_MS = 15_000;
 
 export const simulationQueries = {
-  /** Snapshots for a universe */
-  snapshots: (universeId: number, refetchInterval: number | false = DEFAULT_POLL_MS) =>
+  /**
+   * Snapshots for a universe.
+   *
+   * `limit` nằm SAU prefix `qk.snapshots(id)` chứ không đổi chính hàm key: chỗ
+   * `invalidateQueries({ queryKey: qk.snapshots(id) })` ở hooks/index.ts dựa vào việc React
+   * Query khớp theo prefix, nên đổi hàm key sẽ âm thầm làm hỏng invalidate sau khi tạo snapshot.
+   */
+  snapshots: (
+    universeId: number,
+    refetchInterval: number | false = DEFAULT_POLL_MS,
+    limit = 50,
+  ) =>
     queryOptions({
-      queryKey: qk.snapshots(universeId),
+      queryKey: [...qk.snapshots(universeId), limit],
       queryFn: async (): Promise<Snapshot[]> => {
         const data = takeData<Snapshot[] | undefined>(
-          (await apiClient.get(`/worldos/universes/${universeId}/snapshots`, { params: { limit: 50 } })).data,
+          (await apiClient.get(`/worldos/universes/${universeId}/snapshots`, { params: { limit } })).data,
         );
         return Array.isArray(data) ? data : [];
       },

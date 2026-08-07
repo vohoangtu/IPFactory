@@ -103,7 +103,7 @@ class UniverseController extends Controller
         $rows = UniverseSnapshot::where('universe_id', (int) $id)
             ->orderByDesc('tick')
             ->limit($limit)
-            ->get(['id', 'universe_id', 'tick', 'state_vector', 'entropy', 'stability_index', 'metrics', 'created_at']);
+            ->get(['id', 'universe_id', 'tick', 'schema_version', 'state_vector', 'entropy', 'stability_index', 'metrics', 'created_at']);
 
         return SnapshotResource::collection($rows)->response();
     }

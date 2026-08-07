@@ -6,7 +6,8 @@
  * 2 — sau P3, trước P2: civ_fields là đại lượng phái sinh thuần; attractor đo bằng
  *     BFS trên đồ thị.
  * 3 — sau P2: entropy có sink vô điều kiện. Trước đó mọi zone ghim ở trần 1.0 từ
- *     khoảng tick 330 trở đi; giờ nó ngồi ở cân bằng drift/lambda (~0.02–0.37).
+ *     khoảng tick 330 trở đi; giờ nó giữ thấp ~1000 tick rồi phần lớn thế giới CHUYỂN PHA
+ *     lên trần (đo 2026-08-07: 8/10 seed), một số ít đi ngược về ~0.02.
  *
  * Biểu đồ bắc qua ranh giới sẽ có một bậc nhảy không phải do động lực học.
  */
@@ -16,8 +17,8 @@ export const CURRENT_SCHEMA_VERSION = 3;
 const BOUNDARY_DESCRIPTIONS: Record<string, string> = {
   '1-2': 'civ_fields trước đây bị suy giảm khoảng 60%.',
   '2-3':
-    'entropy trước đây ghim ở trần 1.0 từ khoảng tick 330 trở đi; giờ nó ngồi ở ' +
-    'cân bằng drift/lambda (~0.02–0.37).',
+    'entropy trước đây ghim ở trần 1.0 từ khoảng tick 330 trở đi; giờ nó giữ thấp ' +
+    'khoảng một nghìn tick rồi thường chuyển pha lên trần.',
 };
 
 /** Dãy snapshot có trộn nhiều phiên bản ngữ nghĩa hay không. */

@@ -3,19 +3,39 @@
 import { Activity, Shield, AlertTriangle, Database } from 'lucide-react';
 
 import GaugeCard from '@/shared/ui/GaugeCard';
-import type { WavefunctionData, InformationalMass } from '@/shared/types/api';
+import type { WavefunctionData, InformationalMass, Snapshot } from '@/shared/types/api';
+import { entropySlope, entropyStatus } from '@/shared/lib/entropyScale';
 
 interface Props {
   wavefunction: WavefunctionData | undefined;
   informationalMass: InformationalMass | undefined;
+  history: Snapshot[];
 }
 
 type GaugeTone = 'cyan' | 'amber' | 'danger' | 'emerald' | 'violet';
 
-function entropyTone(v: number): GaugeTone {
-  if (v > 0.7) return 'danger';
-  if (v < 0.3) return 'cyan';
-  return 'amber';
+/**
+ * Màu và chú thích cho gauge entropy.
+ *
+ * Ngưỡng 0.3/0.7 GIỮ NGUYÊN — đo được là chúng vẫn đúng và vẫn kích hoạt: 8/10 seed chạy lên
+ * trần 0.93–0.97. Cái thêm vào là bậc "đang leo": giá trị còn thấp nhưng dốc đã vượt ngưỡng đo
+ * được, tức chuyển pha nhiều khả năng đang tới trong vài trăm tick. Bắt được 78%, báo nhầm 14%
+ * — nên nó là chú ý, không phải báo động, và con số thật luôn hiện ngay bên cạnh.
+ */
+export function entropyGauge(
+  entropy: number,
+  history: Snapshot[],
+): { tone: GaugeTone; meta: string } {
+  const slope = entropySlope(history.map((s) => ({ tick: s.tick, entropy: s.entropy })));
+  const status = entropyStatus(entropy, slope);
+
+  if (status === 'critical') return { tone: 'danger', meta: 'Ở trần — hệ đã mất trật tự' };
+  if (status === 'elevated') return { tone: 'amber', meta: 'Dải giữa' };
+  if (status === 'climbing') {
+    const perThousand = ((slope ?? 0) * 1000).toFixed(3);
+    return { tone: 'amber', meta: `Đang leo (+${perThousand}/1000 tick)` };
+  }
+  return { tone: 'cyan', meta: 'Ổn định' };
 }
 
 function stabilityTone(v: number): GaugeTone {
@@ -30,7 +50,7 @@ function collapseTone(v: number): GaugeTone {
   return 'amber';
 }
 
-export default function WavefunctionGauges({ wavefunction, informationalMass }: Props) {
+export default function WavefunctionGauges({ wavefunction, informationalMass, history }: Props) {
   const wf = wavefunction?.wavefunction;
 
   const entropy  = wf?.entropy ?? 0;
@@ -38,14 +58,17 @@ export default function WavefunctionGauges({ wavefunction, informationalMass }: 
   const collapse  = wf?.collapse_probability ?? 0;
   const mass      = informationalMass?.informational_mass ?? 0;
 
+  // Tính một lần — dùng lại cho cả meta lẫn tone thay vì đo dốc trên tới 150 điểm hai lần mỗi render.
+  const entropyGaugeResult = entropyGauge(entropy, history);
+
   return (
     <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-4">
       <GaugeCard
         label="Entropy"
         value={entropy.toFixed(3)}
-        meta={`Attractor: ${wf?.active_attractor ?? '—'}`}
+        meta={`${entropyGaugeResult.meta} · Attractor: ${wf?.active_attractor ?? '—'}`}
         icon={Activity}
-        tone={entropyTone(entropy)}
+        tone={entropyGaugeResult.tone}
         progress={entropy}
         index={0}
       />
