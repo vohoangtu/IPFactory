@@ -31,6 +31,13 @@ describe('entropyAxisDomain', () => {
     expect(entropyAxisDomain([0.4, 0.93, 0.995])).toEqual([0, 1]);
   });
 
+  it('kẹp trần trục ở 1.0 khi max nằm trong (0.87, 0.99) — đúng dải trần đo được của 8/10 seed', () => {
+    // max = 0.95 < CEILING (0.99) nên rơi vào nhánh padding: 0.95 * 1.15 = 1.0925.
+    // Không kẹp thì trục vượt 1.0 cho một đại lượng không thể vượt 1 — đúng bug Finding 1.
+    expect(entropyAxisDomain([0.95])).toEqual([0, 1]);
+    expect(entropyAxisDomain([0.9])).toEqual([0, 1]);
+  });
+
   it('dữ liệu rỗng cho trục tối thiểu chứ không phải NaN', () => {
     expect(entropyAxisDomain([])).toEqual([0, 0.05]);
   });

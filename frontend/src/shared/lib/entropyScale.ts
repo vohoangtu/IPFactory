@@ -61,7 +61,12 @@ export function entropyAxisDomain(values: number[]): [number, number] {
   const max = Math.max(...finite);
   if (max >= CEILING) return [0, 1];
 
-  return [0, Math.max(AXIS_MIN_HEADROOM, max * AXIS_PADDING)];
+  // Kẹp trần ở 1.0: entropy không thể vượt 1, nhưng với max trong (0.87, 0.99),
+  // max * AXIS_PADDING (1.15) cho ra 1.0005–1.1385 — đúng dải trần đo được (0.93–0.97)
+  // của 8/10 seed. Không kẹp thì tiêu đề trục hiện "0–1.09" cho một đại lượng bị chặn
+  // ở 1, và mục đích của CEILING (giữ "đang ở trần" đọc được là trần) bị vô hiệu hoá
+  // đúng chỗ nó cần hoạt động nhất.
+  return [0, Math.min(1, Math.max(AXIS_MIN_HEADROOM, max * AXIS_PADDING))];
 }
 
 /**

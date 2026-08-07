@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { sparklineDomain } from '../components/MetricsSparkline';
+import { render, screen } from '@testing-library/react';
+import { MetricsSparkline, sparklineDomain } from '../components/MetricsSparkline';
 
 describe('MetricsSparkline domain', () => {
   it('entropy axis thích ứng độc lập với stability', () => {
@@ -43,5 +44,23 @@ describe('MetricsSparkline domain', () => {
       { tick: 3, entropy: 0.10, stability: 0.98 },
     ]);
     expect(domain[1]).toBeLessThan(0.3);
+  });
+});
+
+describe('MetricsSparkline render', () => {
+  it('hiện dải trục entropy bằng chữ, không chỉ trong aria-label — cả hai YAxis đều `hide` nên người dùng có thị lực không có cách nào khác để thấy trục đang co giãn', () => {
+    render(
+      <MetricsSparkline
+        history={[
+          { tick: 1, entropy: 0.05, stability: 0.9 },
+          { tick: 2, entropy: 0.15, stability: 0.95 },
+        ]}
+      />,
+    );
+    const domain = sparklineDomain([
+      { tick: 1, entropy: 0.05, stability: 0.9 },
+      { tick: 2, entropy: 0.15, stability: 0.95 },
+    ]);
+    expect(screen.getByText(`Entropy trục 0–${domain[1].toFixed(2)}`)).not.toBeNull();
   });
 });

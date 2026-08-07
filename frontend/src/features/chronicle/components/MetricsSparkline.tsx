@@ -20,15 +20,23 @@ export function MetricsSparkline({ history }: { history: MetricPoint[] }) {
   }
   const entropyDomain = sparklineDomain(history);
   return (
-    <div className="h-24 w-full" role="img" aria-label={`Diễn biến entropy (trục 0–${entropyDomain[1].toFixed(2)}), stability (trục 0–1)`}>
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={history} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
-          <YAxis hide yAxisId="entropy" domain={entropyDomain} />
-          <YAxis hide yAxisId="stability" domain={[0, 1]} />
-          <Line type="monotone" dataKey="stability" yAxisId="stability" stroke="var(--color-primary)" dot={false} strokeWidth={1.5} isAnimationActive={false} />
-          <Line type="monotone" dataKey="entropy" yAxisId="entropy" stroke="var(--color-danger)" dot={false} strokeWidth={1.5} isAnimationActive={false} />
-        </LineChart>
-      </ResponsiveContainer>
+    <div className="w-full">
+      <div className="h-24 w-full" role="img" aria-label={`Diễn biến entropy (trục 0–${entropyDomain[1].toFixed(2)}), stability (trục 0–1)`}>
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={history} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
+            <YAxis hide yAxisId="entropy" domain={entropyDomain} />
+            <YAxis hide yAxisId="stability" domain={[0, 1]} />
+            <Line type="monotone" dataKey="stability" yAxisId="stability" stroke="var(--color-primary)" dot={false} strokeWidth={1.5} isAnimationActive={false} />
+            <Line type="monotone" dataKey="entropy" yAxisId="entropy" stroke="var(--color-danger)" dot={false} strokeWidth={1.5} isAnimationActive={false} />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+      {/* Cả hai YAxis đều `hide` — dải trục thích ứng trước đây chỉ tới được aria-label,
+          nên người dùng có thị lực không thấy trục đang co giãn giữa hai lần xem. Dòng chữ
+          nhỏ này là bản hiển thị của cùng thông tin, giữ layout sparkline nhỏ gọn. */}
+      <p className="mt-0.5 text-[10px] text-[var(--color-text-muted)]">
+        Entropy trục 0–{entropyDomain[1].toFixed(2)}
+      </p>
     </div>
   );
 }
