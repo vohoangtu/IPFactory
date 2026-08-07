@@ -20,8 +20,9 @@ final class SnapshotManager
      * 1 = trước P3 (civ_fields bị nhân FIELD_PRESERVATION_RATE, attractor đo theo ID zone)
      * 2 = sau P3 (civ_fields là đại lượng phái sinh thuần, attractor đo bằng BFS)
      * 3 = sau P2 (entropy có sink vô điều kiện. Trước đó mọi zone ghim ở trần 1.0 từ
-     *     ~tick 330; giờ nó ngồi ở cân bằng drift/lambda). Biểu đồ bắc qua ranh giới
-     *     này có bậc nhảy.
+     *     ~tick 330; giờ nó giữ thấp ~1000 tick rồi phần lớn thế giới CHUYỂN PHA lên
+     *     trần 0.93–0.97 (đo 2026-08-07: 8/10 seed), một số ít đi ngược về ~0.02).
+     *     Biểu đồ bắc qua ranh giới này có bậc nhảy.
      */
     public const SCHEMA_VERSION = 3;
 
