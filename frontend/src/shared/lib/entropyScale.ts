@@ -40,6 +40,22 @@ const AXIS_PADDING = 1.15;
 /** Từ mức này coi như đã chạm trần; ghim trục về đúng 1.0. */
 const CEILING = 0.99;
 
+/**
+ * Nhãn cho một vạch trục entropy.
+ *
+ * Trục thích ứng sinh ra cận thô: `0.2299 × 1.15 = 0.264385`, `0.0547 × 1.15 = 0.0629999…`.
+ * Recharts in nguyên chuỗi đó lên trục, và nó bị cắt — đo được trên stack đã deploy
+ * (2026-08-07): vạch `0.0629999…` hiển thị thành `9999999`, trông như một giá trị vô nghĩa.
+ *
+ * Ba chữ số thập phân đủ cho cả hai chế độ đo được: dải yên (0.01–0.15) vẫn phân biệt được,
+ * và dải trần (0.93–0.97) không mất thông tin nào đáng kể.
+ */
+export function formatEntropyTick(value: number): string {
+  if (!Number.isFinite(value)) return '';
+  // `parseFloat` bỏ số 0 thừa ở đuôi: 0.050 → "0.05", 1.000 → "1".
+  return String(parseFloat(value.toFixed(3)));
+}
+
 export type EntropyStatus = 'calm' | 'climbing' | 'elevated' | 'critical';
 
 export interface EntropyPoint {
