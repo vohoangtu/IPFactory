@@ -12,63 +12,43 @@ import {
 } from 'recharts';
 
 import SectionPanel from '@/shared/ui/SectionPanel';
-import type { WavefunctionData, StateDelta } from '@/shared/types/api';
+import { entropyAxisDomain } from '@/shared/lib/entropyScale';
+import type { Snapshot } from '@/shared/types/api';
 
 interface Props {
-  wavefunction: WavefunctionData | undefined;
-  delta: StateDelta | undefined;
+  history: Snapshot[];
 }
 
-export default function EntropyChart({ wavefunction, delta }: Props) {
-  const data = useMemo(() => {
-    if (!wavefunction) return [];
+/**
+ * Chuỗi thời gian THẬT từ snapshot, cũ → mới (API trả mới nhất trước).
+ *
+ * Bản trước dựng ba điểm từ `delta`: điểm trước, một điểm giữa NỘI SUY TUYẾN TÍNH, và điểm
+ * hiện tại — rồi gắn nhãn như thể là chuỗi thời gian. Không trục nào cứu được thứ đó: một
+ * chuyển pha ~500 tick không thể hiện ra trong ba điểm, mà điểm giữa lại còn là bịa.
+ */
+export function chartSeries(history: Snapshot[]) {
+  return [...history]
+    .sort((a, b) => a.tick - b.tick)
+    .map((s) => ({
+      name: `T${s.tick}`,
+      entropy: Number(s.entropy.toFixed(4)),
+      stability: Number(s.stability_index.toFixed(4)),
+    }));
+}
 
-    const currentEntropy = wavefunction.wavefunction.entropy;
-    const currentStability = wavefunction.wavefunction.stability_index;
-
-    if (delta) {
-      const prevEntropy = Math.max(0, currentEntropy - delta.entropy_delta);
-      const prevStability = Math.max(0, currentStability - delta.stability_delta);
-
-      // Build a small history from the two known points with an interpolated midpoint
-      const midEntropy = (prevEntropy + currentEntropy) / 2;
-      const midStability = (prevStability + currentStability) / 2;
-
-      return [
-        {
-          name: `T-${delta.tick_span}`,
-          entropy: Number(prevEntropy.toFixed(4)),
-          stability: Number(prevStability.toFixed(4)),
-        },
-        {
-          name: `T-${Math.floor(delta.tick_span / 2)}`,
-          entropy: Number(midEntropy.toFixed(4)),
-          stability: Number(midStability.toFixed(4)),
-        },
-        {
-          name: `T${wavefunction.tick}`,
-          entropy: Number(currentEntropy.toFixed(4)),
-          stability: Number(currentStability.toFixed(4)),
-        },
-      ];
-    }
-
-    // Fallback — only current snapshot available
-    return [
-      {
-        name: `T${wavefunction.tick}`,
-        entropy: Number(currentEntropy.toFixed(4)),
-        stability: Number(currentStability.toFixed(4)),
-      },
-    ];
-  }, [wavefunction, delta]);
+export default function EntropyChart({ history }: Props) {
+  const data = useMemo(() => chartSeries(history), [history]);
+  // Trục CHỈ tính từ entropy. Gộp cả stability vào là hỏng đúng mục tiêu: ở trạng thái khoẻ
+  // (entropy 0.05–0.15, stability ~0.9–1.0) stability chi phối max, trục phình lên ~1.06 và
+  // đường entropy lại bị nén xuống đáy — chính cái bug phase này tồn tại để sửa.
+  const domain = useMemo(() => entropyAxisDomain(data.map((p) => p.entropy)), [data]);
 
   const isEmpty = data.length === 0;
 
   return (
     <SectionPanel>
       <h3 className="mb-6 text-sm font-black uppercase tracking-[0.2em] text-slate-300">
-        Entropy &amp; Stability
+        Entropy &amp; Stability <span className="font-normal tracking-normal text-slate-500">(trục 0–{domain[1].toFixed(2)})</span>
       </h3>
 
       {isEmpty ? (
@@ -95,10 +75,12 @@ export default function EntropyChart({ wavefunction, delta }: Props) {
               tick={{ fill: '#64748b', fontSize: 12 }}
             />
             <YAxis
+              yAxisId="entropy"
               stroke="#475569"
               tick={{ fill: '#64748b', fontSize: 12 }}
-              domain={[0, 1]}
+              domain={domain}
             />
+            <YAxis yAxisId="stability" orientation="right" hide domain={[0, 1]} />
             <Tooltip
               contentStyle={{
                 backgroundColor: '#0f0f12',
@@ -110,6 +92,7 @@ export default function EntropyChart({ wavefunction, delta }: Props) {
             <Area
               type="monotone"
               dataKey="entropy"
+              yAxisId="entropy"
               stroke="#f43f5e"
               strokeWidth={2}
               fill="url(#roseGradient)"
@@ -118,6 +101,7 @@ export default function EntropyChart({ wavefunction, delta }: Props) {
             <Area
               type="monotone"
               dataKey="stability"
+              yAxisId="stability"
               stroke="#22d3ee"
               strokeWidth={2}
               fill="url(#cyanGradient)"

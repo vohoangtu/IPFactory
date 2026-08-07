@@ -5,8 +5,8 @@ import {
   useInformationalMass,
   useConsciousness,
   useAscensionFilters,
-  useStateDelta,
 } from '../hooks';
+import { useSnapshots } from '@/features/simulation';
 import WavefunctionGauges from './WavefunctionGauges';
 import EntropyChart from './EntropyChart';
 import { PressurePanel } from './PressurePanel';
@@ -40,10 +40,11 @@ export function WavefunctionLens({ universeId }: { universeId: number }) {
   const { informationalMass, isLoading: massLoading, isError: massError } = useInformationalMass(universeId);
   useConsciousness(universeId); // warm cache — chưa có panel tiêu thụ trực tiếp trong lens này
   const { ascensionFilters, isLoading: afLoading, isError: afError } = useAscensionFilters(universeId);
-  const { delta, isLoading: deltaLoading, isError: deltaError } = useStateDelta(universeId);
+  // 150 snapshot đủ phủ cửa sổ dốc 100 tick với biên; `snapshot_interval` mặc định là 1.
+  const { snapshots, isLoading: histLoading, isError: histError } = useSnapshots(universeId, { limit: 150 });
 
-  const isInitialLoad = wfLoading && massLoading && afLoading && deltaLoading;
-  const isError = wfError || massError || afError || deltaError;
+  const isInitialLoad = wfLoading && massLoading && afLoading && histLoading;
+  const isError = wfError || massError || afError || histError;
 
   return (
     <div className="space-y-6">
@@ -60,7 +61,7 @@ export function WavefunctionLens({ universeId }: { universeId: number }) {
           {/* Hàng đầu: gauges + entropy chart */}
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
             <WavefunctionGauges wavefunction={wavefunction} informationalMass={informationalMass} />
-            <EntropyChart wavefunction={wavefunction} delta={delta} />
+            <EntropyChart history={snapshots} />
           </div>
 
           {/* Hàng sau: singularity / autopoiesis / ascension / field */}
