@@ -211,14 +211,25 @@ Secret mặc định trong compose là rủi ro vận hành: file này là đư�
 | `CLAUDE.md` / `DEVELOPER_GUIDE.md`: first run auto-seed | `.dev_status.md` 2026-08-07 đã đo: DB trống, phải `migrate --force` rồi `db:seed --force` rồi `worldos:demo-scenario`. Sai thứ tự thì demo vỡ foreign key. |
 | `DEVELOPER_GUIDE.md`: mở UI tại `localhost:5000`, engine `localhost:50051`, Neo4j `localhost:7474`, social engine cổng **8002** | Compose chỉ publish **80** và **8000**. Frontend trong compose là cổng 3000. Social engine là **5001**. |
 | `AGENTS.md` / `CLAUDE.md`: 9 module | `backend/app/Modules/` có **10**: Achievement, Institutions, Intelligence, Knowledge, Narrative, Psychology, Simulation, SocialGraph, World, WorldOS. |
-| `AGENTS.md`: social engine không có test | `sim/social-engine/tests/` có 5 file. |
+| `AGENTS.md`: social engine không có test | `sim/social-engine/tests/` có 5 file, khoảng 34 hàm test. |
+| `AGENTS.md`: Vitest environment `node` | `frontend/vitest.config.ts` đặt `environment: 'jsdom'`. |
+| `DOCKER_GUIDE.md`: Nginx host cổng **8080** | Compose map **`80:80`**. |
+| `deployment/README.md`: image `neo4j:5-community` | Compose dùng `neo4j:2026.02.3-community`. |
 | OpenSpec `vaf-phase-2-frontend-engine/tasks.md` (toàn bộ `[x]`) trỏ `frontend/src/lib/vaf`, `src/components`, route `narrative-cinema` | Code VAF nằm ở `frontend/src/features/cinema/`. Route chiếu là `(cinema)/chronicle/[chronicleId]`. Legacy `src/components`, `src/hooks`, `src/lib` đã bị xóa ở P4. |
 | `openspec/changes/narrative-loom-hardening/` | Chỉ có `.openspec.yaml` (`status: proposed`). Không proposal, không tasks. |
 | `.dev_status.md` mục nợ 2026-08-07: `config/worldos.php` không có khóa `autopoiesis` | `worldos.php` `array_merge` `worldos_simulation.php`, file đó có `autopoiesis.enabled` / `tick_interval` / `entropy_threshold`. Nợ này đã được giải trên `main`. File status dài ~1500 dòng và không gạch nợ đã xong. |
 
 `SIMULATION_ENGINE_GRPC_URL` mặc định `http://engine:50052`. `AppServiceProvider` chỉ dựng `GrpcSimulationEngineClient` khi URL là `grpc://` **và** có `Grpc\ChannelCredentials`. Compose đặt URL `http://`, image không cài extension grpc, nên đường đang chạy là `HttpSimulationEngineClient`. Tên biến nói gRPC; hành vi mặc định là HTTP. Nginx `/api/sim/` cũng proxy engine HTTP 50052. Đây là hai client song song, không phải một URL trỏ nhầm cổng một cách đơn giản.
 
-`WORLDOS_GRAPH_ENABLED` trên service `backend` mặc định `true`, trên `scheduler` mặc định `false`.
+Ba lệch cấu hình giữa process PHP trong cùng một compose:
+
+- `WORLDOS_GRAPH_ENABLED`: `backend` mặc định `true`, `scheduler` và `worker` mặc định `false`.
+- `WORLDOS_EVENT_BUS_DRIVER`: `backend` mặc định `redis_stream`, `scheduler` và `worker` mặc định `database`. Event phát từ request có thể không tới worker.
+- `backend` chỉ `depends_on` postgres và redis healthy. Engine, Neo4j, Redpanda không nằm trong điều kiện đó, nên tick đầu có thể chạy khi engine chưa nghe cổng.
+
+`deployment/centrifugo/config.json` đặt `client.insecure: true` và `allowed_origins: ["*"]`. Comment trong chính file đó ghi `auth()` phía Laravel chưa được gọi lúc runtime, và chỉ được tắt `insecure` sau khi bật `subscribe_proxy` rồi kiểm trên stack đang chạy. HMAC và API key trong file trùng chuỗi mặc định của compose. Cổng 8000 được publish ra host.
+
+`GET /worldos/config/keys` nằm trong nhóm route public (`backend/app/Modules/WorldOS/routes/api.php`). `AiConfigController::listKeys` decrypt từng khóa trong pool và trả 4 ký tự cuối (`key_preview`). UI admin không gọi path này; nó gọi `/ai-key-pool`. `POST /worldos/centrifugo/token` cũng public và cấp token ẩn danh theo IP. Ba `GET /loom/v1/narrative/*` không có `auth:sanctum` lẫn `loom.secret` (webhook POST thì đã có shared secret).
 
 ### 3.6 Nợ kỹ thuật còn thật
 
@@ -227,7 +238,7 @@ Secret mặc định trong compose là rủi ro vận hành: file này là đư�
 1. **Entropy toàn cục lệch pha.** `systems/mod.rs` gọi `global_update` (trung bình entropy zone) **trước** `diffusion` và `post_process`, hai bước này vẫn sửa entropy zone. Ghi chú tháng 8 đo được `zone_min > global`. Sửa đụng động lực học và golden master.
 2. **`useStateDelta` không còn người gọi.** Hàm, query key và type `StateDelta` vẫn export ở `@/features/wavefunction`. Endpoint `/apex/v10/universes/{id}/delta` không được UI gọi. Gỡ là đổi public API của feature.
 3. **`rule_engine.enabled` đã được nối** (commit `4959c1e`, default `true` trong `worldos_simulation.php`). Nợ "cờ vô hiệu" trong session P3 đã được xử lý; default đảo từ `false` sang `true` để giữ hành vi cũ.
-4. **Bốn nguồn genome** từng được ghi trong session P2 (`KernelGenome::default`, mutation floor, cột `kernel_genome`, `GenomeAdaptationService`). Cần một lượt xác nhận `GenomeAdaptationService::adapt()` còn dead hay đã được gọi trước khi xóa.
+4. **`GenomeAdaptationService` là injection chết.** `MetaCosmicStage` nhận service ở constructor (dòng 71) và không gọi `adapt()`. Đó là nguồn genome thứ tư nằm chờ, cạnh `KernelGenome::default`, sàn mutation, và cột `kernel_genome`.
 5. **Pint ~1157 file** nếu con số tháng 8 vẫn đúng. Chưa đo lại.
 6. **84 file `__pycache__` / `.pyc` đang được git theo dõi** (Python 3.13, pytest 9). `.gitignore` chỉ ignore `narrative-loom/__pycache__/`.
 7. **`deployment/bloom.prod.Dockerfile`** không có service tương ứng.
@@ -245,6 +256,9 @@ Secret mặc định trong compose là rủi ro vận hành: file này là đư�
 | Next 16.1.6 trên image self-host | Cao | Nhiều advisory critical/high đã được sửa ở 16.5.0 cùng dòng major. |
 | Laravel 13.5.0 thấp hơn các bản vá 13.10–13.43 | Cao | Năm advisory dòng 13 có mốc sửa tường minh. |
 | Secret mặc định + Nginx :80 | Cao | Deploy quên env là chạy mật khẩu đã commit. |
+| Centrifugo `client.insecure: true`, origin `*` | Cao | Subscribe không đi qua `auth()` của Laravel. Cổng 8000 publish ra host. Tắt cờ một mình sẽ làm realtime gãy cho đến khi có `subscribe_proxy`. |
+| Event bus lệch backend / worker | Cao | Backend `redis_stream`, scheduler và worker `database`. Job và event có thể không gặp nhau. |
+| `GET /worldos/config/keys` public | Vừa | Decrypt mọi khóa AI và trả 4 ký tự cuối cho client không đăng nhập. UI không dùng path này. |
 | Wasmtime 26 khi luật DSL có thể biến đổi (autopoiesis) | Cao | 25 major phía sau, 39 advisory. Chưa chứng minh hết đều khai thác được trong VM hiện tại. |
 | Viết lại orchestrator sang Laravel Rust ngay | Cao | Framework beta 0.1, hàng đợi không tương thích PHP, schema migration khác, Timescale/Centrifugo/gRPC/Neo4j không nằm trong framework. Chi tiết mục 5. |
 | Golden master engine | Cao | Mọi sửa thứ tự system hoặc wasmtime/rand có thể đổi tick và buộc rebaseline. |
@@ -457,7 +471,7 @@ Việc nên làm:
 - Pin mọi `FROM` và tag major (`php`, `node`, `python`, `cargo-chef`, `timescaledb-ha:pg18`, `nginx`).
 - Node 26, PHP 8.5 hoặc 8.6, Python 3.13.
 - Compose từ chối boot khi `APP_ENV=production` mà vẫn dùng secret mặc định.
-- TLS ở Nginx hoặc một proxy phía trước. Không để Centrifugo `:8000` phơi ra Internet nếu không có auth đúng (cần rà `deployment/centrifugo/config.json` trong Phase 0).
+- TLS ở Nginx hoặc một proxy phía trước. Centrifugo đang `client.insecure: true` (cuối mục 3.5); tắt cờ chỉ sau khi `subscribe_proxy` đã được kiểm trên stack chạy.
 - Sửa tài liệu boot: migrate, seed, demo-scenario. Healthcheck hiện tại không làm việc đó.
 - CI GitHub Actions (xem Phase 0). Một workflow nondeterminism là chưa đủ.
 
@@ -477,12 +491,14 @@ Mục tiêu: một người clone repo chạy được đúng lệnh, CI bắt �
 | 0.2 | Next 16.1.6 → 16.5.0, axios ≥ 1.20.0, khóa lại lockfile, chạy `npm run check` và vitest. | S | Vừa. Cùng major nhưng image optimization và cache của Next đổi hành vi giữa các minor; phải xem UI chronicle và ops. |
 | 0.3 | `composer update` trong dòng Laravel 13 lên bản ≥ 13.43 (và các bản vá Symfony/Guzzle mà lock kéo theo). Chạy PHPUnit. | M | Vừa. Có thể làm đổi thêm số test đỏ. |
 | 0.4 | Phân loại 24 Feature fail và 47 chỗ `markTestSkipped`. Sửa cái nào là assertion lệch hợp đồng đã chốt. Cái nào là sản phẩm chưa làm thì đánh dấu skip kèm lý do một dòng, hoặc xóa test chết. Mục tiêu CI xanh mà không xóa im lặng. | L | Vừa. |
-| 0.5 | Sửa `AI_CONTEXT.md`, `DEVELOPER_GUIDE.md`, `.cursorrules`, `AGENTS.md`, `CLAUDE.md`: Laravel 13, không còn compose dev, cổng thật (Nginx 80, frontend container 3000, dev server 5000, social 5001), 10 module, boot ba bước, social engine có test. | S | Thấp. |
+| 0.5 | Sửa `AI_CONTEXT.md`, `DEVELOPER_GUIDE.md`, `DOCKER_GUIDE.md`, `deployment/README.md`, `.cursorrules`, `AGENTS.md`, `CLAUDE.md`: Laravel 13, không còn compose dev, cổng thật (Nginx **80**, không phải 8080; frontend container 3000; dev server 5000; social 5001), Neo4j `2026.02`, Vitest `jsdom`, 10 module, boot ba bước, social engine có test. | S | Thấp. |
 | 0.6 | Gỡ 84 file bytecode khỏi git, ignore `__pycache__` toàn repo. Xóa hoặc sửa `sim/Cargo.toml` để không trỏ crate không tồn tại. Ghi chú `bloom.prod.Dockerfile` là thừa hoặc xóa nếu xác nhận không ai build. | S | Thấp. |
 | 0.7 | Pin image Node sang 26 và xác nhận `next build` standalone. Pin `php` patch tạm thời (8.4.x mới nhất) cho đến Phase 1. Pin `cargo-chef` theo digest hoặc tag Rust cụ thể. | M | Vừa. Node 20 → 26 có thể lộ API đã bỏ. |
 | 0.8 | Production boot fail-fast khi secret còn giá trị mặc định trong compose. Không đổi default của môi trường dev cục bộ nếu developer cần `up` nhanh, nhưng tách rõ file env mẫu. | S | Thấp. |
 | 0.9 | Một trang boot ngắn thay cho câu "auto-seed": `migrate --force`, `db:seed --force`, `worldos:demo-scenario`, đúng thứ tự. | S | Thấp. |
 | 0.10 | Đo lại Pint và ghi số thật. Chưa format 1157 file trong phase này. | S | Thấp. |
+| 0.11 | Cùng một `WORLDOS_EVENT_BUS_DRIVER` cho backend, scheduler, worker (đích `redis_stream` nếu đó là đường backend đang phát). Thêm `depends_on` engine trước khi scheduler chạy tick. | S | Vừa. Đổi driver của worker khi queue database đang có job tồn sẽ bỏ sót job cũ. |
+| 0.12 | Đưa `GET /worldos/config/keys` và `GET /worldos/config/settings` vào nhóm `auth:sanctum`, hoặc xóa nếu không còn client. Giữ `POST centrifugo/token` public cho đến khi Phase 3 bật subscribe proxy. | S | Thấp với UI hiện tại (admin gọi `/ai-key-pool`). |
 
 Phase 0 cố ý không bump wasmtime, rand, LangGraph, hay PHP 8.6. Những thứ đó đổi hành vi hoặc đổi major.
 
@@ -508,8 +524,8 @@ Phase 0 cố ý không bump wasmtime, rand, LangGraph, hay PHP 8.6. Những th�
 | 2.2 | Một quyết định cho entropy lệch pha (`global_update` trước diffusion). Có chủ đích thì rebaseline golden master và nói rõ trong spec. | L | Cao. |
 | 2.3 | Gỡ hoặc dùng lại `useStateDelta`. Nếu gỡ, xóa export public và route nếu không còn client. | S | Thấp. |
 | 2.4 | Một client engine. Giữ HTTP 50052 làm đường mặc định (đúng image hiện tại) hoặc cài `ext-grpc` và dùng `grpc://engine:50051`. Đổi tên biến cho khớp. | M | Vừa. |
-| 2.5 | `WORLDOS_GRAPH_ENABLED` cùng một default trên backend và scheduler. | S | Thấp. |
-| 2.6 | Rà import chéo module PHP: chỉ đi qua `app/Contracts`. Sửa từng cụm khi đụng file, không làm một PR "tách hết". | L | Vừa. |
+| 2.5 | `WORLDOS_GRAPH_ENABLED` cùng một default trên backend, scheduler và worker. | S | Thấp. |
+| 2.6 | Hạ baseline trong `tests/Unit/Architecture/ModuleBoundaryTest.php`. Test ratchet này đã đo 2026-06-13: 119 import Service/Action/Repository chéo module ở tầng domain, cặp lớn nhất Simulation→Narrative = 44. Test fail nếu số tăng. Mỗi PR chỉ giảm một cặp, không viết lại ranh giới một lần. | L | Vừa. |
 | 2.7 | Archive OpenSpec đã xong (`vaf-phase-2`) và xóa change rỗng `narrative-loom-hardening` hoặc viết proposal thật. | S | Thấp. |
 | 2.8 | Thay `.dev_status.md` bằng một trang trạng thái ngắn (suite nào xanh, nợ nào mở). Chuyển nhật ký cũ sang `docs/sessions/`. | S | Thấp. |
 | 2.9 | Coverage tối thiểu cho frontend `features/wavefunction` và PHP Simulation, không đặt ngưỡng ảo cho toàn repo. | M | Thấp. |
@@ -518,7 +534,7 @@ Phase 0 cố ý không bump wasmtime, rand, LangGraph, hay PHP 8.6. Những th�
 
 | # | Việc | Effort | Rủi ro |
 |---|---|---|---|
-| 3.1 | TLS, secret nằm ngoài git, Centrifugo không publish rộng nếu chưa cần. | M | Vừa. |
+| 3.1 | TLS, secret nằm ngoài git. Centrifugo: bật `client.subscribe_proxy` tới route auth đã có, đặt `client.insecure` thành false, siết `allowed_origins`, bỏ publish `:8000` nếu proxy qua Nginx là đủ. Làm trên stack đang chạy, vì comment trong config nói auth hiện chưa được gọi. | M | Vừa. Realtime gãy nếu tắt `insecure` trước khi proxy subscribe hoạt động. |
 | 3.2 | Quyết định social engine: giữ (kèm LICENSE/NOTICE và ranh giới AGPL) hoặc tắt mặc định. | S để quyết, M để gỡ khỏi compose | Cao nếu phân phối mà chưa rõ license. |
 | 3.3 | Trace OpenTelemetry cho PHP, engine, Loom. Laravel Rust có sẵn OTel nhưng chưa cần nó để có trace. | M | Thấp. |
 | 3.4 | Golden master engine trong CI, artifact số hash, PR đụng `engine/worldos-core/src/systems` phải cập nhật có chủ đích. | M | Vừa. |
