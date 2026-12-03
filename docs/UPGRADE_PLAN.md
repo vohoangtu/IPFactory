@@ -417,7 +417,7 @@ Lát cắt đã chuyển (Nginx đưa các path này sang `backend_rs`, PHP gi�
 
 1. `GET /api/worldos/universes` và `GET /api/worldos/universes/{id}`
 2. `GET /api/worldos/worlds`
-3. `POST /api/worldos/simulation/advance` — một vòng: đọc state, `Advance` gRPC, ghi `universes` + `universe_snapshots`. Token Sanctum phải còn hạn, đúng hash, và có ability `*` hoặc `simulation:advance`. Chưa chạy pipeline PHP (narrative, rule VM, Centrifugo, scheduler).
+3. `POST /api/worldos/simulation/advance` — đọc state, `Advance` gRPC, ghi `universes` + `universe_snapshots`, rồi publish `universe.pulsed`. Token Sanctum phải còn hạn, đúng hash, và có ability `*` hoặc `simulation:advance`.
 4. `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/logout`, `GET /api/auth/me` — cùng hình JSON với `AuthController` PHP (`access_token`, `token_type`, `user` không có `password`).
 
 Thứ tự đề xuất cho các lát sau:
@@ -437,7 +437,9 @@ Thứ tự đề xuất cho các lát sau:
 
 `backend_rs_scheduler` chạy `schedule:work` mỗi phút cho world `is_autonomic`. PHP không còn lịch `worldos:pulse` để khỏi tick hai lần. Regulator, scheduler đa vũ trụ và EvolutionarySpark vẫn ở PHP. Bảng `jobs` serialize của PHP không được worker Rust đọc; container `worker` phải chạy đến khi bảng trống. Xem `backend-rs/QUEUE.md`.
 
-Đã sang Rust thêm: tạo universe genesis, toggle, xóa, metrics, actors, chronicles. `culture_identity` lấy từ metrics của snapshot nếu có, chưa chạy `CultureIdentityProjector` của PHP. Intelligence, Loom, APEX, SocialGraph, Psychology, Knowledge, Institutions, Achievement vẫn ở PHP. Smoke CI (`docker-compose.smoke.yml`) đã đăng ký user trên image orchestrator. Compose production đầy đủ chưa được boot trong CI. Social engine không đụng.
+Đã sang Rust thêm: tạo universe genesis, toggle, xóa, metrics, actors, chronicles. `culture_identity` lấy từ metrics của snapshot nếu có, chưa chạy `CultureIdentityProjector` của PHP. Intelligence, Loom, APEX, SocialGraph, Psychology, Knowledge, Institutions, Achievement vẫn ở PHP.
+
+Job `images` dựng image production của orchestrator và engine, rồi `docker-compose.e2e.yml` bật Timescale (`timescaledb-ha:pg18`), Redis, engine, Centrifugo v6, Nginx và `backend_rs`. Không có social engine. Nginx của job này dùng `deployment/nginx/e2e.conf`: cùng các location đã chuyển, không có upstream PHP/frontend vì `default.conf` phân giải tên `backend` và `frontend` lúc khởi động. Smoke (`deployment/smoke-e2e.sh`) đăng ký user, tạo universe, liệt kê, advance một tick qua gRPC, rồi đọc history Centrifugo kênh `universes:{id}` và bắt `universe.pulsed`. Run `47033541966` trên `e2a1cc2` xanh cả bốn job, log smoke in `e2e smoke ok`. Social engine không đụng.
 
 ---
 
