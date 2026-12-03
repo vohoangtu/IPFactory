@@ -13,4 +13,5 @@ pub fn routes(route: &mut Router) {
     route.get("/worldos/universes/{id}", handlers::universes::show);
     route.get("/worldos/worlds", handlers::worlds::index);
     route.post("/worldos/simulation/advance", handlers::advance::advance);
+    route.post("/worldos/centrifugo/subscribe", handlers::centrifugo::subscribe);
 }

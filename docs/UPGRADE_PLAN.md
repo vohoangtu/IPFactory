@@ -433,7 +433,7 @@ Thứ tự đề xuất cho các lát sau:
 | 7 | Psychology, Institutions, Knowledge, Achievement, SocialGraph | Không có HTTP riêng hoặc chỉ được Simulation gọi. Chuyển khi pipeline tick cần chúng. |
 | 8 | Scheduler và queue | Chỉ sau khi payload job không còn cần PHP. Issue #424 vẫn mở: hàng đợi hai framework không dùng chung. |
 
-**Centrifugo `client.insecure: true` chưa đổi.** Tắt cờ khi chưa có `subscribe_proxy` làm realtime gãy. Để Phase realtime, không nằm trong lát cắt này.
+**Centrifugo `client.insecure` vẫn `true`.** Đã có `POST /api/worldos/centrifugo/subscribe` và cùng luật kênh với PHP, nhưng config chưa trỏ proxy và cờ chưa tắt — chỉ làm khi có stack đang chạy để kiểm kết nối.
 
 ---
 
