@@ -69,6 +69,17 @@ CREATE TABLE IF NOT EXISTS universe_snapshots (
     UNIQUE (universe_id, tick)
 );
 
+CREATE TABLE IF NOT EXISTS ai_settings (
+    id bigserial PRIMARY KEY,
+    key varchar(255) NOT NULL UNIQUE,
+    value text NULL,
+    "group" varchar(255) NOT NULL DEFAULT 'general',
+    description varchar(255) NULL,
+    is_secret boolean NOT NULL DEFAULT false,
+    created_at timestamp NULL,
+    updated_at timestamp NULL
+);
+
 CREATE TABLE IF NOT EXISTS myth_scars (
     id bigserial PRIMARY KEY,
     universe_id bigint NOT NULL,
