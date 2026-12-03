@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS universes (
     axioms json NULL,
     kernel_genome json NULL,
     seed bigint NOT NULL DEFAULT 1,
+    forked_at_tick bigint NULL,
     created_at timestamp NULL,
     updated_at timestamp NULL
 );

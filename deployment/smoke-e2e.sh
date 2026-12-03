@@ -49,6 +49,19 @@ python3 -c 'import json; body=json.load(open("/tmp/worldos-e2e-apex.json")); ass
 curl -fsS "$base/api/worldos/service-status" -o /tmp/worldos-e2e-status.json
 python3 -c 'import json; body=json.load(open("/tmp/worldos-e2e-status.json")); assert body["services"]["database"]["status"]=="ok", body'
 
+code=$(curl -sS -o /tmp/worldos-e2e-fork.json -w '%{http_code}' \
+  -H 'content-type: application/json' \
+  -H "authorization: Bearer $token" \
+  -d '{"tick":1,"name":"Harbor branch"}' \
+  "$base/api/worldos/universes/$uid/fork")
+test "$code" = "201"
+curl -fsS -H "authorization: Bearer $token" "$base/api/worldos/universes/$uid/forks" -o /tmp/worldos-e2e-forks.json
+UID_="$uid" python3 -c 'import json,os; uid=int(os.environ["UID_"]); rows=json.load(open("/tmp/worldos-e2e-forks.json"))["data"]; assert any(row["name"]=="Harbor branch" for row in rows), rows'
+curl -fsS "$base/api/worldos/observatory/universes/$uid/feed" -o /tmp/worldos-e2e-feed.json
+python3 -c 'import json; body=json.load(open("/tmp/worldos-e2e-feed.json")); assert "data" in body and "meta" in body and body["meta"]["count"]==len(body["data"])'
+curl -fsS "$base/api/apex/wavefunction/$uid" -o /tmp/worldos-e2e-wave.json
+UID_="$uid" python3 -c 'import json,os; body=json.load(open("/tmp/worldos-e2e-wave.json"))["data"]; assert body["universe_id"]==int(os.environ["UID_"])'
+
 curl -fsS "$base/api/worldos/universes" -o /tmp/worldos-e2e-list.json
 UID_="$uid" python3 -c 'import json,os; uid=int(os.environ["UID_"]); rows=json.load(open("/tmp/worldos-e2e-list.json"))["data"]; assert any(row["id"]==uid and row["name"]=="Genesis of Harbor" for row in rows), rows'
 

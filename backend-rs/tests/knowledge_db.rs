@@ -105,6 +105,10 @@ async fn wiki_actor_and_loom_reads(app: laravel::Application) {
         .insert()
         .await
         .ok();
+    laravel::db::query!("ALTER TABLE universes ADD COLUMN IF NOT EXISTS forked_at_tick bigint NULL")
+        .insert()
+        .await
+        .ok();
     laravel::db::query!("ALTER TABLE actors ADD COLUMN IF NOT EXISTS death_tick bigint NULL")
         .insert()
         .await

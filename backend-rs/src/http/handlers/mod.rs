@@ -5,6 +5,7 @@ pub mod intelligence;
 pub mod knowledge;
 pub mod narrative;
 pub mod status;
+pub mod surface;
 pub mod centrifugo;
 pub mod chronicles;
 pub mod universes;

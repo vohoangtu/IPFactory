@@ -10,6 +10,7 @@ pub mod intelligence;
 pub mod realtime;
 pub mod routes;
 pub mod sim;
+pub mod surface;
 pub mod testing;
 
 pub use app::{configure, create};
