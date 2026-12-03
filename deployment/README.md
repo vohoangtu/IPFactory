@@ -58,7 +58,7 @@ Hệ thống được gói gọn trong một mạng nội bộ (`internal`), ng�
 - **Mặc định**: Graph sync tắt (`WORLDOS_GRAPH_ENABLED=false`). Bật bằng env:
   - `WORLDOS_GRAPH_ENABLED=true`
   - `WORLDOS_GRAPH_URI=http://neo4j:7474` (đã set mặc định trong compose)
-  - `WORLDOS_GRAPH_USERNAME` / `WORLDOS_GRAPH_PASSWORD` khớp với `NEO4J_AUTH` (mặc định `neo4j/worldos_secret`).
+  - `WORLDOS_GRAPH_USERNAME` / `WORLDOS_GRAPH_PASSWORD` khớp với `NEO4J_AUTH`. Sinh bằng `deployment/gen-secrets.sh`.
 - **Volume**: `worldos_prod_neo4jdata` cho dữ liệu Neo4j bền vững.
 
 ### 7. Event stream — Redpanda (`redpanda`) — Phase 1
@@ -84,7 +84,7 @@ http://localhost
 
 ## Biến môi trường tùy chọn (Optional env)
 
-- **Neo4j**: `NEO4J_AUTH=neo4j/your_password` (mặc định `neo4j/worldos_secret`). Khi bật graph sync, đặt `WORLDOS_GRAPH_PASSWORD` trùng với mật khẩu trong `NEO4J_AUTH`.
+- **Neo4j**: `NEO4J_AUTH=neo4j/<mật khẩu>`. Không có mật khẩu mặc định. Khi bật graph sync, đặt `WORLDOS_GRAPH_PASSWORD` trùng mật khẩu đó.
 - **Event bus**: `WORLDOS_EVENT_BUS_DRIVER=redis_stream` để đẩy sự kiện qua Redis Stream (backend/scheduler/worker đã nhận env từ compose).
 - **Event stream (Kafka)**: Service `redpanda` cung cấp Kafka API + REST (Pandaproxy). Bật publish event lên Kafka: `WORLDOS_EVENT_STREAM_KAFKA_ENABLED=true`, `WORLDOS_EVENT_STREAM_REST_PROXY_URL=http://redpanda:8082`. Chi tiết schema và consumer: `backend/docs/EVENT_STREAM_SCHEMA.md`.
 

@@ -4,7 +4,7 @@ services:
     image: postgres:18
     environment:
       POSTGRES_USER: worldos
-      POSTGRES_PASSWORD: secret
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       POSTGRES_DB: worldos
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U worldos -d worldos"]
@@ -17,11 +17,11 @@ services:
     environment:
       APP_ENV: local
       APP_DEBUG: "true"
-      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      APP_KEY: ${ORCHESTRATOR_APP_KEY:?}
       SERVER_HOST: 0.0.0.0
       SERVER_PORT: "8088"
       DB_CONNECTION: postgres
-      DATABASE_URL: postgres://worldos:secret@postgres:5432/worldos
+      DATABASE_URL: postgres://worldos:${POSTGRES_PASSWORD:?}@postgres:5432/worldos
       ENGINE_GRPC_URL: http://127.0.0.1:9
       CACHE_STORE: memory
       SESSION_DRIVER: memory

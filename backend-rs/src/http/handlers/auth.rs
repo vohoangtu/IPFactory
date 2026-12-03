@@ -1,7 +1,27 @@
+use laravel::axum::http::HeaderMap;
 use laravel::prelude::*;
 use serde_json::{json, Value};
 
 use crate::auth::{self, PublicUser};
+use crate::throttle;
+
+fn client_ip(headers: &HeaderMap) -> String {
+    headers
+        .get("x-forwarded-for")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("local")
+        .split(',')
+        .next()
+        .unwrap_or("local")
+        .trim()
+        .to_string()
+}
+
+fn too_many() -> Response {
+    Json(json!({ "message": "Quá nhiều lần thử. Hãy đợi một phút." }))
+        .into_response()
+        .with_status(StatusCode::TOO_MANY_REQUESTS)
+}
 
 #[laravel::input]
 #[validate(anyone)]
@@ -40,7 +60,10 @@ fn token_json(user: &PublicUser, token: &str) -> Value {
     })
 }
 
-pub async fn login(Valid(body): Valid<LoginBody>) -> laravel::Result<Response> {
+pub async fn login(headers: HeaderMap, Valid(body): Valid<LoginBody>) -> laravel::Result<Response> {
+    if !throttle::allow(&throttle::key(body.email.trim(), &client_ip(&headers)), std::time::Instant::now()) {
+        return Ok(too_many());
+    }
     match auth::login(body.email.trim(), &body.password).await? {
         Some((user, token)) => Ok(Json(token_json(&user, &token)).into_response()),
         None => Ok(Json(json!({
@@ -52,7 +75,10 @@ pub async fn login(Valid(body): Valid<LoginBody>) -> laravel::Result<Response> {
     }
 }
 
-pub async fn register(Valid(body): Valid<RegisterBody>) -> laravel::Result<Response> {
+pub async fn register(headers: HeaderMap, Valid(body): Valid<RegisterBody>) -> laravel::Result<Response> {
+    if !throttle::allow(&throttle::key(body.email.trim(), &client_ip(&headers)), std::time::Instant::now()) {
+        return Ok(too_many());
+    }
     if body
         .password_confirmation
         .as_deref()

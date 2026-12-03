@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: ${DB_DATABASE:-worldos}
       POSTGRES_USER: ${DB_USERNAME:-worldos}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
     volumes:
       - worldos_prod_pgdata:/home/postgres/pgdata/data
     healthcheck:
@@ -21,11 +21,11 @@ services:
   redis:
     image: redis/redis-stack-server:7.4.0-v3
     restart: always
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-changeme_redis}"]
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?}"]
     volumes:
       - worldos_prod_redisdata:/data
     healthcheck:
-      test: [ "CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-changeme_redis}", "ping" ]
+      test: [ "CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?}", "ping" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -69,12 +69,12 @@ services:
     image: neo4j:2026.02.3-community
     restart: always
     environment:
-      NEO4J_AUTH: ${NEO4J_AUTH:-neo4j/worldos_secret}
+      NEO4J_AUTH: ${NEO4J_AUTH:?}
       NEO4J_PLUGINS: '["apoc"]'
     volumes:
       - worldos_prod_neo4jdata:/data
     healthcheck:
-      test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider --user=neo4j --password=${NEO4J_PASSWORD:-worldos_secret} http://localhost:7474 || exit 1" ]
+      test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider --user=neo4j --password=${NEO4J_PASSWORD:?} http://localhost:7474 || exit 1" ]
       interval: 15s
       timeout: 10s
       retries: 5
@@ -100,24 +100,24 @@ services:
       DB_PORT: 5432
       DB_DATABASE: ${DB_DATABASE:-worldos}
       DB_USERNAME: ${DB_USERNAME:-worldos}
-      DB_PASSWORD: ${DB_PASSWORD:-secret}
+      DB_PASSWORD: ${DB_PASSWORD:?}
       REDIS_HOST: redis
       SIMULATION_ENGINE_GRPC_URL: http://engine:50052
       # Shared secret cho endpoint internal loom-key/webhook (phải khớp narrative_loom).
-      LOOM_SHARED_SECRET: ${LOOM_SHARED_SECRET:-worldos-loom-shared-secret-change-me}
+      LOOM_SHARED_SECRET: ${LOOM_SHARED_SECRET:?}
       WORLDOS_GRAPH_URI: ${WORLDOS_GRAPH_URI:-http://neo4j:7474}
       WORLDOS_GRAPH_ENABLED: ${WORLDOS_GRAPH_ENABLED:-true}
       WORLDOS_GRAPH_USERNAME: ${WORLDOS_GRAPH_USERNAME:-neo4j}
-      WORLDOS_GRAPH_PASSWORD: ${WORLDOS_GRAPH_PASSWORD:-worldos_secret}
+      WORLDOS_GRAPH_PASSWORD: ${WORLDOS_GRAPH_PASSWORD:?}
       WORLDOS_EVENT_BUS_DRIVER: ${WORLDOS_EVENT_BUS_DRIVER:-redis_stream}
       WORLDOS_EVENT_STREAM_KAFKA_ENABLED: ${WORLDOS_EVENT_STREAM_KAFKA_ENABLED:-true}
       WORLDOS_EVENT_STREAM_REST_PROXY_URL: ${WORLDOS_EVENT_STREAM_REST_PROXY_URL:-http://redpanda:8082}
       WORLDOS_CAUSALITY_DRIVER: redis
       BROADCAST_DRIVER: centrifugo
       CENTRIFUGO_URL: http://centrifugo:8000
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis}
-      CENTRIFUGO_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
-      CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:-worldos_centrifugo_hmac_secret_key_32bytes_min}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+      CENTRIFUGO_KEY: ${CENTRIFUGO_KEY:?}
+      CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:?}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       NARRATIVE_LLM_KEY: ${NARRATIVE_LLM_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -151,18 +151,18 @@ services:
       DB_PORT: 5432
       DB_DATABASE: ${DB_DATABASE:-worldos}
       DB_USERNAME: ${DB_USERNAME:-worldos}
-      DB_PASSWORD: ${DB_PASSWORD:-secret}
+      DB_PASSWORD: ${DB_PASSWORD:?}
       REDIS_HOST: redis
       WORLDOS_GRAPH_URI: ${WORLDOS_GRAPH_URI:-http://neo4j:7474}
       WORLDOS_GRAPH_ENABLED: ${WORLDOS_GRAPH_ENABLED:-false}
       WORLDOS_GRAPH_USERNAME: ${WORLDOS_GRAPH_USERNAME:-neo4j}
-      WORLDOS_GRAPH_PASSWORD: ${WORLDOS_GRAPH_PASSWORD:-worldos_secret}
+      WORLDOS_GRAPH_PASSWORD: ${WORLDOS_GRAPH_PASSWORD:?}
       WORLDOS_EVENT_BUS_DRIVER: ${WORLDOS_EVENT_BUS_DRIVER:-redis_stream}
       BROADCAST_DRIVER: centrifugo
       CENTRIFUGO_URL: http://centrifugo:8000
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis}
-      CENTRIFUGO_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
-      CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:-worldos_centrifugo_hmac_secret_key_32bytes_min}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+      CENTRIFUGO_KEY: ${CENTRIFUGO_KEY:?}
+      CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:?}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       NARRATIVE_LLM_KEY: ${NARRATIVE_LLM_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -196,18 +196,18 @@ services:
       DB_PORT: 5432
       DB_DATABASE: ${DB_DATABASE:-worldos}
       DB_USERNAME: ${DB_USERNAME:-worldos}
-      DB_PASSWORD: ${DB_PASSWORD:-secret}
+      DB_PASSWORD: ${DB_PASSWORD:?}
       REDIS_HOST: redis
       WORLDOS_GRAPH_URI: ${WORLDOS_GRAPH_URI:-http://neo4j:7474}
       WORLDOS_GRAPH_ENABLED: ${WORLDOS_GRAPH_ENABLED:-false}
       WORLDOS_GRAPH_USERNAME: ${WORLDOS_GRAPH_USERNAME:-neo4j}
-      WORLDOS_GRAPH_PASSWORD: ${WORLDOS_GRAPH_PASSWORD:-worldos_secret}
+      WORLDOS_GRAPH_PASSWORD: ${WORLDOS_GRAPH_PASSWORD:?}
       WORLDOS_EVENT_BUS_DRIVER: ${WORLDOS_EVENT_BUS_DRIVER:-redis_stream}
       BROADCAST_DRIVER: centrifugo
       CENTRIFUGO_URL: http://centrifugo:8000
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis}
-      CENTRIFUGO_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
-      CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:-worldos_centrifugo_hmac_secret_key_32bytes_min}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+      CENTRIFUGO_KEY: ${CENTRIFUGO_KEY:?}
+      CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:?}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       NARRATIVE_LLM_KEY: ${NARRATIVE_LLM_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -234,7 +234,7 @@ services:
       NEXT_PUBLIC_API_URL: /api # Use relative path since served by Nginx
       BACKEND_URL: http://nginx
     depends_on:
-      - backend
+      - backend_rs
     networks:
       - internal
 
@@ -248,7 +248,7 @@ services:
     environment:
       GRPC_ADDR: 0.0.0.0:50051
       HTTP_ADDR: 0.0.0.0:50052
-      DATABASE_URL: postgres://${DB_USERNAME:-worldos}:${DB_PASSWORD:-secret}@postgres:5432/${DB_DATABASE:-worldos}
+      DATABASE_URL: postgres://${DB_USERNAME:-worldos}:${DB_PASSWORD:?}@postgres:5432/${DB_DATABASE:-worldos}
     depends_on:
       postgres:
         condition: service_healthy
@@ -265,22 +265,22 @@ services:
     environment:
       APP_ENV: production
       APP_DEBUG: "false"
-      APP_KEY: ${ORCHESTRATOR_APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+      APP_KEY: ${ORCHESTRATOR_APP_KEY:?}
       SERVER_HOST: 0.0.0.0
       SERVER_PORT: 8088
       DB_CONNECTION: postgres
-      DATABASE_URL: postgres://${DB_USERNAME:-worldos}:${DB_PASSWORD:-secret}@postgres:5432/${DB_DATABASE:-worldos}
+      DATABASE_URL: postgres://${DB_USERNAME:-worldos}:${DB_PASSWORD:?}@postgres:5432/${DB_DATABASE:-worldos}
       ENGINE_GRPC_URL: http://engine:50051
       CENTRIFUGO_URL: http://centrifugo:8000
-      CENTRIFUGO_API_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
-      CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:-worldos_centrifugo_hmac_secret_key_32bytes_min}
-      LOOM_SHARED_SECRET: ${LOOM_SHARED_SECRET:-worldos-loom-shared-secret-change-me}
+      CENTRIFUGO_API_KEY: ${CENTRIFUGO_KEY:?}
+      CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:?}
+      LOOM_SHARED_SECRET: ${LOOM_SHARED_SECRET:?}
       LOOM_URL: ${LOOM_URL:-http://narrative_loom:8001}
       ENGINE_HTTP_URL: http://engine:50052
       WORLDOS_RULES_DSL: ${WORLDOS_RULES_DSL:-}
       NEO4J_URL: ${NEO4J_URL:-http://neo4j:7474}
       NEO4J_USER: ${NEO4J_USER:-neo4j}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-worldos_secret}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?}
       CACHE_STORE: memory
       SESSION_DRIVER: memory
       QUEUE_CONNECTION: sync
@@ -305,20 +305,20 @@ services:
     environment:
       APP_ENV: production
       APP_DEBUG: "false"
-      APP_KEY: ${ORCHESTRATOR_APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+      APP_KEY: ${ORCHESTRATOR_APP_KEY:?}
       DB_CONNECTION: postgres
-      DATABASE_URL: postgres://${DB_USERNAME:-worldos}:${DB_PASSWORD:-secret}@postgres:5432/${DB_DATABASE:-worldos}
+      DATABASE_URL: postgres://${DB_USERNAME:-worldos}:${DB_PASSWORD:?}@postgres:5432/${DB_DATABASE:-worldos}
       ENGINE_GRPC_URL: http://engine:50051
       CENTRIFUGO_URL: http://centrifugo:8000
-      CENTRIFUGO_API_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
-      CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:-worldos_centrifugo_hmac_secret_key_32bytes_min}
-      LOOM_SHARED_SECRET: ${LOOM_SHARED_SECRET:-worldos-loom-shared-secret-change-me}
+      CENTRIFUGO_API_KEY: ${CENTRIFUGO_KEY:?}
+      CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:?}
+      LOOM_SHARED_SECRET: ${LOOM_SHARED_SECRET:?}
       LOOM_URL: ${LOOM_URL:-http://narrative_loom:8001}
       ENGINE_HTTP_URL: http://engine:50052
       WORLDOS_RULES_DSL: ${WORLDOS_RULES_DSL:-}
       NEO4J_URL: ${NEO4J_URL:-http://neo4j:7474}
       NEO4J_USER: ${NEO4J_USER:-neo4j}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-worldos_secret}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?}
       CACHE_STORE: memory
       SESSION_DRIVER: memory
       QUEUE_CONNECTION: sync
@@ -345,22 +345,22 @@ services:
     environment:
       MODE: api
       WORLDOS_API_URL: http://nginx/api
-      LOOM_SHARED_SECRET: ${LOOM_SHARED_SECRET:-worldos-loom-shared-secret-change-me}
+      LOOM_SHARED_SECRET: ${LOOM_SHARED_SECRET:?}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       LOCAL_LLM_URL: ${LOCAL_LLM_URL:-}
-      REDIS_URL: redis://:${REDIS_PASSWORD:-changeme_redis}@redis:6379/0
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis}
-      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:-changeme_redis}@redis:6379/1
-      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:-changeme_redis}@redis:6379/1
+      REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/0
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/1
+      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:?}@redis:6379/1
       CENTRIFUGO_URL: http://centrifugo:8000
-      CENTRIFUGO_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
+      CENTRIFUGO_KEY: ${CENTRIFUGO_KEY:?}
       SEMANTIC_CACHE_ENABLED: "false"
       LLM_CACHE_ENABLED: "true"
     depends_on:
-      backend:
+      backend_rs:
         condition: service_started
       redis:
         condition: service_healthy
@@ -389,18 +389,18 @@ services:
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       LOCAL_LLM_URL: ${LOCAL_LLM_URL:-}
-      REDIS_URL: redis://:${REDIS_PASSWORD:-changeme_redis}@redis:6379/0
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis}
-      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:-changeme_redis}@redis:6379/1
-      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:-changeme_redis}@redis:6379/1
+      REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/0
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/1
+      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:?}@redis:6379/1
       CENTRIFUGO_URL: http://centrifugo:8000
-      CENTRIFUGO_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
+      CENTRIFUGO_KEY: ${CENTRIFUGO_KEY:?}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
       LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
       SEMANTIC_CACHE_ENABLED: "false"
       LLM_CACHE_ENABLED: "true"
-      LOOM_SHARED_SECRET: ${LOOM_SHARED_SECRET:-worldos-loom-shared-secret-change-me}
+      LOOM_SHARED_SECRET: ${LOOM_SHARED_SECRET:?}
       # Endpoint Narrative (LoomWebhookController) — đúng thiết kế cho payload + bảo vệ bằng shared secret.
       BACKEND_WEBHOOK_URL: http://nginx/api/narrative-loom/webhook
     depends_on:
@@ -422,14 +422,15 @@ services:
     image: centrifugo/centrifugo:v6
     restart: always
     command: centrifugo --config=/centrifugo/config.json
+    environment:
+      CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_SECRET:?}
+      CENTRIFUGO_HTTP_API_KEY: ${CENTRIFUGO_KEY:?}
     volumes:
       - ./centrifugo/config.json:/centrifugo/config.json
     depends_on:
       - backend_rs
     networks:
       - internal
-    ports:
-      - 8000:8000
 
   # Nginx Gateway
   nginx:

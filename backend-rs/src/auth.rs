@@ -150,7 +150,21 @@ pub async fn login(email: &str, password: &str) -> laravel::Result<Option<(Publi
     if !password_matches(password, &user.password) {
         return Ok(None);
     }
-    let token = issue_token(user.id, "auth_token").await?;
+    #[derive(FromRow)]
+    struct AbilityRow { abilities: Option<String> }
+    let user_id = user.id;
+    let previous = db::query!(
+        "SELECT abilities FROM personal_access_tokens WHERE tokenable_id = {user_id} AND tokenable_type = {USER_TYPE} ORDER BY id DESC LIMIT 1"
+    )
+    .select_one_as::<AbilityRow>()
+    .await?
+    .and_then(|row| row.abilities);
+    let abilities = if email_listed("ADMIN_EMAILS", &user.email) {
+        "[\"*\"]".to_string()
+    } else {
+        previous.unwrap_or_else(|| "[\"read\"]".to_string())
+    };
+    let token = issue_token(user.id, "auth_token", &abilities).await?;
     Ok(Some((
         PublicUser {
             id: user.id,
@@ -161,7 +175,34 @@ pub async fn login(email: &str, password: &str) -> laravel::Result<Option<(Publi
     )))
 }
 
+pub fn registration_enabled() -> bool {
+    match std::env::var("REGISTRATION_ENABLED").ok().as_deref().map(str::trim) {
+        Some("1" | "true" | "TRUE" | "yes" | "YES") => true,
+        Some("0" | "false" | "FALSE" | "no" | "NO") => false,
+        _ => std::env::var("APP_ENV").ok().as_deref() != Some("production"),
+    }
+}
+
+pub fn abilities_for(email: &str, existing_users: i64) -> &'static str {
+    if existing_users == 0 || email_listed("ADMIN_EMAILS", email) {
+        return "[\"*\"]";
+    }
+    if email_listed("OPERATOR_EMAILS", email) {
+        return "[\"simulation:advance\",\"social:write\",\"read\"]";
+    }
+    "[\"read\"]"
+}
+
+fn email_listed(var: &str, email: &str) -> bool {
+    std::env::var(var).ok().is_some_and(|list| {
+        list.split(',').any(|item| item.trim().eq_ignore_ascii_case(email.trim()))
+    })
+}
+
 pub async fn register(name: &str, email: &str, password: &str) -> laravel::Result<Result<(PublicUser, String), &'static str>> {
+    if !registration_enabled() {
+        return Ok(Err("Đăng ký đang tắt."));
+    }
     if password.len() < 8 {
         return Ok(Err("Mật khẩu phải có ít nhất 8 ký tự."));
     }
@@ -180,7 +221,15 @@ pub async fn register(name: &str, email: &str, password: &str) -> laravel::Resul
     .select_one_as::<IdRow>()
     .await?
     .ok_or_else(|| laravel::abort(500))?;
-    let token = issue_token(created.id, "auth_token").await?;
+    #[derive(FromRow)]
+    struct Count { n: i64 }
+    let existing_users = db::query!("SELECT COUNT(*)::bigint AS n FROM users")
+        .select_one_as::<Count>()
+        .await?
+        .map(|row| row.n.saturating_sub(1))
+        .unwrap_or(0);
+    let abilities = abilities_for(email, existing_users);
+    let token = issue_token(created.id, "auth_token", abilities).await?;
     Ok(Ok((
         PublicUser {
             id: created.id,
@@ -191,10 +240,9 @@ pub async fn register(name: &str, email: &str, password: &str) -> laravel::Resul
     )))
 }
 
-pub async fn issue_token(user_id: i64, name: &str) -> laravel::Result<String> {
+pub async fn issue_token(user_id: i64, name: &str, abilities: &str) -> laravel::Result<String> {
     let plain = random_plain(40);
     let hash = sha256_hex(&plain);
-    let abilities = "[\"*\"]";
     let created = db::query!(
         "INSERT INTO personal_access_tokens
             (tokenable_type, tokenable_id, name, token, abilities, created_at, updated_at)

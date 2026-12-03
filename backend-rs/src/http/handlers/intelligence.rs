@@ -20,13 +20,21 @@ async fn require_token(headers: &HeaderMap) -> laravel::Result<()> {
     Ok(())
 }
 
+async fn require_admin(headers: &HeaderMap) -> laravel::Result<()> {
+    if auth::authorize(&bearer(headers), "admin").await?.is_none() {
+        return Err(laravel::abort(401));
+    }
+    Ok(())
+}
+
 fn unprocessable(message: &str) -> Response {
     Json(json!({ "message": message }))
         .into_response()
         .with_status(StatusCode::UNPROCESSABLE_ENTITY)
 }
 
-pub async fn settings() -> laravel::Result<Json<Value>> {
+pub async fn settings(headers: HeaderMap) -> laravel::Result<Json<Value>> {
+    require_admin(&headers).await?;
     Ok(Json(Value::Array(intelligence::list_settings().await?)))
 }
 
@@ -34,23 +42,26 @@ pub async fn drivers() -> Json<Value> {
     Json(json!(intelligence::driver_names()))
 }
 
-pub async fn loom_agents() -> laravel::Result<Json<Value>> {
+pub async fn loom_agents(headers: HeaderMap) -> laravel::Result<Json<Value>> {
+    require_admin(&headers).await?;
     Ok(Json(Value::Array(intelligence::list_loom_agents().await?)))
 }
 
 pub async fn update_setting(headers: HeaderMap, Json(body): Json<Value>) -> laravel::Result<Response> {
-    require_token(&headers).await?;
+    require_admin(&headers).await?;
     match intelligence::update_setting(&body).await? {
         Ok(()) => Ok(Json(json!({ "message": "Cập nhật cấu hình AI thành công." })).into_response()),
         Err(message) => Ok(unprocessable(message)),
     }
 }
 
-pub async fn keys() -> laravel::Result<Json<Value>> {
+pub async fn keys(headers: HeaderMap) -> laravel::Result<Json<Value>> {
+    require_admin(&headers).await?;
     Ok(Json(Value::Array(intelligence::list_keys().await?)))
 }
 
-pub async fn show_key(Params(id): Params<i64>) -> laravel::Result<Json<Value>> {
+pub async fn show_key(headers: HeaderMap, Params(id): Params<i64>) -> laravel::Result<Json<Value>> {
+    require_admin(&headers).await?;
     let Some(body) = intelligence::show_key(id).await? else {
         return Err(laravel::abort(404));
     };
@@ -58,7 +69,7 @@ pub async fn show_key(Params(id): Params<i64>) -> laravel::Result<Json<Value>> {
 }
 
 pub async fn store_key(headers: HeaderMap, Json(body): Json<Value>) -> laravel::Result<Response> {
-    require_token(&headers).await?;
+    require_admin(&headers).await?;
     match intelligence::store_key(&body).await? {
         Ok(row) => Ok(Json(row).into_response().with_status(StatusCode::CREATED)),
         Err(message) => Ok(unprocessable(message)),
@@ -66,7 +77,7 @@ pub async fn store_key(headers: HeaderMap, Json(body): Json<Value>) -> laravel::
 }
 
 pub async fn update_key(headers: HeaderMap, Params(id): Params<i64>, Json(body): Json<Value>) -> laravel::Result<Response> {
-    require_token(&headers).await?;
+    require_admin(&headers).await?;
     match intelligence::update_key(id, &body).await? {
         Ok(Some(row)) => Ok(Json(row).into_response()),
         Ok(None) => Err(laravel::abort(404)),
@@ -75,18 +86,20 @@ pub async fn update_key(headers: HeaderMap, Params(id): Params<i64>, Json(body):
 }
 
 pub async fn destroy_key(headers: HeaderMap, Params(id): Params<i64>) -> laravel::Result<Response> {
-    require_token(&headers).await?;
+    require_admin(&headers).await?;
     if !intelligence::destroy_key(id).await? {
         return Err(laravel::abort(404));
     }
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-pub async fn models() -> laravel::Result<Json<Value>> {
+pub async fn models(headers: HeaderMap) -> laravel::Result<Json<Value>> {
+    require_token(&headers).await?;
     Ok(Json(Value::Array(intelligence::list_models().await?)))
 }
 
-pub async fn show_model(Params(id): Params<i64>) -> laravel::Result<Json<Value>> {
+pub async fn show_model(headers: HeaderMap, Params(id): Params<i64>) -> laravel::Result<Json<Value>> {
+    require_token(&headers).await?;
     let Some(body) = intelligence::show_model(id).await? else {
         return Err(laravel::abort(404));
     };
@@ -94,7 +107,7 @@ pub async fn show_model(Params(id): Params<i64>) -> laravel::Result<Json<Value>>
 }
 
 pub async fn store_model(headers: HeaderMap, Json(body): Json<Value>) -> laravel::Result<Response> {
-    require_token(&headers).await?;
+    require_admin(&headers).await?;
     match intelligence::store_model(&body).await? {
         Ok(row) => Ok(Json(row).into_response().with_status(StatusCode::CREATED)),
         Err(message) => Ok(unprocessable(message)),
@@ -102,7 +115,7 @@ pub async fn store_model(headers: HeaderMap, Json(body): Json<Value>) -> laravel
 }
 
 pub async fn update_model(headers: HeaderMap, Params(id): Params<i64>, Json(body): Json<Value>) -> laravel::Result<Response> {
-    require_token(&headers).await?;
+    require_admin(&headers).await?;
     match intelligence::update_model(id, &body).await? {
         Ok(Some(row)) => Ok(Json(row).into_response()),
         Ok(None) => Err(laravel::abort(404)),
@@ -111,7 +124,7 @@ pub async fn update_model(headers: HeaderMap, Params(id): Params<i64>, Json(body
 }
 
 pub async fn destroy_model(headers: HeaderMap, Params(id): Params<i64>) -> laravel::Result<Response> {
-    require_token(&headers).await?;
+    require_admin(&headers).await?;
     if !intelligence::destroy_model(id).await? {
         return Err(laravel::abort(404));
     }
@@ -119,7 +132,7 @@ pub async fn destroy_model(headers: HeaderMap, Params(id): Params<i64>) -> larav
 }
 
 pub async fn import_models(headers: HeaderMap, Json(body): Json<Value>) -> laravel::Result<Response> {
-    require_token(&headers).await?;
+    require_admin(&headers).await?;
     match intelligence::import_models(&body).await? {
         Ok(body) => Ok(Json(body).into_response()),
         Err(message) => Ok(unprocessable(message)),
@@ -127,7 +140,7 @@ pub async fn import_models(headers: HeaderMap, Json(body): Json<Value>) -> larav
 }
 
 pub async fn export_models(headers: HeaderMap) -> laravel::Result<Json<Value>> {
-    require_token(&headers).await?;
+    require_admin(&headers).await?;
     Ok(Json(intelligence::export_models().await?))
 }
 
@@ -142,7 +155,8 @@ pub struct LogFilter {
     limit: Option<i64>,
 }
 
-pub async fn logs(Query(query): Query<LogFilter>) -> laravel::Result<Json<Value>> {
+pub async fn logs(headers: HeaderMap, Query(query): Query<LogFilter>) -> laravel::Result<Json<Value>> {
+    require_token(&headers).await?;
     let page = intelligence::list_logs(
         query.feature.as_deref().unwrap_or(""),
         query.driver.as_deref().unwrap_or(""),
@@ -162,11 +176,13 @@ pub async fn logs(Query(query): Query<LogFilter>) -> laravel::Result<Json<Value>
     })))
 }
 
-pub async fn stats() -> laravel::Result<Json<Value>> {
+pub async fn stats(headers: HeaderMap) -> laravel::Result<Json<Value>> {
+    require_token(&headers).await?;
     Ok(Json(intelligence::log_stats().await?))
 }
 
-pub async fn show_log(Params(id): Params<i64>) -> laravel::Result<Json<Value>> {
+pub async fn show_log(headers: HeaderMap, Params(id): Params<i64>) -> laravel::Result<Json<Value>> {
+    require_token(&headers).await?;
     let Some(body) = intelligence::show_log(id).await? else {
         return Err(laravel::abort(404));
     };
@@ -174,19 +190,19 @@ pub async fn show_log(Params(id): Params<i64>) -> laravel::Result<Json<Value>> {
 }
 
 pub async fn clear_logs(headers: HeaderMap) -> laravel::Result<Json<Value>> {
-    require_token(&headers).await?;
+    require_admin(&headers).await?;
     intelligence::clear_logs().await?;
     Ok(Json(json!({ "message": "Toàn bộ nhật ký AI đã được xóa." })))
 }
 
 pub async fn import_settings(headers: HeaderMap) -> laravel::Result<Json<Value>> {
-    require_token(&headers).await?;
+    require_admin(&headers).await?;
     intelligence::import_pool_defaults().await?;
     Ok(Json(json!({ "message": "Đã nhập cấu hình pool-first từ file thành công." })))
 }
 
 pub async fn import_loom(headers: HeaderMap) -> laravel::Result<Response> {
-    require_token(&headers).await?;
+    require_admin(&headers).await?;
     match intelligence::import_loom_agents().await? {
         Ok(()) => Ok(Json(json!({ "message": "Đã nhập cấu hình Loom agents từ file JSON thành công." })).into_response()),
         Err(message) => Ok(unprocessable(message)),
@@ -194,7 +210,7 @@ pub async fn import_loom(headers: HeaderMap) -> laravel::Result<Response> {
 }
 
 pub async fn sync_settings(headers: HeaderMap) -> laravel::Result<Json<Value>> {
-    require_token(&headers).await?;
+    require_admin(&headers).await?;
     Ok(Json(json!({ "message": "Đã đồng bộ cache AI thành công." })))
 }
 
@@ -261,12 +277,13 @@ async fn issue_loom_key(headers: &HeaderMap, body: &Value) -> laravel::Result<Re
     }
 }
 
-pub async fn simulation_settings() -> laravel::Result<Json<Value>> {
+pub async fn simulation_settings(headers: HeaderMap) -> laravel::Result<Json<Value>> {
+    require_admin(&headers).await?;
     Ok(Json(intelligence::grouped_simulation().await?))
 }
 
 pub async fn update_simulation(headers: HeaderMap, Json(body): Json<Value>) -> laravel::Result<Response> {
-    require_token(&headers).await?;
+    require_admin(&headers).await?;
     match intelligence::update_simulation(&body).await? {
         Ok(()) => Ok(Json(json!({ "message": "Simulation settings updated successfully." })).into_response()),
         Err(message) => Ok(unprocessable(message)),
@@ -274,7 +291,7 @@ pub async fn update_simulation(headers: HeaderMap, Json(body): Json<Value>) -> l
 }
 
 pub async fn reset_simulation(headers: HeaderMap, Json(body): Json<Value>) -> laravel::Result<Json<Value>> {
-    require_token(&headers).await?;
+    require_admin(&headers).await?;
     let group = body.get("group").and_then(Value::as_str);
     intelligence::reset_simulation(group).await?;
     Ok(Json(json!({ "message": "Settings reset to system defaults." })))

@@ -152,6 +152,7 @@ async fn create_toggle_metrics_actors_and_chronicles(app: laravel::Application) 
     laravel::db::query!("CREATE TABLE IF NOT EXISTS religions (id bigserial PRIMARY KEY, universe_id bigint NOT NULL, resolved_at_tick bigint NULL)")
         .insert().await.expect("religions");
 
+    unsafe { std::env::set_var("ADMIN_EMAILS", "writer-world@example.com") };
     let registered = app
         .post("/api/auth/register")
         .json(serde_json::json!({

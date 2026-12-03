@@ -10,6 +10,8 @@ pub mod http;
 pub mod intelligence;
 pub mod realtime;
 pub mod routes;
+pub mod secrets;
+pub mod throttle;
 pub mod sim;
 pub mod surface;
 pub mod testing;

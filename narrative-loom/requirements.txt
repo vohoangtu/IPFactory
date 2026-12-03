@@ -1,17 +1,17 @@
 # ── Web Framework ──────────────────────────────────────
-fastapi==0.115.12
-uvicorn[standard]==0.34.0
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
 uvloop==0.21.0
 
 # ── HTTP Client ─────────────────────────────────────────
 httpx==0.28.1
 
 # ── Config ──────────────────────────────────────────────
-python-dotenv==1.0.1
+python-dotenv==1.2.2
 
 # ── LangChain / LangGraph ───────────────────────────────
-langchain==0.3.28
-langchain-core==0.3.84
+langchain==0.3.30
+langchain-core==0.3.85
 langchain-openai==0.3.35
 langchain-anthropic==0.3.22
 langchain-google-genai==2.1.2
@@ -19,9 +19,10 @@ langchain-community==0.3.31
 langgraph==0.3.21
 
 # ── LLM Caching ─────────────────────────────────────────
-langchain-chroma==0.2.4
-chromadb==1.5.7
-fastembed==0.8.0
+# chromadb và langchain-chroma không được cài: 1.5.9 vẫn còn advisory critical
+# và chưa có bản vá. Bộ nhớ vector Chroma là tùy chọn; thiếu gói thì memory_manager bỏ qua.
+fastembed==0.9.1
+pillow==13.0.0
 
 # ── Task Queue ──────────────────────────────────────────
 celery[redis]==5.5.0

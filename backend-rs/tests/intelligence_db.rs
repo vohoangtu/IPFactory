@@ -116,6 +116,7 @@ async fn settings_keys_models_and_logs(app: laravel::Application) {
     }
     schema().await;
     let email = format!("intel-{}@example.com", std::process::id());
+    unsafe { std::env::set_var("ADMIN_EMAILS", &email) };
     laravel::db::query!("DELETE FROM personal_access_tokens WHERE name = 'auth_token' AND tokenable_id IN (SELECT id FROM users WHERE email = {email})")
         .update()
         .await
@@ -158,7 +159,10 @@ async fn settings_keys_models_and_logs(app: laravel::Application) {
     .await
     .expect("legacy");
 
-    let listed = app.get("/api/ai-settings").await;
+    app.get("/api/ai-settings").await.assert_status(401);
+    app.get("/api/ai-logs").await.assert_status(401);
+    app.get("/api/ai-key-pool").await.assert_status(401);
+    let listed = app.get("/api/ai-settings").header("authorization", &auth).await;
     listed.assert_ok();
     let rows = listed.json();
     let secret = rows.as_array().unwrap().iter().find(|row| row["key"] == "pool.secret").unwrap();
@@ -181,12 +185,12 @@ async fn settings_keys_models_and_logs(app: laravel::Application) {
         .json(serde_json::json!({"key": "use_pool", "value": false}))
         .await
         .assert_ok();
-    let after = app.get("/api/ai-settings").await.json();
+    let after = app.get("/api/ai-settings").header("authorization", &auth).await.json();
     let pool = after.as_array().unwrap().iter().find(|row| row["key"] == "use_pool").unwrap();
     assert_eq!(pool["value"], true);
     assert!(after.as_array().unwrap().iter().all(|row| row["key"] != "drivers.openai.api_key"));
 
-    let drivers = app.get("/api/ai-settings/drivers").await;
+    let drivers = app.get("/api/ai-settings/drivers").header("authorization", &auth).await;
     drivers.assert_ok();
     assert!(drivers.json().as_array().unwrap().iter().any(|name| name == "pool"));
 
@@ -208,7 +212,7 @@ async fn settings_keys_models_and_logs(app: laravel::Application) {
     assert_eq!(key_body["is_free"], false);
     let key_id = key_body["id"].as_i64().unwrap();
 
-    let keys = app.get("/api/ai-key-pool").await.json();
+    let keys = app.get("/api/ai-key-pool").header("authorization", &auth).await.json();
     assert!(keys.as_array().unwrap().iter().any(|row| row["id"] == key_id));
 
     let model = app
@@ -231,13 +235,13 @@ async fn settings_keys_models_and_logs(app: laravel::Application) {
     .insert()
     .await
     .expect("log");
-    let logs = app.get("/api/ai-logs?driver=openai&status=success&search=gpt&page=1&limit=15").await;
+    let logs = app.get("/api/ai-logs?driver=openai&status=success&search=gpt&page=1&limit=15").header("authorization", &auth).await;
     logs.assert_ok();
     let page = logs.json();
     assert_eq!(page["total"], 1);
     assert_eq!(page["current_page"], 1);
     assert_eq!(page["data"][0]["model"], "gpt-4o");
-    let stats = app.get("/api/ai-logs/stats").await.json();
+    let stats = app.get("/api/ai-logs/stats").header("authorization", &auth).await.json();
     assert_eq!(stats["total_requests"], 1);
     assert_eq!(stats["success_rate"], 100.0);
     assert_eq!(stats["avg_latency"], 120);
@@ -246,10 +250,11 @@ async fn settings_keys_models_and_logs(app: laravel::Application) {
         .header("authorization", &auth)
         .await
         .assert_ok();
-    let empty = app.get("/api/ai-logs/stats").await.json();
+    let empty = app.get("/api/ai-logs/stats").header("authorization", &auth).await.json();
     assert_eq!(empty["total_requests"], 0);
 
-    let apex = app.get("/api/apex/settings").await;
+    app.get("/api/apex/settings").await.assert_status(401);
+    let apex = app.get("/api/apex/settings").header("authorization", &auth).await;
     apex.assert_ok();
     let grouped = apex.json();
     assert!(grouped["general"].is_array());
@@ -263,7 +268,7 @@ async fn settings_keys_models_and_logs(app: laravel::Application) {
         .header("authorization", &auth)
         .await
         .assert_ok();
-    let agents = app.get("/api/ai-settings/loom-agents").await.json();
+    let agents = app.get("/api/ai-settings/loom-agents").header("authorization", &auth).await.json();
     assert!(agents.as_array().unwrap().iter().any(|row| row["agent_name"] == "chief_editor"));
 
     let probe = app
