@@ -11,7 +11,15 @@ async fn schema() {
         "CREATE TABLE IF NOT EXISTS worlds (
             id bigserial PRIMARY KEY,
             name varchar(255) NOT NULL,
-            slug varchar(255) NULL
+            slug varchar(255) NOT NULL UNIQUE,
+            base_genre varchar(255) NULL,
+            current_genre varchar(255) NULL,
+            axiom json NULL,
+            origin varchar(255) NULL,
+            is_autonomic boolean NOT NULL DEFAULT false,
+            global_tick bigint NOT NULL DEFAULT 0,
+            created_at timestamp NULL,
+            updated_at timestamp NULL
         )"
     )
     .insert()
@@ -44,6 +52,8 @@ async fn schema() {
             content text NULL,
             animation_script json NULL,
             importance double precision NULL,
+            actor_id bigint NULL,
+            world_event_id uuid NULL,
             raw_payload json NULL,
             created_at timestamp NULL,
             updated_at timestamp NULL
@@ -52,6 +62,14 @@ async fn schema() {
     .insert()
     .await
     .expect("chronicles");
+    laravel::db::query!("ALTER TABLE chronicles ADD COLUMN IF NOT EXISTS actor_id bigint NULL")
+        .insert()
+        .await
+        .ok();
+    laravel::db::query!("ALTER TABLE chronicles ADD COLUMN IF NOT EXISTS world_event_id uuid NULL")
+        .insert()
+        .await
+        .ok();
     laravel::db::query!("ALTER TABLE chronicles ADD COLUMN IF NOT EXISTS animation_script json NULL")
         .insert()
         .await
