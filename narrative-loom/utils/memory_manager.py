@@ -18,8 +18,7 @@ class EpisodicMemoryManager:
         if not self.enabled:
             log.warning(
                 "memory_manager.disabled",
-                reason="ChromaDB or LangChain not installed",
-                hint="pip install chromadb langchain-community openai",
+                reason="vector memory is off until pgvector",
             )
             return
 
