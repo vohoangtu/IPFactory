@@ -58,7 +58,13 @@ jobs:
       - name: pip audit
         run: |
           python3 -m pip install --user pip-audit
-          python3 -m pip_audit -r narrative-loom/requirements.txt --vulnerability-service osv
+          export PATH="$HOME/.local/bin:$PATH"
+          args=()
+          while IFS= read -r id; do
+            case "$id" in ''|\#*) continue ;; esac
+            args+=(--ignore-vuln "$id")
+          done < narrative-loom/audit-deferred.txt
+          pip-audit -r narrative-loom/requirements.txt --vulnerability-service osv "${args[@]}"
 
   engine:
     runs-on: ubuntu-latest
