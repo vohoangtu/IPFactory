@@ -16,12 +16,47 @@ async fn wiki_actor_and_loom_reads(app: laravel::Application) {
             id bigserial PRIMARY KEY,
             name varchar(255) NOT NULL,
             slug varchar(255) NULL,
-            global_tick bigint NOT NULL DEFAULT 0
+            base_genre varchar(255) NULL,
+            current_genre varchar(255) NULL,
+            axiom json NULL,
+            origin varchar(255) NULL,
+            is_autonomic boolean NOT NULL DEFAULT false,
+            global_tick bigint NOT NULL DEFAULT 0,
+            created_at timestamp NULL,
+            updated_at timestamp NULL
         )"
     )
     .insert()
     .await
     .expect("worlds");
+    laravel::db::query!("ALTER TABLE worlds ADD COLUMN IF NOT EXISTS base_genre varchar(255) NULL")
+        .insert()
+        .await
+        .ok();
+    laravel::db::query!("ALTER TABLE worlds ADD COLUMN IF NOT EXISTS current_genre varchar(255) NULL")
+        .insert()
+        .await
+        .ok();
+    laravel::db::query!("ALTER TABLE worlds ADD COLUMN IF NOT EXISTS axiom json NULL")
+        .insert()
+        .await
+        .ok();
+    laravel::db::query!("ALTER TABLE worlds ADD COLUMN IF NOT EXISTS origin varchar(255) NULL")
+        .insert()
+        .await
+        .ok();
+    laravel::db::query!("ALTER TABLE worlds ADD COLUMN IF NOT EXISTS is_autonomic boolean NOT NULL DEFAULT false")
+        .insert()
+        .await
+        .ok();
+    laravel::db::query!("ALTER TABLE worlds ADD COLUMN IF NOT EXISTS created_at timestamp NULL")
+        .insert()
+        .await
+        .ok();
+    laravel::db::query!("ALTER TABLE worlds ADD COLUMN IF NOT EXISTS updated_at timestamp NULL")
+        .insert()
+        .await
+        .ok();
     laravel::db::query!("ALTER TABLE worlds ADD COLUMN IF NOT EXISTS global_tick bigint NOT NULL DEFAULT 0")
         .insert()
         .await

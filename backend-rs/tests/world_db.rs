@@ -30,6 +30,38 @@ async fn create_toggle_metrics_actors_and_chronicles(app: laravel::Application) 
     .insert()
     .await
     .expect("worlds");
+    laravel::db::query!("ALTER TABLE worlds ADD COLUMN IF NOT EXISTS base_genre varchar(255) NULL")
+        .insert()
+        .await
+        .expect("base genre");
+    laravel::db::query!("ALTER TABLE worlds ADD COLUMN IF NOT EXISTS current_genre varchar(255) NULL")
+        .insert()
+        .await
+        .expect("current genre");
+    laravel::db::query!("ALTER TABLE worlds ADD COLUMN IF NOT EXISTS axiom json NULL")
+        .insert()
+        .await
+        .expect("axiom");
+    laravel::db::query!("ALTER TABLE worlds ADD COLUMN IF NOT EXISTS origin varchar(255) NULL")
+        .insert()
+        .await
+        .expect("origin");
+    laravel::db::query!("ALTER TABLE worlds ADD COLUMN IF NOT EXISTS is_autonomic boolean NOT NULL DEFAULT false")
+        .insert()
+        .await
+        .expect("autonomic");
+    laravel::db::query!("ALTER TABLE worlds ADD COLUMN IF NOT EXISTS global_tick bigint NOT NULL DEFAULT 0")
+        .insert()
+        .await
+        .expect("global tick");
+    laravel::db::query!("ALTER TABLE worlds ADD COLUMN IF NOT EXISTS created_at timestamp NULL")
+        .insert()
+        .await
+        .expect("world created");
+    laravel::db::query!("ALTER TABLE worlds ADD COLUMN IF NOT EXISTS updated_at timestamp NULL")
+        .insert()
+        .await
+        .expect("world updated");
     laravel::db::query!("ALTER TABLE worlds ADD COLUMN IF NOT EXISTS world_seed json NULL")
         .insert()
         .await
