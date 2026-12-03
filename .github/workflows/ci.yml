@@ -133,5 +133,13 @@ jobs:
           grep -q backend_rs /tmp/prod-config.yml
           ! grep -q '8000:8000' /tmp/prod-config.yml
           docker compose -f deployment/docker-compose.prod.yml up -d postgres redis
-          docker compose -f deployment/docker-compose.prod.yml exec -T postgres pg_isready -U worldos -d worldos
+          ready=0
+          for _ in $(seq 1 30); do
+            if docker compose -f deployment/docker-compose.prod.yml exec -T postgres pg_isready -U worldos -d worldos; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = 1
           docker compose -f deployment/docker-compose.prod.yml down -v
