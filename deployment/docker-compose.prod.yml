@@ -277,6 +277,10 @@ services:
       ENGINE_GRPC_URL: http://engine:50051
       CENTRIFUGO_URL: http://centrifugo:8000
       CENTRIFUGO_API_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
+      CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:-worldos_centrifugo_hmac_secret_key_32bytes_min}
+      LOOM_SHARED_SECRET: ${LOOM_SHARED_SECRET:-worldos-loom-shared-secret-change-me}
+      LOOM_URL: ${LOOM_URL:-http://narrative_loom:8001}
+      ENGINE_HTTP_URL: http://engine:50052
       WORLDOS_RULES_DSL: ${WORLDOS_RULES_DSL:-}
       CACHE_STORE: memory
       SESSION_DRIVER: memory
@@ -306,6 +310,10 @@ services:
       ENGINE_GRPC_URL: http://engine:50051
       CENTRIFUGO_URL: http://centrifugo:8000
       CENTRIFUGO_API_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
+      CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:-worldos_centrifugo_hmac_secret_key_32bytes_min}
+      LOOM_SHARED_SECRET: ${LOOM_SHARED_SECRET:-worldos-loom-shared-secret-change-me}
+      LOOM_URL: ${LOOM_URL:-http://narrative_loom:8001}
+      ENGINE_HTTP_URL: http://engine:50052
       WORLDOS_RULES_DSL: ${WORLDOS_RULES_DSL:-}
       CACHE_STORE: memory
       SESSION_DRIVER: memory

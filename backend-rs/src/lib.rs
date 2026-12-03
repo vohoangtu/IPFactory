@@ -1,5 +1,6 @@
 mod app;
 pub mod auth;
+pub mod jwt;
 pub mod http;
 pub mod intelligence;
 pub mod realtime;

@@ -34,6 +34,16 @@ code=$(curl -sS -o /tmp/worldos-e2e-create.json -w '%{http_code}' \
 test "$code" = "201"
 uid=$(python3 -c 'import json; print(json.load(open("/tmp/worldos-e2e-create.json"))["data"]["id"])')
 
+code=$(curl -sS -o /tmp/worldos-e2e-ws.json -w '%{http_code}' -X POST "$base/api/worldos/centrifugo/token")
+test "$code" = "200"
+python3 -c 'import json; token=json.load(open("/tmp/worldos-e2e-ws.json"))["token"]; assert token.count(".")==2, token'
+
+curl -fsS "$base/api/apex/settings" -o /tmp/worldos-e2e-apex.json
+python3 -c 'import json; body=json.load(open("/tmp/worldos-e2e-apex.json")); assert isinstance(body["general"], list) and isinstance(body["physics"], list)'
+
+curl -fsS "$base/api/worldos/service-status" -o /tmp/worldos-e2e-status.json
+python3 -c 'import json; body=json.load(open("/tmp/worldos-e2e-status.json")); assert body["services"]["database"]["status"]=="ok", body'
+
 curl -fsS "$base/api/worldos/universes" -o /tmp/worldos-e2e-list.json
 UID_="$uid" python3 -c 'import json,os; uid=int(os.environ["UID_"]); rows=json.load(open("/tmp/worldos-e2e-list.json"))["data"]; assert any(row["id"]==uid and row["name"]=="Genesis of Harbor" for row in rows), rows'
 

@@ -178,3 +178,84 @@ pub async fn clear_logs(headers: HeaderMap) -> laravel::Result<Json<Value>> {
     intelligence::clear_logs().await?;
     Ok(Json(json!({ "message": "Toàn bộ nhật ký AI đã được xóa." })))
 }
+
+pub async fn import_settings(headers: HeaderMap) -> laravel::Result<Json<Value>> {
+    require_token(&headers).await?;
+    intelligence::import_pool_defaults().await?;
+    Ok(Json(json!({ "message": "Đã nhập cấu hình pool-first từ file thành công." })))
+}
+
+pub async fn import_loom(headers: HeaderMap) -> laravel::Result<Response> {
+    require_token(&headers).await?;
+    match intelligence::import_loom_agents().await? {
+        Ok(()) => Ok(Json(json!({ "message": "Đã nhập cấu hình Loom agents từ file JSON thành công." })).into_response()),
+        Err(message) => Ok(unprocessable(message)),
+    }
+}
+
+pub async fn sync_settings(headers: HeaderMap) -> laravel::Result<Json<Value>> {
+    require_token(&headers).await?;
+    Ok(Json(json!({ "message": "Đã đồng bộ cache AI thành công." })))
+}
+
+pub async fn diagnostics(headers: HeaderMap, Json(body): Json<Value>) -> laravel::Result<Response> {
+    require_token(&headers).await?;
+    let driver = body.get("driver").and_then(Value::as_str).unwrap_or("zai");
+    let prompt = body
+        .get("prompt")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|prompt| !prompt.is_empty())
+        .unwrap_or("Ping from WorldOS diagnostics. Describe your readiness in one sentence.");
+    match intelligence::diagnose(driver, prompt).await? {
+        Ok(body) => Ok(Json(body).into_response()),
+        Err(body) => Ok(Json(body).into_response().with_status(StatusCode::INTERNAL_SERVER_ERROR)),
+    }
+}
+
+pub async fn loom_key_get(headers: HeaderMap) -> laravel::Result<Response> {
+    issue_loom_key(&headers, &json!({})).await
+}
+
+pub async fn loom_key(headers: HeaderMap, Json(body): Json<Value>) -> laravel::Result<Response> {
+    issue_loom_key(&headers, &body).await
+}
+
+async fn issue_loom_key(headers: &HeaderMap, body: &Value) -> laravel::Result<Response> {
+    let provided = headers.get("x-loom-secret").and_then(|value| value.to_str().ok()).unwrap_or("");
+    if let Err(status) = intelligence::loom_secret_ok(provided) {
+        let message = if status == 503 {
+            "Loom service authentication is not configured."
+        } else {
+            "Unauthorized."
+        };
+        return Ok(Json(json!({ "message": message }))
+            .into_response()
+            .with_status(StatusCode::from_u16(status).unwrap_or(StatusCode::UNAUTHORIZED)));
+    }
+    match intelligence::loom_key(&body).await? {
+        Ok(body) => Ok(Json(body).into_response()),
+        Err(_) => Ok(Json(json!({ "message": "AI Key Pool exhausted" }))
+            .into_response()
+            .with_status(StatusCode::SERVICE_UNAVAILABLE)),
+    }
+}
+
+pub async fn simulation_settings() -> laravel::Result<Json<Value>> {
+    Ok(Json(intelligence::grouped_simulation().await?))
+}
+
+pub async fn update_simulation(headers: HeaderMap, Json(body): Json<Value>) -> laravel::Result<Response> {
+    require_token(&headers).await?;
+    match intelligence::update_simulation(&body).await? {
+        Ok(()) => Ok(Json(json!({ "message": "Simulation settings updated successfully." })).into_response()),
+        Err(message) => Ok(unprocessable(message)),
+    }
+}
+
+pub async fn reset_simulation(headers: HeaderMap, Json(body): Json<Value>) -> laravel::Result<Json<Value>> {
+    require_token(&headers).await?;
+    let group = body.get("group").and_then(Value::as_str);
+    intelligence::reset_simulation(group).await?;
+    Ok(Json(json!({ "message": "Settings reset to system defaults." })))
+}

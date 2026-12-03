@@ -22,6 +22,18 @@ pub fn routes(route: &mut Router) {
     route.get("/worldos/worlds", handlers::worlds::index);
     route.post("/worldos/simulation/advance", handlers::advance::advance);
     route.post("/worldos/centrifugo/subscribe", handlers::centrifugo::subscribe);
+    route.post("/worldos/centrifugo/token", handlers::centrifugo::token);
+    route.get("/worldos/service-status", handlers::status::service_status);
+    route.get("/apex/settings", handlers::intelligence::simulation_settings);
+    route.post("/apex/settings/update", handlers::intelligence::update_simulation);
+    route.post("/apex/settings/reset", handlers::intelligence::reset_simulation);
+    route.post("/ai-settings/import", handlers::intelligence::import_settings);
+    route.post("/ai-settings/import-loom-agents", handlers::intelligence::import_loom);
+    route.post("/ai-settings/sync", handlers::intelligence::sync_settings);
+    route.post("/ai-settings/diagnostics", handlers::intelligence::diagnostics);
+    route.get("/ai-settings/loom-key", handlers::intelligence::loom_key_get);
+    route.post("/ai-settings/loom-key", handlers::intelligence::loom_key);
+    route.get("/loom-status", handlers::status::loom_status);
     route.get("/ai-settings", handlers::intelligence::settings);
     route.get("/ai-settings/drivers", handlers::intelligence::drivers);
     route.get("/ai-settings/loom-agents", handlers::intelligence::loom_agents);

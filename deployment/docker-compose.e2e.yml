@@ -37,6 +37,7 @@ services:
       ENGINE_GRPC_URL: http://engine:50051
       CENTRIFUGO_URL: http://centrifugo:8000
       CENTRIFUGO_API_KEY: changeme_centrifugo_api
+      CENTRIFUGO_SECRET: worldos_centrifugo_hmac_secret_key_32bytes_min
       CACHE_STORE: memory
       SESSION_DRIVER: memory
       QUEUE_CONNECTION: sync

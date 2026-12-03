@@ -248,4 +248,43 @@ async fn settings_keys_models_and_logs(app: laravel::Application) {
         .assert_ok();
     let empty = app.get("/api/ai-logs/stats").await.json();
     assert_eq!(empty["total_requests"], 0);
+
+    let apex = app.get("/api/apex/settings").await;
+    apex.assert_ok();
+    let grouped = apex.json();
+    assert!(grouped["general"].is_array());
+    assert!(grouped["entropy"].is_array());
+
+    app.post("/api/ai-settings/import")
+        .header("authorization", &auth)
+        .await
+        .assert_ok();
+    app.post("/api/ai-settings/import-loom-agents")
+        .header("authorization", &auth)
+        .await
+        .assert_ok();
+    let agents = app.get("/api/ai-settings/loom-agents").await.json();
+    assert!(agents.as_array().unwrap().iter().any(|row| row["agent_name"] == "chief_editor"));
+
+    let probe = app
+        .post("/api/ai-settings/diagnostics")
+        .header("authorization", &auth)
+        .json(serde_json::json!({"driver": "openai", "prompt": "ping"}))
+        .await;
+    probe.assert_status(500);
+    assert_eq!(probe.json()["status"], "error");
+
+    app.get("/api/ai-settings/loom-key").await.assert_status(503);
+
+    let ws = app.post("/api/worldos/centrifugo/token").await;
+    if std::env::var("CENTRIFUGO_SECRET").ok().is_some_and(|secret| !secret.is_empty()) {
+        ws.assert_ok();
+        assert_eq!(ws.json()["token"].as_str().unwrap().split('.').count(), 3);
+    } else {
+        ws.assert_status(503);
+    }
+
+    let health = app.get("/api/worldos/service-status").await;
+    health.assert_ok();
+    assert_eq!(health.json()["services"]["database"]["status"], "ok");
 }
