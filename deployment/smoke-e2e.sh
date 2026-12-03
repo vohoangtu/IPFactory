@@ -74,7 +74,9 @@ INSERT INTO institutional_entities
   (universe_id, name, entity_type, ideology_vector, org_capacity, institutional_memory, influence_map, spawned_at_tick)
 VALUES
   (${uid}, 'Harbor Guild', 'CIVILIZATION', '{"myth":0.8}', 15, 0.5, '{"1":0.2}', 0);
-UPDATE universes SET state_vector = '{"zones":[{"id":1,"culture":{"myth":0.9}}]}' WHERE id = ${uid};
+UPDATE universes
+SET state_vector = COALESCE(state_vector::jsonb, '{}'::jsonb) || '{"zones":[{"id":1,"culture":{"myth":0.9}}]}'::jsonb
+WHERE id = ${uid};
 SQL
 
 ok=0
@@ -101,6 +103,9 @@ docker compose -f "$compose" exec -T postgres psql -U worldos -d worldos -tA -c 
   "SELECT traits::text || '|' || org_capacity::text FROM actors a JOIN institutional_entities i ON i.universe_id = a.universe_id WHERE a.name = 'Ada' AND a.universe_id = ${uid}" \
   > /tmp/worldos-e2e-evolved.txt
 python3 -c 'import json, pathlib; text=pathlib.Path("/tmp/worldos-e2e-evolved.txt").read_text().strip(); traits, capacity = text.split("|", 1); body=json.loads(traits); assert abs(body["Dominance"]-0.2)>1e-6, body; assert abs(float(capacity)-15.0)>1e-6, capacity'
+edges=$(docker compose -f "$compose" exec -T postgres psql -U worldos -d worldos -tA -c \
+  "SELECT COUNT(*) FROM actor_relationships WHERE universe_id = ${uid}")
+test "$(echo "$edges" | tr -d '[:space:]')" -ge 1
 
 export UID_="$uid"
 python3 - <<'PY'

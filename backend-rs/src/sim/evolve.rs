@@ -159,10 +159,12 @@ pub async fn apply(universe_id: i64, tick: i64) -> laravel::Result<()> {
                 let mut metrics = object_value(&row.metrics);
                 let influence = num(metrics.get("influence"), 0.5) + 0.01;
                 metrics.insert("influence".into(), json!(influence));
-                metrics.insert(
-                    "social_class".into(),
-                    json!(if influence > 2.0 { "elite" } else if influence < 0.1 { "outcast" } else { "common" }),
-                );
+                if influence > 2.0 {
+                    metrics.insert("social_class".into(), json!("elite"));
+                } else if influence < 0.1 {
+                    metrics.insert("social_class".into(), json!("outcast"));
+                }
+                note_radical(&traits, &mut metrics);
                 (actor.id, traits, Value::Object(metrics))
             })
             .collect();
@@ -244,22 +246,42 @@ async fn tick_stored_institutions(universe_id: i64, tick: i64) -> laravel::Resul
         ideologies.push((row.id, row.entity_type.clone(), ideology));
     }
     let civs: Vec<_> = ideologies.into_iter().filter(|(_, kind, _)| kind == "CIVILIZATION").collect();
+    let mut relations = Map::new();
     for i in 0..civs.len() {
         for j in (i + 1)..civs.len() {
             let value = friction(&civs[i].2, &civs[j].2);
             let status = diplomacy_status(value);
-            let source = civs[i].0;
-            let target = civs[j].0;
-            db::query!(
-                "INSERT INTO actor_relationships (universe_id, source_actor_id, target_actor_id, weight, updated_tick, created_at, updated_at)
-                 VALUES ({universe_id}, {source}, {target}, {value}, {tick}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
-            )
-            .insert()
-            .await
-            .ok();
-            let _ = status;
+            let left = civs[i].0.min(civs[j].0);
+            let right = civs[i].0.max(civs[j].0);
+            relations.insert(
+                format!("rel_{left}_{right}"),
+                json!({"status": status, "friction": value, "updated_at_tick": tick, "participants": [left, right]}),
+            );
         }
     }
+    if !relations.is_empty() {
+        store_diplomacy(universe_id, &Value::Object(relations)).await?;
+    }
+    Ok(())
+}
+
+async fn store_diplomacy(universe_id: i64, relations: &Value) -> laravel::Result<()> {
+    #[derive(FromRow)]
+    struct StateRow {
+        state_vector: Option<String>,
+    }
+    let mut state = db::query!("SELECT state_vector::text AS state_vector FROM universes WHERE id = {universe_id}")
+        .select_one_as::<StateRow>()
+        .await?
+        .and_then(|row| row.state_vector)
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|value| value.as_object().cloned())
+        .unwrap_or_default();
+    state.insert("diplomacy".into(), relations.clone());
+    let stored = Value::Object(state).to_string();
+    db::query!("UPDATE universes SET state_vector = {stored}::json WHERE id = {universe_id}")
+        .update()
+        .await?;
     Ok(())
 }
 
@@ -359,6 +381,40 @@ pub fn count_mutation_dirs(path: &std::path::Path) -> i64 {
         return 0;
     };
     entries.filter_map(|entry| entry.ok()).filter(|entry| entry.path().is_dir()).count() as i64
+}
+
+fn note_radical(traits: &Map<String, Value>, metrics: &mut Map<String, Value>) {
+    let diff = (num(traits.get("Dominance"), 0.0) - num(traits.get("Curiosity"), 0.0)).abs();
+    let current = metrics.get("cognitive_state").and_then(Value::as_str).map(str::to_string);
+    let mut cycles = num(metrics.get("radical_consecutive_cycles"), 0.0) as i64;
+    if current.is_some() {
+        if diff < 0.2 {
+            cycles += 1;
+            if cycles >= 5 {
+                metrics.insert("cognitive_state".into(), Value::Null);
+                metrics.insert("radical_intensity".into(), json!(0.0));
+                cycles = 0;
+            }
+        } else {
+            cycles = 0;
+            metrics.insert("radical_intensity".into(), json!(((diff - 0.4) / 0.6).clamp(0.0, 1.0)));
+        }
+    } else if diff > 0.4 {
+        cycles += 1;
+        if cycles >= 3 {
+            let label = if num(traits.get("Dominance"), 0.0) > num(traits.get("Curiosity"), 0.0) {
+                "radical_warrior"
+            } else {
+                "radical_scholar"
+            };
+            metrics.insert("cognitive_state".into(), json!(label));
+            metrics.insert("radical_intensity".into(), json!(((diff - 0.4) / 0.6).clamp(0.0, 1.0)));
+            cycles = 0;
+        }
+    } else {
+        cycles = 0;
+    }
+    metrics.insert("radical_consecutive_cycles".into(), json!(cycles));
 }
 
 fn field_for(trait_name: &str, field: &SocialMeans) -> f64 {
