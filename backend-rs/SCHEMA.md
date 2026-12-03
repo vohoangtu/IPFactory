@@ -29,6 +29,7 @@ Cột `created_at` / `updated_at` do `$table->timestamps()` của Laravel PHP tr
 | `worlds` | Đọc, kể cả `axiom` và `world_seed` để nhét vào `WorldConfig` protobuf. |
 | `universe_snapshots` | Đọc snapshot mới nhất. Advance `INSERT ... ON CONFLICT (universe_id, tick)`. |
 | `myth_scars` | Đếm `anomaly_count` (`resolved_at_tick IS NULL`). |
-| `personal_access_tokens` | `POST /simulation/advance` kiểm SHA-256 của nửa plain trong token Sanctum `{id}\|{plain}`. |
+| `users` | `POST /api/auth/login` và `register`. Mật khẩu là bcrypt, cùng thuật toán `Hash::make` của PHP. |
+| `personal_access_tokens` | Token `{id}\|{plain}`, cột `token` là SHA-256 hex. `abilities` JSON (`["*"]` khi đăng nhập). `expires_at` null hoặc tương lai. `last_used_at` cập nhật khi cũ hơn một phút. `tokenable_type` là `App\Modules\WorldOS\Models\User`. |
 
 Không tạo hypertable mới. Không đổi compression policy của Timescale.

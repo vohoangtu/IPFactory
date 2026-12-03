@@ -2,10 +2,11 @@
 
 Orchestrator WorldOS viết bằng [Laravel Rust](https://laravel.com/rust) **0.1.5** (beta). Process này đứng cạnh Laravel PHP. Nginx chỉ đưa bốn path sang đây:
 
+- `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/logout`, `GET /api/auth/me`
 - `GET /api/worldos/universes`
 - `GET /api/worldos/universes/{id}`
 - `GET /api/worldos/worlds`
-- `POST /api/worldos/simulation/advance`
+- `POST /api/worldos/simulation/advance` (cần Bearer token Sanctum, ability `*` hoặc `simulation:advance`)
 
 Path khác vẫn vào PHP. Advance gọi engine bằng gRPC (`ENGINE_GRPC_URL`, mặc định `http://engine:50051`) từ `engine/proto/worldos/simulation.proto`.
 

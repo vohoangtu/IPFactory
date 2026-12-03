@@ -417,7 +417,8 @@ Lát cắt đã chuyển (Nginx đưa các path này sang `backend_rs`, PHP gi�
 
 1. `GET /api/worldos/universes` và `GET /api/worldos/universes/{id}`
 2. `GET /api/worldos/worlds`
-3. `POST /api/worldos/simulation/advance` — một vòng: đọc state, `Advance` gRPC, ghi `universes` + `universe_snapshots`. Chưa chạy pipeline PHP (narrative, rule VM, Centrifugo, scheduler).
+3. `POST /api/worldos/simulation/advance` — một vòng: đọc state, `Advance` gRPC, ghi `universes` + `universe_snapshots`. Token Sanctum phải còn hạn, đúng hash, và có ability `*` hoặc `simulation:advance`. Chưa chạy pipeline PHP (narrative, rule VM, Centrifugo, scheduler).
+4. `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/logout`, `GET /api/auth/me` — cùng hình JSON với `AuthController` PHP (`access_token`, `token_type`, `user` không có `password`).
 
 Thứ tự đề xuất cho các lát sau:
 
@@ -426,7 +427,7 @@ Thứ tự đề xuất cho các lát sau:
 | 1 | Simulation còn lại | Snapshot list, fork, toggle, metrics, dossier. Pipeline PHP sau engine (rule VM, state sync đủ field, broadcast). |
 | 2 | World | Tạo universe/world, genre, axiom. Ghi, không chỉ đọc. |
 | 3 | WorldOS đọc | Actor, chronicle, causal links, observatory feed. Giữ JSON resource hiện tại. |
-| 4 | Auth | Thay kiểm SHA-256 Sanctum tạm bằng model token đầy đủ, rồi mới tắt PHP Sanctum. |
+| 4 | Auth | Login/register/logout/me và ability/expiry/`last_used_at` đã ở Rust. PHP Sanctum vẫn phát token cũ đọc được. Còn: ability theo từng route PHP khác khi route đó chuyển. |
 | 5 | Intelligence | Key pool, archetype, cổng LLM. `GET config/keys` đã bị khóa bởi Sanctum ở PHP. |
 | 6 | Narrative | Chronicle và webhook Loom. Giữ shared secret. |
 | 7 | Psychology, Institutions, Knowledge, Achievement, SocialGraph | Không có HTTP riêng hoặc chỉ được Simulation gọi. Chuyển khi pipeline tick cần chúng. |

@@ -18,8 +18,8 @@ pub struct AdvanceBody {
 }
 
 pub async fn advance(input: ValidRequest<AdvanceBody>) -> laravel::Result<Json<Value>> {
-    let header = input.request().bearer_token().unwrap_or("");
-    if !auth::sanctum_token_matches(header).await? {
+    let header = input.request().header("authorization").unwrap_or("");
+    if auth::authorize(header, "simulation:advance").await?.is_none() {
         return Err(laravel::abort(401));
     }
 
