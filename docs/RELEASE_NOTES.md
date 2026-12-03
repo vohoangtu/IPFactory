@@ -16,22 +16,23 @@ Bản này chuyển orchestrator từ Laravel PHP sang Laravel Rust (`backend-rs
 - Route chưa có handler Rust trả 404 của orchestrator, không còn vào PHP-FPM.
 - Hàng đợi `jobs` của PHP không được worker Rust thực thi. Payload serialize của PHP không đọc được.
 - `POST /api/ai/chat` cần một key trong `ai_key_pool`. Không có key thì 503.
-- Social engine, Neo4j và Narrative Loom không bị sửa. Social engine vẫn AGPL và không nằm trên đường smoke.
+- Sidecar đám đông đã bị xóa khỏi repo. Narrative Loom không đổi.
+- Mã nguồn là proprietary. Xem `LICENSE`.
 
 ## Ops
 
 1. Drain hàng PHP trước khi tắt profile cũ: để `worker` chạy đến khi `SELECT COUNT(*) FROM jobs` bằng 0. Đừng xóa hàng đang chờ.
 2. Bật lại PHP chỉ khi cần: `docker compose -f deployment/docker-compose.prod.yml --profile legacy-php up -d backend scheduler worker`.
-3. Biến môi trường orchestrator: `DATABASE_URL`, `ENGINE_GRPC_URL`, `CENTRIFUGO_URL`, `CENTRIFUGO_API_KEY`, `CENTRIFUGO_SECRET`, `APP_KEY`, `LOOM_SHARED_SECRET`, `LOOM_URL`, `WORLDOS_RULES_DSL`, `WORLDOS_TICK_BUDGET`.
+3. Biến môi trường orchestrator: `DATABASE_URL`, `ENGINE_GRPC_URL`, `CENTRIFUGO_URL`, `CENTRIFUGO_API_KEY`, `CENTRIFUGO_SECRET`, `APP_KEY`, `LOOM_SHARED_SECRET`, `LOOM_URL`, `WORLDOS_RULES_DSL`, `WORLDOS_TICK_BUDGET`, `NEO4J_URL`, `NEO4J_USER`, `NEO4J_PASSWORD`.
 4. `APP_KEY` phải là key Laravel (`base64:...`) nếu cần giải mã key AI cũ.
 5. `CENTRIFUGO_SECRET` phải trùng `hmac_secret_key` của Centrifugo.
 
 ## Known limitations / Giới hạn đã biết
 
-- Sau advance, Rust kéo trait, tick tổ chức và ghi ma sát ngoại giao. `SimulationRng::nextFloat` của PHP 8 trả 0 (hằng SplitMix không vừa `PHP_INT_MAX`), nên nhiễu trait là -0.01. Các nhánh PHP gọi `mt_rand` (tên tự phát, cult, rebel, life event) không được chạy lại.
-- Neo4j chỉ được đồng bộ khi có `NEO4J_URL`. Không có biến này thì cạnh nằm ở Postgres `graph_outbox`.
+- Sau advance, Rust kéo trait bằng SplitMix 64-bit. PHP `SimulationRng::nextFloat` trả 0 và `CognitiveDynamicsEngine` đọc `aggressionField` không tồn tại; Rust sửa hai lỗi đó (nhiễu trong [-0.01, 0.01], nhóm Dominance kéo về `powerField`).
+- Tên tự phát, cult, rebel, life event và giai cấp dùng Mt19937 của PHP 8, seed từ universe seed + tick + actor. Câu chữ life event do LLM viết không được gọi lại; Rust ghi một câu cố định.
+- Neo4j nằm trong compose mặc định. `NEO4J_URL` mặc định là `http://neo4j:7474`. Hàng `graph_outbox` được đẩy khi Neo4j sống; lỗi thì lùi lần thử tới 60 giây.
 - `mutation_history_size` đếm thư mục con của `WORLDOS_MUTATION_DIR` cộng số hàng `rule_mutations`.
-- Chưa gắn tag và chưa merge PR.
 
 ---
 
@@ -53,20 +54,21 @@ This release moves the orchestrator from Laravel PHP to Laravel Rust (`backend-r
 - Routes without a Rust handler return the orchestrator's 404. They no longer reach PHP-FPM.
 - Rust does not execute the PHP `jobs` table. Those payloads are PHP-serialized.
 - `POST /api/ai/chat` needs a row in `ai_key_pool`. An empty pool returns 503.
-- The social engine, Neo4j, and Narrative Loom are unchanged. The social engine stays AGPL and is off the smoke path.
+- The crowd sidecar has been removed from the repository. Narrative Loom is unchanged.
+- The source is proprietary. See `LICENSE`.
 
 ## Ops
 
 1. Drain PHP jobs before leaving the legacy profile: keep `worker` running until `SELECT COUNT(*) FROM jobs` is 0. Do not delete pending rows.
 2. Start PHP only when needed: `docker compose -f deployment/docker-compose.prod.yml --profile legacy-php up -d backend scheduler worker`.
-3. Orchestrator environment: `DATABASE_URL`, `ENGINE_GRPC_URL`, `CENTRIFUGO_URL`, `CENTRIFUGO_API_KEY`, `CENTRIFUGO_SECRET`, `APP_KEY`, `LOOM_SHARED_SECRET`, `LOOM_URL`, `WORLDOS_RULES_DSL`, `WORLDOS_TICK_BUDGET`.
+3. Orchestrator environment: `DATABASE_URL`, `ENGINE_GRPC_URL`, `CENTRIFUGO_URL`, `CENTRIFUGO_API_KEY`, `CENTRIFUGO_SECRET`, `APP_KEY`, `LOOM_SHARED_SECRET`, `LOOM_URL`, `WORLDOS_RULES_DSL`, `WORLDOS_TICK_BUDGET`, `NEO4J_URL`, `NEO4J_USER`, `NEO4J_PASSWORD`.
 4. `APP_KEY` must be the Laravel key (`base64:...`) to decrypt existing AI keys.
 5. `CENTRIFUGO_SECRET` must match Centrifugo's `hmac_secret_key`.
 
 ## Known limitations
 
-- Psychology, SocialGraph, and Institutions now apply the cognitive pull, institution tick, and diplomacy friction after advance. PHP 8 `SimulationRng::nextFloat` returns 0 because the SplitMix constants exceed `PHP_INT_MAX`, so trait noise is -0.01. Paths that call `mt_rand` (spontaneous names, cults, rebels, life-event rolls) are not replayed.
-- Neo4j sync runs only when `NEO4J_URL` is set. Otherwise relationship rows stay in Postgres `graph_outbox`.
+- After advance, Rust pulls traits with 64-bit SplitMix. PHP `SimulationRng::nextFloat` returns 0 and `CognitiveDynamicsEngine` reads a missing `aggressionField`; Rust fixes both (noise in [-0.01, 0.01], Dominance maps to `powerField`).
+- Spontaneous names, cults, rebels, life events, and social class use PHP 8's Mt19937, seeded from the universe seed, tick, and actor. The LLM life-event sentence is not replayed; Rust stores a fixed line.
+- Neo4j is in the default compose file. `NEO4J_URL` defaults to `http://neo4j:7474`. `graph_outbox` rows flush when Neo4j is up and back off up to 60 seconds after a failure.
 - Some observatory screens (psyche, civilization) return the documented shape from the main tables, not every PHP relation.
 - `mutation_history_size` counts subdirectories of `WORLDOS_MUTATION_DIR` (default `storage/app/simulation/mutated_rules`) plus rows in `rule_mutations`.
-- This revision is not tagged and the pull request is not merged.

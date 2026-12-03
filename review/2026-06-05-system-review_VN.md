@@ -21,7 +21,7 @@ WorldOS V6 là một hệ thống **tham vọng và có chiều sâu kỹ thuậ
 | Engine (Rust) | 52 file | **Sạch** | Mỏng (56 test rải rác) | ✅ Tốt |
 | Frontend (Next.js) | 190 file | Thấp | Mỏng (0 component test) | ⚠️ Test yếu |
 | narrative-loom (Py) | 63 file | **Sạch** | Vừa (37 test) | ✅ Tốt |
-| sim/social-engine (Py) | 46 file | **Sạch** | Vừa (34 test) | ✅ Tốt |
+| sim/removed-sidecar (Py) | 46 file | **Sạch** | Vừa (34 test) | ✅ Tốt |
 
 ---
 

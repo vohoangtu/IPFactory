@@ -1,6 +1,6 @@
 # Cổng production (default.conf) không bật profile legacy-php.
 # Có frontend vì Nginx phân giải frontend:3000 lúc khởi động.
-# Không có Neo4j, Loom, Redpanda, social engine.
+# Có Neo4j để smoke thấy cạnh. Không có Loom hay Redpanda.
 services:
   postgres:
     image: timescale/timescaledb-ha:pg18
@@ -14,6 +14,20 @@ services:
       timeout: 5s
       retries: 30
       start_period: 20s
+
+  neo4j:
+    image: neo4j:2026.02.3-community
+    environment:
+      NEO4J_AUTH: neo4j/worldos_secret
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p worldos_secret 'RETURN 1' || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 40s
 
   redis:
     image: redis:7-alpine
@@ -39,6 +53,9 @@ services:
       CENTRIFUGO_URL: http://centrifugo:8000
       CENTRIFUGO_API_KEY: changeme_centrifugo_api
       CENTRIFUGO_SECRET: worldos_centrifugo_hmac_secret_key_32bytes_min
+      NEO4J_URL: http://neo4j:7474
+      NEO4J_USER: neo4j
+      NEO4J_PASSWORD: worldos_secret
       CACHE_STORE: memory
       SESSION_DRIVER: memory
       QUEUE_CONNECTION: sync
@@ -48,6 +65,8 @@ services:
         condition: service_healthy
       engine:
         condition: service_started
+      neo4j:
+        condition: service_healthy
 
   centrifugo:
     image: centrifugo/centrifugo:v6

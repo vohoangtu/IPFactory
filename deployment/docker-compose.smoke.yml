@@ -1,4 +1,4 @@
-# Lát đã chuyển: Postgres + orchestrator. Không gồm social engine, Neo4j, Loom, PHP.
+# Lát đã chuyển: Postgres + orchestrator. Không gồm Neo4j, Loom, PHP.
 services:
   postgres:
     image: postgres:18

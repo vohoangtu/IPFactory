@@ -152,7 +152,6 @@ Next.js App Router (`frontend/src/app/`). Key libraries: React Three Fiber (3D),
 ### Python Services
 
 - **narrative-loom/** — LangGraph-based narrative pipeline. Connects to multiple LLM providers (OpenAI, Anthropic, Google, Groq, local).
-- **sim/social-engine/** — FastAPI swarm AI for social dynamics simulation.
 
 ## Service Ports (Docker internal)
 

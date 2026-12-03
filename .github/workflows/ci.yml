@@ -32,13 +32,16 @@ jobs:
       - name: php golden
         run: |
           docker run --rm -v "$PWD":/work -w /work php:8.3-cli php fixtures/php/golden_evolve.php > /tmp/golden.php.json
+          docker run --rm -v "$PWD":/work -w /work php:8.3-cli php fixtures/php/golden_mt.php > /tmp/golden.mt.json
           python3 - << 'PY'
           import json
           body = json.load(open("/tmp/golden.php.json"))
-          assert abs(body["actors"][0]["traits"]["Dominance"] - 0.194) < 1e-9, body["actors"][0]
-          assert abs(body["actors"][1]["traits"]["Curiosity"] - 0.0925) < 1e-9, body["actors"][1]
+          assert body["php_next_float_bug"] == 0
           assert abs(body["institution"]["org_capacity"] - 15.0147) < 1e-9
           assert body["diplomacy"]["status"] == "NEUTRAL"
+          rolls = json.load(open("/tmp/golden.mt.json"))
+          assert rolls["life_roll"] == 43 and rolls["name_roll"] == 267 and rolls["raw31"] == 804318771
+          assert rolls["social_class"] == "serf" and rolls["skip_spawn"] is True and rolls["leader"] is False
           PY
       - name: cargo test
         working-directory: backend-rs

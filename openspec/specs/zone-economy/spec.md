@@ -1,7 +1,7 @@
-# social-engines Specification
+# zone-economy Specification
 
 ## Purpose
-TBD - created by archiving change implement-social-engines. Update Purpose after archive.
+TBD - created by archiving change implement-zone-economy. Update Purpose after archive.
 ## Requirements
 ### Requirement: FinanceEngine computes zone-level credit and debt
 The FinanceEngine SHALL compute credit and debt for each zone based on `economy_surplus` and `economy_consumption`. A zone with positive net (surplus > consumption) SHALL have credit equal to the net and debt of 0. A zone with negative net SHALL have debt equal to the absolute net and credit of 0. The engine SHALL output `civilization.finance` with per-zone data and totals.

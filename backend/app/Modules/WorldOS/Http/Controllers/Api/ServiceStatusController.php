@@ -25,7 +25,6 @@ class ServiceStatusController extends Controller
         $checks['redis'] = $this->checkRedis();
         $checks['engine'] = $this->checkEngine();
         $checks['narrative_loom'] = $this->checkNarrativeLoom();
-        $checks['social_engine'] = $this->checkSocialEngine();
 
         foreach ($checks as $check) {
             if ($check['status'] !== 'ok') {
@@ -109,21 +108,4 @@ class ServiceStatusController extends Controller
         }
     }
 
-    private function checkSocialEngine(): array
-    {
-        try {
-            $url = rtrim((string) config('services.social_engine.url', 'http://social_engine:5001/api/v1'), '/');
-            // Remove /api/v1 suffix to hit /health
-            $baseUrl = preg_replace('#/api/v1$#', '', $url);
-            $start = microtime(true);
-            $response = Http::timeout(3)->get("{$baseUrl}/health");
-            $ms = round((microtime(true) - $start) * 1000, 1);
-
-            return $response->successful()
-                ? ['status' => 'ok', 'latency_ms' => $ms]
-                : ['status' => 'error', 'http_status' => $response->status()];
-        } catch (\Throwable $e) {
-            return ['status' => 'error', 'error' => 'unreachable'];
-        }
-    }
 }

@@ -118,8 +118,6 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis}
       CENTRIFUGO_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
       CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:-worldos_centrifugo_hmac_secret_key_32bytes_min}
-      SOCIAL_ENGINE_URL: http://social_engine:5001/api/v1
-      SOCIAL_ENGINE_MOCK: "${SOCIAL_ENGINE_MOCK:-false}"
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       NARRATIVE_LLM_KEY: ${NARRATIVE_LLM_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -165,8 +163,6 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis}
       CENTRIFUGO_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
       CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:-worldos_centrifugo_hmac_secret_key_32bytes_min}
-      SOCIAL_ENGINE_URL: http://social_engine:5001/api/v1
-      SOCIAL_ENGINE_MOCK: "${SOCIAL_ENGINE_MOCK:-false}"
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       NARRATIVE_LLM_KEY: ${NARRATIVE_LLM_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -212,8 +208,6 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis}
       CENTRIFUGO_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
       CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:-worldos_centrifugo_hmac_secret_key_32bytes_min}
-      SOCIAL_ENGINE_URL: http://social_engine:5001/api/v1
-      SOCIAL_ENGINE_MOCK: "${SOCIAL_ENGINE_MOCK:-false}"
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       NARRATIVE_LLM_KEY: ${NARRATIVE_LLM_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -284,6 +278,9 @@ services:
       LOOM_URL: ${LOOM_URL:-http://narrative_loom:8001}
       ENGINE_HTTP_URL: http://engine:50052
       WORLDOS_RULES_DSL: ${WORLDOS_RULES_DSL:-}
+      NEO4J_URL: ${NEO4J_URL:-http://neo4j:7474}
+      NEO4J_USER: ${NEO4J_USER:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-worldos_secret}
       CACHE_STORE: memory
       SESSION_DRIVER: memory
       QUEUE_CONNECTION: sync
@@ -293,6 +290,8 @@ services:
         condition: service_healthy
       engine:
         condition: service_started
+      neo4j:
+        condition: service_healthy
     networks:
       - internal
 
@@ -317,6 +316,9 @@ services:
       LOOM_URL: ${LOOM_URL:-http://narrative_loom:8001}
       ENGINE_HTTP_URL: http://engine:50052
       WORLDOS_RULES_DSL: ${WORLDOS_RULES_DSL:-}
+      NEO4J_URL: ${NEO4J_URL:-http://neo4j:7474}
+      NEO4J_USER: ${NEO4J_USER:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-worldos_secret}
       CACHE_STORE: memory
       SESSION_DRIVER: memory
       QUEUE_CONNECTION: sync
@@ -326,6 +328,8 @@ services:
         condition: service_healthy
       engine:
         condition: service_started
+      neo4j:
+        condition: service_healthy
       centrifugo:
         condition: service_started
     networks:
@@ -410,33 +414,6 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
-    networks:
-      - internal
-
-  # Social Engine (Python/FastAPI Swarm AI)
-  social_engine:
-    build:
-      context: ../sim/social-engine
-      dockerfile: Dockerfile
-      provenance: false
-    restart: always
-    environment:
-      PORT: 5001
-      LLM_API_KEY: ${OPENAI_API_KEY:-}
-      LLM_MODEL_NAME: ${LLM_MODEL_NAME:-gpt-4o-mini}
-      ZEP_API_KEY: ${ZEP_API_KEY:-}
-      REDIS_URL: redis://:${REDIS_PASSWORD:-changeme_redis}@redis:6379/0
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis}
-      LLM_CACHE_ENABLED: "true"
-    depends_on:
-      redis:
-        condition: service_healthy
-    healthcheck:
-      test: [ "CMD-SHELL", "python3 -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:5001/api/v1/health\")' || exit 1" ]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
     networks:
       - internal
 

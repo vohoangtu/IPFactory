@@ -16,17 +16,11 @@ pub async fn service_status() -> laravel::Result<Json<Value>> {
         "/health",
     )
     .await;
-    let social = check_url(
-        &std::env::var("SOCIAL_ENGINE_URL").unwrap_or_else(|_| "http://social_engine:5001".into()),
-        "/health",
-    )
-    .await;
     let services = json!({
         "database": database,
         "redis": redis,
         "engine": engine,
         "narrative_loom": loom,
-        "social_engine": social,
     });
     let overall = if services.as_object().unwrap().values().all(|check| check["status"] == "ok") {
         "healthy"

@@ -25,7 +25,7 @@ WorldOS V6 là nền mô phỏng thế giới nhiều tầng. Một vũ trụ c�
 | **Engine** `engine/` | Kernel mô phỏng tất định, viết bằng Rust. Workspace `worldos-core` (state, systems), `worldos-rules` (DSL + Wasmtime), `worldos-grpc` (server Tonic + HTTP Axum). gRPC `50051`, HTTP `50052`. |
 | **Frontend** `frontend/` | Next.js App Router. Đài quan sát vũ trụ (`(observatory)`), rạp biên niên sử (`(cinema)`), màn vận hành (`(ops)`), login. 3D (React Three Fiber), đồ thị (React Flow), biểu đồ (Recharts), realtime (Centrifuge). |
 | **Narrative Loom** `narrative-loom/` | FastAPI + LangGraph + Celery. Sinh narrative. API `:8001`, worker queue `narrative`. |
-| **Social engine** `sim/social-engine/` | FastAPI bọc **MiroFish** (CAMEL / OASIS, Zep). Mô phỏng đám đông mạng xã hội. Nghe `:5001`. |
+| **Sidecar đám đông** | Đã gỡ khỏi repo trước v2.0.0. Không còn service, image, hay cổng riêng. |
 | **Deploy** `deployment/` | Docker Compose production: Postgres/Timescale, Redis Stack, Neo4j, Redpanda, Centrifugo, Nginx. Host chỉ publish Nginx `:80` và Centrifugo `:8000`. |
 
 Luồng tick phía PHP vẫn mô tả năm pha (global, local, cascade, post-process, broadcast). Kernel Rust trong `engine/worldos-core/src/systems/mod.rs` chạy theo thứ tự khác: layer behavior → local update → global update → diffusion → post-process → history. Hai mô tả này cùng tồn tại và không khớp từng bước.
@@ -109,9 +109,9 @@ Python image `python:3.11-slim` (3.11 còn security đến tháng 10/2027; 3.13/
 | uvicorn | 0.34.0 | 0.55.0 |
 | pytest | **không pin** | |
 
-### Social engine
+### Sidecar đám đông
 
-`pyproject.toml` đặt tên `mirofish-backend`, license **AGPL-3.0**, mô tả MiroFish. `requirements.txt` dùng khoảng phiên bản (`fastapi>=0.100`, `camel-oasis==0.2.5`, `camel-ai==0.2.78`, `fastembed==0.2.7`). `fastembed` 0.2.7 ở social engine và 0.8.0 ở Loom không chung một virtualenv. Repo gốc **không có file LICENSE**. Có `uv.lock` nhưng Docker cài từ `requirements.txt`.
+Đã xóa khỏi repo. License gốc là `LICENSE` (proprietary, Copyright (c) 2026 Võ Hoàng Tú).
 
 ### Hạ tầng
 
@@ -211,9 +211,9 @@ Secret mặc định trong compose là rủi ro vận hành: file này là đư�
 | `.cursorrules`: Laravel 12, `docker-compose.dev.yml` | Laravel **13.5.0**. Không có file compose dev. |
 | `AI_CONTEXT.md`: Laravel 12, giữ PHP `^8.3` vì image Docker | Image là **PHP 8.4**. Constraint `^8.3` cho phép 8.4/8.5/8.6. |
 | `CLAUDE.md` / `DEVELOPER_GUIDE.md`: first run auto-seed | `.dev_status.md` 2026-08-07 đã đo: DB trống, phải `migrate --force` rồi `db:seed --force` rồi `worldos:demo-scenario`. Sai thứ tự thì demo vỡ foreign key. |
-| `DEVELOPER_GUIDE.md`: mở UI tại `localhost:5000`, engine `localhost:50051`, Neo4j `localhost:7474`, social engine cổng **8002** | Compose chỉ publish **80** và **8000**. Frontend trong compose là cổng 3000. Social engine là **5001**. |
+| `DEVELOPER_GUIDE.md`: mở UI tại `localhost:5000`, engine `localhost:50051`, Neo4j `localhost:7474`, social engine cổng **8002** | Compose chỉ publish **80** và **8000**. Frontend trong compose là cổng 3000. Social engine là **removed-port**. |
 | `AGENTS.md` / `CLAUDE.md`: 9 module | `backend/app/Modules/` có **10**: Achievement, Institutions, Intelligence, Knowledge, Narrative, Psychology, Simulation, SocialGraph, World, WorldOS. |
-| `AGENTS.md`: social engine không có test | `sim/social-engine/tests/` có 5 file, khoảng 34 hàm test. |
+| `AGENTS.md`: social engine không có test | `sim/removed-sidecar/tests/` có 5 file, khoảng 34 hàm test. |
 | `AGENTS.md`: Vitest environment `node` | `frontend/vitest.config.ts` đặt `environment: 'jsdom'`. |
 | `DOCKER_GUIDE.md`: Nginx host cổng **8080** | Compose map **`80:80`**. |
 | `deployment/README.md`: image `neo4j:5-community` | Compose dùng `neo4j:2026.02.3-community`. |
@@ -264,7 +264,7 @@ Ba lệch cấu hình giữa process PHP trong cùng một compose:
 | Wasmtime 26 khi luật DSL có thể biến đổi (autopoiesis) | Cao | 25 major phía sau, 39 advisory. Chưa chứng minh hết đều khai thác được trong VM hiện tại. |
 | Viết lại orchestrator sang Laravel Rust ngay | Cao | Framework beta 0.1, hàng đợi không tương thích PHP, schema migration khác, Timescale/Centrifugo/gRPC/Neo4j không nằm trong framework. Chi tiết mục 5. |
 | Golden master engine | Cao | Mọi sửa thứ tự system hoặc wasmtime/rand có thể đổi tick và buộc rebaseline. |
-| AGPL trong `sim/social-engine` | Cao về pháp lý | `pyproject.toml` khai AGPL-3.0, tên gói MiroFish, trong khi repo không có LICENSE gốc. Cần chủ dự án xác nhận với người giữ bản quyền trước khi đầu tư thêm vào service này. |
+| AGPL trong `sim/removed-sidecar` | Cao về pháp lý | `pyproject.toml` khai AGPL-3.0, tên gói removed-sidecar, trong khi repo không có LICENSE gốc. Cần chủ dự án xác nhận với người giữ bản quyền trước khi đầu tư thêm vào service này. |
 | LangGraph 0.3 → 1.x | Vừa–cao | Đúng hướng, nhưng là đổi API graph, không phải bump patch. |
 | SQLite test / Postgres production | Vừa | Đã từng mất `default(0)` vì `->change()` khác nhau giữa hai engine. Laravel Rust còn khuyên test trên đúng Postgres. |
 | Tài liệu mâu thuẫn | Vừa | Agent và người mới làm theo `AI_CONTEXT.md` hoặc "auto-seed" sẽ cấu hình sai. |
@@ -337,7 +337,7 @@ Ngoài module: `app/Models`, Actions, Events, Jobs, scheduler (`schedule:work`),
 
 - `engine/worldos-core` và `worldos-rules` — kernel tất định.
 - `narrative-loom` — đồ thị LLM.
-- `sim/social-engine` — đám đông OASIS.
+- `sim/removed-sidecar` — đám đông OASIS.
 - Frontend Next.js.
 
 ### 5.4 Chiến lược: thắt cổ chai dần, sau 1.0, không viết lại một lần
@@ -487,12 +487,12 @@ Việc nên làm: Python **3.13** trong image, pin pytest, FastAPI/uvicorn/pydan
 
 ### Social engine — quyết định sản phẩm trước, đừng "nâng framework"
 
-FastAPI vẫn hợp một sidecar nhỏ. Phần lệch là nguồn gốc MiroFish, license AGPL ghi trong `pyproject.toml`, phụ thuộc camel-oasis/zep-cloud, và fastembed pin khác Loom.
+FastAPI vẫn hợp một sidecar nhỏ. Phần lệch là nguồn gốc removed-sidecar, license AGPL ghi trong `pyproject.toml`, phụ thuộc removed-sidecar/zep-cloud, và fastembed pin khác Loom.
 
 Phương án:
 
 - Nếu sản phẩm còn cần mô phỏng mạng xã hội: cô lập thư mục, thêm LICENSE/NOTICE đúng nguồn, pin `uv.lock` thành nguồn cài Docker, đưa 5 test vào CI, rồi mới bump Python và FastAPI.
-- Nếu không còn nằm trên lộ trình: gỡ khỏi compose mặc định, giữ `SOCIAL_ENGINE_MOCK` (biến này đã có trên backend) để orchestrator không phụ thuộc service.
+- Nếu không còn nằm trên lộ trình: gỡ khỏi compose mặc định, giữ `removed-sidecar_MOCK` (biến này đã có trên backend) để orchestrator không phụ thuộc service.
 
 Không nhập service này vào Laravel Rust.
 
@@ -525,7 +525,7 @@ Mục tiêu: một người clone repo chạy được đúng lệnh, CI bắt �
 | 0.2 | Next 16.1.6 → 16.5.0, axios ≥ 1.20.0, khóa lại lockfile, chạy `npm run check` và vitest. | S | Vừa. Cùng major nhưng image optimization và cache của Next đổi hành vi giữa các minor; phải xem UI chronicle và ops. |
 | 0.3 | `composer update` trong dòng Laravel 13 lên bản ≥ 13.43 (và các bản vá Symfony/Guzzle mà lock kéo theo). Chạy PHPUnit. | M | Vừa. Có thể làm đổi thêm số test đỏ. |
 | 0.4 | Phân loại 24 Feature fail và 47 chỗ `markTestSkipped`. Sửa cái nào là assertion lệch hợp đồng đã chốt. Cái nào là sản phẩm chưa làm thì đánh dấu skip kèm lý do một dòng, hoặc xóa test chết. Mục tiêu CI xanh mà không xóa im lặng. | L | Vừa. |
-| 0.5 | Sửa `AI_CONTEXT.md`, `DEVELOPER_GUIDE.md`, `DOCKER_GUIDE.md`, `deployment/README.md`, `.cursorrules`, `AGENTS.md`, `CLAUDE.md`: Laravel 13, không còn compose dev, cổng thật (Nginx **80**, không phải 8080; frontend container 3000; dev server 5000; social 5001), Neo4j `2026.02`, Vitest `jsdom`, 10 module, boot ba bước, social engine có test. | S | Thấp. |
+| 0.5 | Sửa `AI_CONTEXT.md`, `DEVELOPER_GUIDE.md`, `DOCKER_GUIDE.md`, `deployment/README.md`, `.cursorrules`, `AGENTS.md`, `CLAUDE.md`: Laravel 13, không còn compose dev, cổng thật (Nginx **80**, không phải 8080; frontend container 3000; dev server 5000; social removed-port), Neo4j `2026.02`, Vitest `jsdom`, 10 module, boot ba bước, social engine có test. | S | Thấp. |
 | 0.6 | Gỡ 84 file bytecode khỏi git, ignore `__pycache__` toàn repo. Xóa hoặc sửa `sim/Cargo.toml` để không trỏ crate không tồn tại. Ghi chú `bloom.prod.Dockerfile` là thừa hoặc xóa nếu xác nhận không ai build. | S | Thấp. |
 | 0.7 | Pin image Node sang 26 và xác nhận `next build` standalone. Pin `php` patch tạm thời (8.4.x mới nhất) cho đến Phase 1. Pin `cargo-chef` theo digest hoặc tag Rust cụ thể. | M | Vừa. Node 20 → 26 có thể lộ API đã bỏ. |
 | 0.8 | Production boot fail-fast khi secret còn giá trị mặc định trong compose. Không đổi default của môi trường dev cục bộ nếu developer cần `up` nhanh, nhưng tách rõ file env mẫu. | S | Thấp. |

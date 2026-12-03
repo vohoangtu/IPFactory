@@ -97,12 +97,15 @@ if [ "$ok" != "1" ]; then
 fi
 
 docker compose -f "$compose" exec -T postgres psql -U worldos -d worldos -tA -c \
-  "SELECT traits::text || '|' || institutional_memory::text FROM actors a JOIN institutional_entities i ON i.universe_id = a.universe_id WHERE a.name = 'Ada' AND a.universe_id = ${uid}" \
+  "SELECT traits::text || '|' || institutional_memory::text FROM actors a JOIN institutional_entities i ON i.universe_id = a.universe_id WHERE a.name = 'Ada' AND i.name = 'Harbor Guild' AND a.universe_id = ${uid}" \
   > /tmp/worldos-e2e-evolved.txt
 python3 -c 'import json, pathlib; text=pathlib.Path("/tmp/worldos-e2e-evolved.txt").read_text().strip(); traits, memory = text.split("|", 1); body=json.loads(traits); assert abs(body["Dominance"]-0.2)>1e-6, body; assert abs(float(memory)-0.5)>1e-6, memory'
 edges=$(docker compose -f "$compose" exec -T postgres psql -U worldos -d worldos -tA -c \
   "SELECT COUNT(*) FROM actor_relationships WHERE universe_id = ${uid}")
 test "$(echo "$edges" | tr -d '[:space:]')" -ge 1
+graph=$(docker compose -f "$compose" exec -T neo4j cypher-shell -u neo4j -p worldos_secret --format plain \
+  "MATCH ()-[r:RELATES_TO]->() RETURN count(r) AS n;")
+test "$(printf '%s\n' "$graph" | awk 'NF && $1 != "n" {print $1; exit}')" -ge 1
 
 export UID_="$uid"
 python3 - <<'PY'

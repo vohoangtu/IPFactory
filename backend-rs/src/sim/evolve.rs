@@ -1,10 +1,17 @@
-//! Sau advance: kéo trait (CognitiveDynamicsEngine), tick tổ chức, ma sát ngoại giao,
-//! và cạnh xã hội. `mt_rand` của PHP (tên ngẫu nhiên, cult/rebel) không được mô phỏng.
-//! SocialField PHP không có `aggressionField`; các trait nhóm Dominance/Curiosity/Hope/Conformity
-//! kéo về power/knowledge/meaning/belonging, đúng công thức mean-field đang có.
+//! Sau advance: kéo trait, tick tổ chức, ma sát ngoại giao và cạnh xã hội.
+//!
+//! `SimulationRng::nextFloat` của PHP 8 trả 0 vì hằng SplitMix không vừa `PHP_INT_MAX`.
+//! Rust dùng SplitMix 64-bit bọc số (`SparkRng`) để nhiễu nằm trong [-0.01, 0.01]. Đây là sửa bug.
+//! `CognitiveDynamicsEngine` đọc `aggressionField`, nhưng `SocialField` chỉ có `powerField`.
+//! Rust kéo Dominance/Vengeance/Coercion về `powerField`. Đây cũng là sửa bug.
+//!
+//! Các nhánh `mt_rand` dùng Mt19937 của PHP 8, seed = mix(universe seed, tick, actor hoặc salt).
 
 use laravel::db::{self, FromRow};
 use serde_json::{json, Map, Value};
+
+use crate::sim::orchestration::SparkRng;
+use crate::sim::php_mt::{branch_seed, PhpMt};
 
 #[derive(Clone, Debug)]
 pub struct ActorTraits {
@@ -40,15 +47,15 @@ pub fn social_means(actors: &[ActorTraits]) -> SocialMeans {
     }
 }
 
-pub fn evolve_traits(actor: &ActorTraits, field: &SocialMeans, _seed: i64, _tick: i64) -> Map<String, Value> {
+pub fn evolve_traits(actor: &ActorTraits, field: &SocialMeans, seed: i64, tick: i64) -> Map<String, Value> {
+    let mut rng = SparkRng::new(seed, tick, actor.id);
     let mut next = Map::new();
     for (key, value) in &actor.traits {
         let current = num(Some(value), 0.0);
         let target = field_for(key, field);
         let pull = (target - current) * 0.02;
         let damping = current * current * 0.05;
-        // SimulationRng::nextFloat của PHP 8 trả 0: hằng SplitMix lớn hơn PHP_INT_MAX và `(int)` của phép nhân là 0.
-        let noise = (0.0 * 2.0 - 1.0) * 0.01;
+        let noise = (rng.next_float() * 2.0 - 1.0) * 0.01;
         next.insert(key.clone(), json!((current + pull - damping + noise).clamp(0.0, 1.0)));
     }
     next
@@ -162,6 +169,10 @@ pub async fn apply(universe_id: i64, tick: i64) -> laravel::Result<()> {
                 } else if influence < 0.1 {
                     metrics.insert("social_class".into(), json!("outcast"));
                 }
+                let life = PhpMt::seed(branch_seed(seed, tick, actor.id)).mt_rand(1, 100);
+                if life > 90 {
+                    metrics.insert("life_event".into(), json!(format!("T{tick}: biến cố đã ghi.")));
+                }
                 note_radical(&traits, &mut metrics);
                 (actor.id, traits, Value::Object(metrics))
             })
@@ -193,8 +204,124 @@ pub async fn apply(universe_id: i64, tick: i64) -> laravel::Result<()> {
             }
         }
     }
+    let _ = fill_population(universe_id, seed, tick).await;
     tick_stored_institutions(universe_id, tick).await?;
-    let _ = flush_graph_outbox().await;
+    let _ = spawn_factions(universe_id, seed, tick).await;
+    let _ = drain_graph_outbox().await;
+    Ok(())
+}
+
+const TRAIT_DIMS: [&str; 18] = [
+    "Dominance", "Ambition", "Coercion", "Loyalty", "Empathy", "Solidarity", "Conformity", "Pragmatism",
+    "Curiosity", "Dogmatism", "RiskTolerance", "Fear", "Vengeance", "Hope", "Grief", "Pride", "Shame", "Longevity",
+];
+
+async fn fill_population(universe_id: i64, seed: i64, tick: i64) -> laravel::Result<()> {
+    #[derive(FromRow)]
+    struct Count { n: i64 }
+    let n = db::query!("SELECT COUNT(*)::bigint AS n FROM actors WHERE universe_id = {universe_id} AND is_alive IS TRUE")
+        .select_one_as::<Count>()
+        .await
+        .ok()
+        .flatten()
+        .map(|row| row.n)
+        .unwrap_or(0);
+    if n >= 5 {
+        return Ok(());
+    }
+    let mut rng = PhpMt::seed(branch_seed(seed, tick, -1));
+    for _ in n..5 {
+        let name = format!("Nhân Vật {}", rng.mt_rand(100, 999));
+        let mut traits = Map::new();
+        for dim in TRAIT_DIMS {
+            traits.insert((*dim).to_string(), json!(rng.mt_rand(0, 100) as f64 / 100.0));
+        }
+        let class = if rng.mt_rand(1, 100) > 80 { "citizen" } else { "serf" };
+        let traits = Value::Object(traits).to_string();
+        let metrics = json!({"influence": 0.5, "social_class": class}).to_string();
+        let archetype = "Người Thường";
+        let _ = db::query!(
+            "INSERT INTO actors (universe_id, name, archetype, traits, metrics, is_alive, created_at, updated_at)
+             VALUES ({universe_id}, {name}, {archetype}, {traits}::json, {metrics}::json, TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+        .insert()
+        .await;
+    }
+    Ok(())
+}
+
+async fn spawn_factions(universe_id: i64, seed: i64, tick: i64) -> laravel::Result<()> {
+    let mut rng = PhpMt::seed(branch_seed(seed, tick, -2));
+    let skipped = rng.mt_rand(0, 10) > 3;
+    #[derive(FromRow)]
+    struct StateRow { state_vector: Option<String>, structural_coherence: f64 }
+    let row = db::query!(
+        "SELECT state_vector::text AS state_vector, structural_coherence FROM universes WHERE id = {universe_id}"
+    )
+    .select_one_as::<StateRow>()
+    .await
+    .ok()
+    .flatten();
+    let Some(row) = row else { return Ok(()) };
+    let zones = row.state_vector.as_deref()
+        .and_then(|text| serde_json::from_str::<Value>(text).ok())
+        .and_then(|value| value.get("zones").cloned())
+        .unwrap_or_else(|| json!([]));
+    if !skipped {
+        if let Some(zones) = zones.as_array() {
+            for zone in zones {
+                let stress = zone.get("state").and_then(|s| s.get("material_stress")).or_else(|| zone.get("material_stress"));
+                let myth = zone.get("culture").and_then(|c| c.get("myth")).and_then(Value::as_f64).unwrap_or(0.0);
+                if num(stress, 0.0) > 0.8 && rng.mt_rand(0, 5) == 0 {
+                    let _ = insert_faction(universe_id, tick, "rebel", "Phe nổi dậy").await;
+                    break;
+                }
+                if myth > 0.85 && rng.mt_rand(0, 5) == 0 {
+                    let _ = insert_faction(universe_id, tick, "cult", "Giáo phái").await;
+                    break;
+                }
+            }
+        }
+    }
+    if row.structural_coherence < 0.4 {
+        #[derive(FromRow)]
+        struct Count { n: i64 }
+        let actors = db::query!("SELECT COUNT(*)::bigint AS n FROM actors WHERE universe_id = {universe_id} AND is_alive IS TRUE")
+            .select_one_as::<Count>().await.ok().flatten().map(|c| c.n).unwrap_or(0);
+        if actors < 15 {
+            #[derive(FromRow)]
+            struct Inst { name: String, org_capacity: f64 }
+            let rows = db::query!(
+                "SELECT name, org_capacity FROM institutional_entities WHERE universe_id = {universe_id} AND collapsed_at_tick IS NULL"
+            )
+            .select_as::<Inst>().await.unwrap_or_default();
+            for inst in rows {
+                if inst.org_capacity > 60.0 && rng.mt_rand(0, 5) == 0 {
+                    let name = format!("Lãnh đạo của {}", inst.name);
+                    let traits = json!({"Dominance": 0.7}).to_string();
+                    let metrics = json!({"influence": inst.org_capacity / 15.0, "social_class": "citizen"}).to_string();
+                    let archetype = "Leader";
+                    let _ = db::query!(
+                        "INSERT INTO actors (universe_id, name, archetype, traits, metrics, is_alive, created_at, updated_at)
+                         VALUES ({universe_id}, {name}, {archetype}, {traits}::json, {metrics}::json, TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                    ).insert().await;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn insert_faction(universe_id: i64, tick: i64, kind: &str, name: &str) -> laravel::Result<()> {
+    let ideology = "{}";
+    let influence = "{}";
+    db::query!(
+        "INSERT INTO institutional_entities
+            (universe_id, name, entity_type, ideology_vector, org_capacity, institutional_memory, influence_map, spawned_at_tick, created_at, updated_at)
+         VALUES ({universe_id}, {name}, {kind}, {ideology}::json, 15, 0.5, {influence}::json, {tick}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+    )
+    .insert()
+    .await?;
     Ok(())
 }
 
@@ -320,40 +447,92 @@ async fn ensure_tables() -> laravel::Result<()> {
     )
     .insert()
     .await?;
+    let _ = db::query!("ALTER TABLE graph_outbox ADD COLUMN IF NOT EXISTS attempts integer NOT NULL DEFAULT 0").insert().await;
+    let _ = db::query!("ALTER TABLE graph_outbox ADD COLUMN IF NOT EXISTS next_attempt_at timestamp NULL").insert().await;
     Ok(())
 }
 
-async fn flush_graph_outbox() -> laravel::Result<()> {
-    let Ok(url) = std::env::var("NEO4J_URL") else {
-        return Ok(());
-    };
+/// Đẩy hàng `graph_outbox` sang Neo4j. Lỗi thì lùi lần thử, scheduler gọi lại khi Neo4j sống.
+pub async fn drain_graph_outbox() -> laravel::Result<()> {
+    let _ = ensure_tables().await;
+    let url = std::env::var("NEO4J_URL").unwrap_or_default();
     if url.is_empty() {
         return Ok(());
     }
+    let user = std::env::var("NEO4J_USER").unwrap_or_else(|_| "neo4j".into());
+    let password = std::env::var("NEO4J_PASSWORD").unwrap_or_else(|_| "worldos_secret".into());
     #[derive(FromRow)]
     struct Row {
         id: i64,
         payload: String,
+        attempts: i32,
     }
     let rows = db::query!(
-        "SELECT id, payload::text AS payload FROM graph_outbox WHERE synced_at IS NULL ORDER BY id LIMIT 20"
+        "SELECT id, payload::text AS payload, attempts FROM graph_outbox
+         WHERE synced_at IS NULL AND (next_attempt_at IS NULL OR next_attempt_at <= CURRENT_TIMESTAMP)
+         ORDER BY id LIMIT 20"
     )
     .select_as::<Row>()
     .await
     .unwrap_or_default();
     for row in rows {
-        let body = json!({"statements": [{"statement": "MERGE (a:Actor {id: $id}) SET a.payload = $payload", "parameters": {"id": row.id, "payload": row.payload}}]}).to_string();
+        let payload: Value = serde_json::from_str(&row.payload).unwrap_or_else(|_| json!({}));
+        let source = payload.get("source").cloned().unwrap_or(json!(row.id));
+        let target = payload.get("target").cloned().unwrap_or(json!(row.id));
+        let weight = payload.get("weight").cloned().unwrap_or(json!(0.0));
+        let tick = payload.get("tick").cloned().unwrap_or(json!(0));
+        let body = json!({"statements": [{"statement": "MERGE (a:Actor {actor_id: $source}) MERGE (b:Actor {actor_id: $target}) MERGE (a)-[r:RELATES_TO {tick: $tick}]->(b) SET r.weight = $weight", "parameters": {"source": source, "target": target, "tick": tick, "weight": weight}}]}).to_string();
         let sent = laravel::http::client::post(format!("{}/db/neo4j/tx/commit", url.trim_end_matches('/')))
             .header("content-type", "application/json")
+            .header("authorization", basic_auth(&user, &password))
             .body(body, "application/json")
             .send()
             .await;
-        if sent.is_ok() {
-            let id = row.id;
+        let id = row.id;
+        if sent.as_ref().is_ok_and(|response| response.successful()) {
             let _ = db::query!("UPDATE graph_outbox SET synced_at = CURRENT_TIMESTAMP WHERE id = {id}").update().await;
+        } else {
+            let wait = (1i64 << row.attempts.min(6)).min(60);
+            let _ = db::query!(
+                "UPDATE graph_outbox SET attempts = attempts + 1, next_attempt_at = CURRENT_TIMESTAMP + make_interval(secs => {wait}) WHERE id = {id}"
+            )
+            .update()
+            .await;
         }
     }
     Ok(())
+}
+
+fn basic_auth(user: &str, password: &str) -> String {
+    fn encode(data: &[u8]) -> String {
+        const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::new();
+        let mut i = 0;
+        while i + 3 <= data.len() {
+            let n = (u32::from(data[i]) << 16) | (u32::from(data[i + 1]) << 8) | u32::from(data[i + 2]);
+            out.push(TABLE[((n >> 18) & 63) as usize] as char);
+            out.push(TABLE[((n >> 12) & 63) as usize] as char);
+            out.push(TABLE[((n >> 6) & 63) as usize] as char);
+            out.push(TABLE[(n & 63) as usize] as char);
+            i += 3;
+        }
+        if i < data.len() {
+            let mut n = u32::from(data[i]) << 16;
+            out.push(TABLE[((n >> 18) & 63) as usize] as char);
+            if i + 1 < data.len() {
+                n |= u32::from(data[i + 1]) << 8;
+                out.push(TABLE[((n >> 12) & 63) as usize] as char);
+                out.push(TABLE[((n >> 6) & 63) as usize] as char);
+                out.push('=');
+            } else {
+                out.push(TABLE[((n >> 12) & 63) as usize] as char);
+                out.push('=');
+                out.push('=');
+            }
+        }
+        out
+    }
+    format!("Basic {}", encode(format!("{user}:{password}").as_bytes()))
 }
 
 pub async fn mutation_history_size(universe_id: i64) -> i64 {
@@ -475,8 +654,8 @@ mod tests {
         assert!((field.knowledge - 0.25).abs() < 1e-12);
         let first = evolve_traits(&actors[0], &field, 42, 3);
         let second = evolve_traits(&actors[1], &field, 42, 3);
-        assert!((num(first.get("Dominance"), 0.0) - 0.194).abs() < 1e-9);
-        assert!((num(second.get("Curiosity"), 0.0) - 0.0925).abs() < 1e-9);
+        assert!((num(first.get("Dominance"), 0.0) - 0.20300048105674394).abs() < 1e-9);
+        assert!((num(second.get("Curiosity"), 0.0) - 0.11068725548666083).abs() < 1e-9);
         let (capacity, memory, influence) = tick_institution(15.0, 0.5, &json!({"myth": 0.8}), &json!({"1": 0.2}), &json!([{"id": 1, "culture": {"myth": 0.9}}]));
         assert!((capacity - 15.0147).abs() < 1e-9);
         assert!((memory - 0.4995).abs() < 1e-12);

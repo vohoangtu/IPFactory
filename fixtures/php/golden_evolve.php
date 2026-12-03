@@ -7,7 +7,8 @@ declare(strict_types=1);
  * nhưng SocialField chỉ có powerField/knowledgeField/meaningField/belongingField, nên gọi engine đó sẽ lỗi.
  * Script này map đúng tên field đang có. mt_rand (life event, cult, rebel, tên tự phát) không được gọi.
  * calculateFriction/determineStatus chép từ DiplomaticResonanceEngine vì class đó cần repository Laravel.
- * SimulationRng::nextFloat trả 0 trên PHP 8: hằng SplitMix vượt PHP_INT_MAX, nên nhiễu trait là -0.01.
+ * SimulationRng::nextFloat trả 0 trên PHP 8. Rust không bắt chước lỗi đó: nhiễu dùng SplitMix 64-bit.
+ * Khóa php_next_float_bug ghi lại lỗi. Trait trong JSON là đầu ra của class PHP bị lỗi, không phải oracle của Rust.
  */
 
 use App\Modules\Institutions\Entities\InstitutionalEntity;
@@ -90,8 +91,10 @@ $inst->tick([['id' => 1, 'culture' => ['myth' => 0.9]]]);
 $fric = friction(['myth' => 0.9], ['myth' => 0.1]);
 $edge = 1.0 - abs($evolved[0]['traits']['Dominance'] - $evolved[1]['traits']['Dominance']);
 
+$bug = (new SimulationRng(42, 3, 1))->nextFloat();
 echo json_encode([
-    'note' => 'mt_rand paths (life events, rebel spawn, spontaneous names) are excluded',
+    'note' => 'trait numbers below come from the broken PHP SimulationRng; Rust uses 64-bit SplitMix instead',
+    'php_next_float_bug' => $bug,
     'social_field' => [
         'power' => $field->powerField,
         'knowledge' => $field->knowledgeField,

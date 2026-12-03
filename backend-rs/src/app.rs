@@ -15,6 +15,10 @@ pub fn configure() -> ApplicationBuilder {
                 .call(|| async { crate::sim::pulse::scheduled_pulse().await })
                 .name("worldos:pulse")
                 .every_minute();
+            schedule
+                .call(|| async { let _ = crate::sim::evolve::drain_graph_outbox().await; })
+                .name("worldos:graph")
+                .every_minute();
         })
 }
 

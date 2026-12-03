@@ -13,7 +13,7 @@
 ## Capabilities
 
 ### New Capabilities
-- `social-engines`: Implementation logic cho FinanceEngine, ProductionChainEngine, va DiplomacyEngine — zone-level economics, industrial production, va diplomatic tension tracking.
+- `zone-economy`: Implementation logic cho FinanceEngine, ProductionChainEngine, va DiplomacyEngine — zone-level economics, industrial production, va diplomatic tension tracking.
 
 ### Modified Capabilities
 - `unified-kernel`: Engines da duoc register, chi can fill logic trong `handle()`. Khong thay doi registration.

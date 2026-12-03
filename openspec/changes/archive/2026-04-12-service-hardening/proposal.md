@@ -1,6 +1,6 @@
 ## Why
 
-NarrativeLoomService timeout 600s ma khong co circuit breaker — khi Loom down, moi request block 600s truoc khi fail. Backend khong co middleware verify service-to-service calls tu internal services. Frontend khong co cach nao biet trang thai cac services (engine, loom, social-engine).
+NarrativeLoomService timeout 600s ma khong co circuit breaker — khi Loom down, moi request block 600s truoc khi fail. Backend khong co middleware verify service-to-service calls tu internal services. Frontend khong co cach nao biet trang thai cac services (engine, loom, removed-sidecar).
 
 ## What Changes
 

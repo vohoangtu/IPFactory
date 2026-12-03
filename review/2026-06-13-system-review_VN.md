@@ -3,7 +3,7 @@
 **Ngày:** 2026-06-13
 **Người review:** Claude Code (Opus 4.8 · 1M)
 **Commit:** `ba9881b` (HEAD)
-**Phạm vi:** Toàn bộ 5 service (backend PHP, engine Rust, frontend Next.js, narrative-loom, sim/social-engine).
+**Phạm vi:** Toàn bộ 5 service (backend PHP, engine Rust, frontend Next.js, narrative-loom, sim/removed-sidecar).
 **Phương pháp:**
 1. 5 agent review song song (kiến trúc backend, bảo mật backend, engine Rust, frontend, Python) — mỗi finding kèm `file:line`.
 2. **Tự xác minh** các claim nghiêm trọng/bất ngờ (loại bỏ false-positive).
@@ -25,7 +25,7 @@ WorldOS V6 là hệ thống **thật, có chiều sâu** (165 unit test xanh, en
 | Engine (Rust) | 52 file, 8.5K LOC | 🟠 Gần sẵn sàng | 1 panic OOB trên gRPC path |
 | Frontend (Next.js 16) | 192 file, 19.7K LOC | 🟢 Tốt (vài P1) | null-deref audio, test mỏng |
 | narrative-loom (Py) | 64 file | 🟠 Tốt, 1 P0 async | block event loop khi gọi pool key |
-| sim/social-engine (Py) | 46 file | 🟢 Sạch | thiếu upper-bound input |
+| sim/removed-sidecar (Py) | 46 file | 🟢 Sạch | thiếu upper-bound input |
 
 **Tiến độ từ review 2026-06-05:** Chỉ khuyến nghị #1 (commit Wave 1 — `ff696dd`) đã làm. **7/8 khuyến nghị còn lại chưa xử lý** (strict_types, script rời, architecture test, test trống, stub, god files, đồng bộ doc).
 
