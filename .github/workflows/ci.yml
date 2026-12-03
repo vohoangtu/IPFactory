@@ -43,6 +43,13 @@ jobs:
           assert rolls["life_roll"] == 43 and rolls["name_roll"] == 267 and rolls["raw31"] == 804318771
           assert rolls["social_class"] == "serf" and rolls["skip_spawn"] is True and rolls["leader"] is False
           PY
+      - name: backup restore and vector memory
+        env:
+          DATABASE_URL: postgres://worldos:secret@localhost:5432/worldos_orchestrator_test
+          PGPASSWORD: secret
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          sh deployment/ci-data-check.sh
       - name: cargo test
         working-directory: backend-rs
         env:

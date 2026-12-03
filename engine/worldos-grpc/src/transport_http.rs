@@ -582,6 +582,13 @@ async fn get_combined_gravity_http(Json(body): Json<GravityRequest>) -> Json<ser
 
 pub fn router() -> Router {
     Router::new()
+        .route("/metrics", axum::routing::get(|| async {
+            let otel = std::env::var("OTEL_EXPORTER_OTLP_ENDPOINT").ok().is_some_and(|value| !value.is_empty());
+            format!(
+                "# HELP worldos_engine_up Engine HTTP process is serving.\n# TYPE worldos_engine_up gauge\nworldos_engine_up 1\n# HELP worldos_otel_configured 1 when OTEL_EXPORTER_OTLP_ENDPOINT is set.\n# TYPE worldos_otel_configured gauge\nworldos_otel_configured {}\n",
+                if otel { 1 } else { 0 }
+            )
+        }))
         .route("/advance", post(advance_http))
         .route("/merge", post(merge_http))
         .route("/observe", post(observe_http))

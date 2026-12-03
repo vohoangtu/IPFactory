@@ -53,21 +53,72 @@ pub fn degroot_step(values: &[f64], edges: &[SocialEdge], index_of: impl Fn(u64)
     acc.iter().zip(mass).map(|(sum, scale)| (sum / scale).clamp(0.0, 1.0)).collect()
 }
 
-/// Một bước Hegselmann–Krause. Chỉ lấy trung bình các ý kiến trong khoảng `epsilon`.
+/// Một bước Hegselmann–Krause trên đường thẳng ý kiến.
+/// Sắp xếp rồi trượt cửa sổ: mỗi giá trị chỉ vào và ra một lần.
 pub fn hegselmann_krause_step(values: &[f64], epsilon: f64) -> Vec<f64> {
     let bound = epsilon.abs();
+    let n = values.len();
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&left, &right| values[left].total_cmp(&values[right]));
+    let mut out = vec![0.0; n];
+    let mut left = 0usize;
+    let mut right = 0usize;
+    let mut sum = 0.0;
+    for &idx in &order {
+        let mine = values[idx];
+        while right < n && values[order[right]] - mine <= bound {
+            sum += values[order[right]];
+            right += 1;
+        }
+        while left < right && mine - values[order[left]] > bound {
+            sum -= values[order[left]];
+            left += 1;
+        }
+        let count = (right - left) as f64;
+        out[idx] = if count == 0.0 { mine } else { sum / count };
+    }
+    out
+}
+
+/// HK trên đồ thị: mỗi đỉnh chỉ lấy bản thân và hàng xóm nằm trong `epsilon`.
+pub fn hegselmann_krause_graph(
+    values: &[f64],
+    ids: &[u64],
+    edges: &[SocialEdge],
+    epsilon: f64,
+) -> Vec<f64> {
+    let bound = epsilon.abs();
+    let n = values.len();
+    let mut index_of: Vec<(u64, usize)> = ids.iter().copied().enumerate().map(|(idx, id)| (id, idx)).collect();
+    index_of.sort_unstable_by_key(|(id, _)| *id);
+    let locate = |id: u64| index_of.binary_search_by_key(&id, |(item, _)| *item).ok().map(|pos| index_of[pos].1);
+    let mut neighbors = vec![Vec::<usize>::new(); n];
+    for edge in edges {
+        let Some(from) = locate(edge.source) else { continue };
+        let Some(to) = locate(edge.target) else { continue };
+        if from == to {
+            continue;
+        }
+        if !neighbors[from].contains(&to) {
+            neighbors[from].push(to);
+        }
+        if !neighbors[to].contains(&from) {
+            neighbors[to].push(from);
+        }
+    }
     values
         .iter()
-        .map(|mine| {
-            let mut sum = 0.0;
-            let mut count = 0.0;
-            for other in values {
-                if (mine - other).abs() <= bound {
-                    sum += other;
+        .enumerate()
+        .map(|(idx, mine)| {
+            let mut sum = *mine;
+            let mut count = 1.0;
+            for other in &neighbors[idx] {
+                if (mine - values[*other]).abs() <= bound {
+                    sum += values[*other];
                     count += 1.0;
                 }
             }
-            if count == 0.0 { *mine } else { sum / count }
+            sum / count
         })
         .collect()
 }
@@ -82,36 +133,55 @@ pub fn independent_cascade(
     seed: u64,
     tick: u64,
 ) -> Vec<u64> {
-    let mut active: Vec<u64> = seeds.iter().copied().filter(|id| node_ids.contains(id)).collect();
-    active.sort_unstable();
-    active.dedup();
-    let mut fresh = active.clone();
+    let mut index_of: Vec<(u64, usize)> = node_ids.iter().copied().enumerate().map(|(idx, id)| (id, idx)).collect();
+    index_of.sort_unstable_by_key(|(id, _)| *id);
+    index_of.dedup_by_key(|(id, _)| *id);
+    let locate = |id: u64| index_of.binary_search_by_key(&id, |(item, _)| *item).ok().map(|pos| index_of[pos].1);
+    let mut adjacent: Vec<Vec<(u64, f64)>> = vec![Vec::new(); node_ids.len()];
+    for edge in edges {
+        let Some(from) = locate(edge.source) else { continue };
+        let Some(to) = locate(edge.target) else { continue };
+        if from == to {
+            continue;
+        }
+        let weight = edge.weight.abs().clamp(0.0, 1.0);
+        if !adjacent[from].iter().any(|(id, _)| *id == edge.target) {
+            adjacent[from].push((edge.target, weight));
+        }
+        if !adjacent[to].iter().any(|(id, _)| *id == edge.source) {
+            adjacent[to].push((edge.source, weight));
+        }
+    }
+    for list in &mut adjacent {
+        list.sort_by_key(|(id, _)| *id);
+    }
+    let mut active = vec![false; node_ids.len()];
+    let mut fresh: Vec<u64> = seeds.iter().copied().filter(|id| locate(*id).is_some()).collect();
+    fresh.sort_unstable();
+    fresh.dedup();
+    for id in &fresh {
+        active[locate(*id).expect("seed")] = true;
+    }
     let mut activated = Vec::new();
+    let chance = probability.clamp(0.0, 1.0);
     while !fresh.is_empty() {
-        fresh.sort_unstable();
         let wave = fresh;
         fresh = Vec::new();
         for source in wave {
-            let mut targets: Vec<(u64, f64)> = edges
-                .iter()
-                .filter(|edge| edge.source == source || edge.target == source)
-                .map(|edge| {
-                    let other = if edge.source == source { edge.target } else { edge.source };
-                    (other, edge.weight.abs().clamp(0.0, 1.0))
-                })
-                .filter(|(other, _)| node_ids.contains(other) && !active.contains(other) && !fresh.contains(other))
-                .collect();
-            targets.sort_by_key(|(id, _)| *id);
-            targets.dedup_by_key(|(id, _)| *id);
-            for (target, weight) in targets {
-                let draw = unit(seed, tick, source, target);
-                if draw < probability.clamp(0.0, 1.0) * weight {
-                    active.push(target);
-                    fresh.push(target);
-                    activated.push(target);
+            let Some(from) = locate(source) else { continue };
+            for (target, weight) in &adjacent[from] {
+                let Some(slot) = locate(*target) else { continue };
+                if active[slot] {
+                    continue;
+                }
+                if unit(seed, tick, source, *target) < chance * weight {
+                    active[slot] = true;
+                    fresh.push(*target);
+                    activated.push(*target);
                 }
             }
         }
+        fresh.sort_unstable();
     }
     activated.sort_unstable();
     activated
@@ -163,7 +233,13 @@ pub fn run_model(
     for _ in 0..cap {
         let next = match model {
             OpinionModel::DeGroot => degroot_step(&current, edges, |id| ids.iter().position(|item| *item == id)),
-            OpinionModel::HegselmannKrause => hegselmann_krause_step(&current, epsilon),
+            OpinionModel::HegselmannKrause => {
+                if edges.is_empty() {
+                    hegselmann_krause_step(&current, epsilon)
+                } else {
+                    hegselmann_krause_graph(&current, ids, edges, epsilon)
+                }
+            }
             OpinionModel::IndependentCascade => unreachable!(),
         };
         used += 1;
@@ -220,6 +296,27 @@ mod tests {
         assert!(values[0] < 0.2 && values[1] < 0.2, "{values:?}");
         assert!(values[2] > 0.8 && values[3] > 0.8, "{values:?}");
         assert!(values[2] - values[1] > 0.5);
+    }
+
+    #[test]
+    fn hk_window_matches_the_bounded_confidence_average() {
+        assert_eq!(hegselmann_krause_step(&[0.0, 0.25, 0.5], 1.0), vec![0.25, 0.25, 0.25]);
+        assert_eq!(hegselmann_krause_step(&[0.0, 0.25, 0.5], 0.2), vec![0.0, 0.25, 0.5]);
+        let wide = hegselmann_krause_step(&[0.0, 0.25, 0.5], 0.25);
+        assert!((wide[0] - 0.125).abs() < 1e-12, "{wide:?}");
+        assert!((wide[1] - 0.25).abs() < 1e-12, "{wide:?}");
+        assert!((wide[2] - 0.375).abs() < 1e-12, "{wide:?}");
+    }
+
+    #[test]
+    fn hk_on_a_graph_ignores_non_neighbors() {
+        let ids = vec![1, 2, 3];
+        let edges = vec![SocialEdge { source: 1, target: 2, weight: 1.0 }];
+        let far = hegselmann_krause_graph(&[0.0, 1.0, 0.4], &ids, &edges, 0.1);
+        assert_eq!(far, vec![0.0, 1.0, 0.4]);
+        let near = hegselmann_krause_graph(&[0.0, 1.0, 0.4], &ids, &edges, 1.0);
+        assert!((near[0] - 0.5).abs() < 1e-12 && (near[1] - 0.5).abs() < 1e-12, "{near:?}");
+        assert!((near[2] - 0.4).abs() < 1e-12, "{near:?}");
     }
 
     #[test]

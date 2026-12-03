@@ -29,6 +29,7 @@ const PUBLIC: &[&str] = &[
     "GET /ai-settings/drivers",
     "GET /worldos/service-status",
     "GET /loom-status",
+    "GET /metrics",
 ];
 
 const ADMIN: &[&str] = &[

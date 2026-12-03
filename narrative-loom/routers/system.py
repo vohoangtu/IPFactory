@@ -11,6 +11,22 @@ log = get_logger(__name__)
 router = APIRouter()
 
 
+@router.get("/metrics")
+def metrics():
+    from fastapi.responses import PlainTextResponse
+
+    otel = "1" if os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT") else "0"
+    body = (
+        "# HELP worldos_loom_up Loom process is serving.\n"
+        "# TYPE worldos_loom_up gauge\n"
+        "worldos_loom_up 1\n"
+        "# HELP worldos_otel_configured 1 when OTEL_EXPORTER_OTLP_ENDPOINT is set.\n"
+        "# TYPE worldos_otel_configured gauge\n"
+        f"worldos_otel_configured {otel}\n"
+    )
+    return PlainTextResponse(body, media_type="text/plain; version=0.0.4")
+
+
 @router.get("/")
 def read_root():
     return {
