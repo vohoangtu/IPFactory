@@ -1,7 +1,9 @@
 mod app;
 pub mod achievement;
+pub mod dossier;
 pub mod auth;
 pub mod jwt;
+pub mod knowledge;
 pub mod narrative;
 pub mod http;
 pub mod intelligence;

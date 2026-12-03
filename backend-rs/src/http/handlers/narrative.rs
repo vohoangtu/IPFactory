@@ -36,6 +36,47 @@ pub async fn webhook(headers: HeaderMap, Json(body): Json<Value>) -> laravel::Re
     }
 }
 
+#[laravel::query]
+pub struct ChronicleQuery {
+    universe_id: Option<i64>,
+    world_id: Option<i64>,
+    page: Option<i64>,
+    per_page: Option<i64>,
+}
+
+pub async fn loom_chronicles(Query(query): Query<ChronicleQuery>) -> laravel::Result<Json<Value>> {
+    Ok(Json(
+        narrative::chronicles(
+            query.universe_id.unwrap_or(0),
+            query.world_id.unwrap_or(0),
+            query.page.unwrap_or(1),
+            query.per_page.unwrap_or(100),
+        )
+        .await?,
+    ))
+}
+
+pub async fn loom_character(Params(id): Params<i64>) -> laravel::Result<Response> {
+    let Some(body) = narrative::character(id).await? else {
+        return Ok(Json(json!({"error": "Character not found"})).into_response().with_status(StatusCode::NOT_FOUND));
+    };
+    Ok(Json(body).into_response())
+}
+
+pub async fn loom_world(Params(id): Params<i64>) -> laravel::Result<Response> {
+    let Some(body) = narrative::world_snapshot(id).await? else {
+        return Ok(Json(json!({"error": "World not found"})).into_response().with_status(StatusCode::NOT_FOUND));
+    };
+    Ok(Json(body).into_response())
+}
+
+pub async fn omen(Params(id): Params<i64>) -> laravel::Result<Json<Value>> {
+    let Some(body) = narrative::omen(id).await? else {
+        return Err(laravel::abort(404));
+    };
+    Ok(Json(body))
+}
+
 pub async fn task_status(Params(task_id): Params<String>) -> Response {
     let base = std::env::var("LOOM_URL").unwrap_or_else(|_| "http://narrative_loom:8001".into());
     let url = format!("{}/tasks/{task_id}/status", base.trim_end_matches('/'));
