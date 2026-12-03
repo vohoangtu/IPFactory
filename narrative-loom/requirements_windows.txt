@@ -18,8 +18,7 @@ langchain-community==0.3.31
 langgraph==0.3.21
 
 # ── LLM Caching ─────────────────────────────────────────
-langchain-chroma==0.2.4
-chromadb==1.5.7
+# chromadb chưa có bản vá. Xem requirements.txt.
 fastembed==0.9.1
 pillow==13.0.0
 

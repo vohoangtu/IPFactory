@@ -360,7 +360,7 @@ services:
       SEMANTIC_CACHE_ENABLED: "false"
       LLM_CACHE_ENABLED: "true"
     depends_on:
-      backend:
+      backend_rs:
         condition: service_started
       redis:
         condition: service_healthy

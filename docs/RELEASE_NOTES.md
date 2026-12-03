@@ -9,7 +9,7 @@ Bản vá bảo mật P0. Secret mặc định không còn trong repo. Route nh�
 - `GET /api/ai-logs` và mọi route ngoài allowlist công khai cần token. Test đọc bảng route.
 - Login và register: 6 lần mỗi phút theo email + IP, cộng zone Nginx `login_limit` 6 lần/phút.
 - Bỏ `wasmtime` vì không còn chỗ gọi. CI chạy `cargo audit`, `npm audit --omit=dev --audit-level=high`, `pip-audit`, và `docker compose -f deployment/docker-compose.prod.yml config` rồi bật Postgres.
-- Next.js 16.5.0, FastAPI 0.165, Uvicorn 0.55, python-dotenv 1.2.2, Pillow 13, FastEmbed 0.9.1, và các crate Rust còn bản vá (`rustls`, `openssl`, `h2`, `url`). Advisory LangChain/LangGraph chỉ hết ở dòng 1.x được ghi trong `narrative-loom/audit-deferred.txt` và để sang v2.4.0.
+- Next.js 16.5.0, FastAPI 0.165, Uvicorn 0.55, python-dotenv 1.2.2, Pillow 13, FastEmbed 0.9.1, và các crate Rust còn bản vá (`rustls`, `openssl`, `h2`, `url`). Advisory LangChain/LangGraph chỉ hết ở dòng 1.x được ghi trong `narrative-loom/audit-deferred.txt` và để sang v2.4.0. `chromadb` không được cài vì 1.5.9 vẫn còn advisory critical và chưa có bản vá. Narrative Loom phụ thuộc `backend_rs`, không phụ thuộc PHP.
 
 ## Giới hạn
 
@@ -27,7 +27,7 @@ P0 security patch. Known default secrets are gone. Sensitive routes require a to
 - `GET /api/ai-logs` and every route outside the public allowlist need a token. A test reads the route table.
 - Login and register allow 6 attempts per minute per email and IP, plus an Nginx `login_limit` zone at 6 per minute.
 - `wasmtime` is removed because nothing called it. CI runs `cargo audit`, `npm audit --omit=dev --audit-level=high`, `pip-audit`, and `docker compose -f deployment/docker-compose.prod.yml config` followed by a Postgres start.
-- Next.js 16.5.0, FastAPI 0.165, Uvicorn 0.55, python-dotenv 1.2.2, Pillow 13, FastEmbed 0.9.1, and the patched Rust crates (`rustls`, `openssl`, `h2`, `url`). LangChain and LangGraph advisories that need the 1.x line are listed in `narrative-loom/audit-deferred.txt` and wait for v2.4.0.
+- Next.js 16.5.0, FastAPI 0.165, Uvicorn 0.55, python-dotenv 1.2.2, Pillow 13, FastEmbed 0.9.1, and the patched Rust crates (`rustls`, `openssl`, `h2`, `url`). LangChain and LangGraph advisories that need the 1.x line are listed in `narrative-loom/audit-deferred.txt` and wait for v2.4.0. `chromadb` is not installed because 1.5.9 still has unfixed critical advisories. Narrative Loom depends on `backend_rs`, not PHP.
 
 ## Limitations
 
