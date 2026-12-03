@@ -49,6 +49,16 @@ jobs:
           DATABASE_URL: postgres://worldos:secret@localhost:5432/worldos_orchestrator_test
           ORCHESTRATOR_DATABASE_URL: postgres://worldos:secret@localhost:5432/worldos_orchestrator_test
         run: cargo test -- --test-threads=1
+      - name: cargo audit
+        working-directory: backend-rs
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit
+
+      - name: pip audit
+        run: |
+          python3 -m pip install --user pip-audit
+          python3 -m pip_audit -r narrative-loom/requirements.txt --vulnerability-service osv
 
   engine:
     runs-on: ubuntu-latest
@@ -62,6 +72,11 @@ jobs:
       - name: cargo test
         working-directory: engine
         run: cargo test --workspace
+      - name: cargo audit
+        working-directory: engine
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit
 
   frontend:
     runs-on: ubuntu-latest
@@ -77,11 +92,14 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
 
   images:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: ephemeral secrets
+        run: bash deployment/gen-secrets.sh >> "$GITHUB_ENV"
       - name: orchestrator image
         run: docker build -f deployment/backend-rs.prod.Dockerfile -t worldos-orchestrator:ci .
       - name: smoke
@@ -103,3 +121,11 @@ jobs:
           docker compose -f deployment/docker-compose.gateway.yml up -d
           SMOKE_COMPOSE=deployment/docker-compose.gateway.yml sh deployment/smoke-e2e.sh || (docker compose -f deployment/docker-compose.gateway.yml logs --tail 150; exit 1)
           docker compose -f deployment/docker-compose.gateway.yml down -v
+      - name: prod compose
+        run: |
+          docker compose -f deployment/docker-compose.prod.yml config > /tmp/prod-config.yml
+          grep -q backend_rs /tmp/prod-config.yml
+          ! grep -q '8000:8000' /tmp/prod-config.yml
+          docker compose -f deployment/docker-compose.prod.yml up -d postgres redis
+          docker compose -f deployment/docker-compose.prod.yml exec -T postgres pg_isready -U worldos -d worldos
+          docker compose -f deployment/docker-compose.prod.yml down -v

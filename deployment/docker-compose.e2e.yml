@@ -5,7 +5,7 @@ services:
     image: timescale/timescaledb-ha:pg18
     environment:
       POSTGRES_USER: worldos
-      POSTGRES_PASSWORD: secret
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       POSTGRES_DB: worldos
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U worldos -d worldos"]
@@ -17,12 +17,13 @@ services:
   neo4j:
     image: neo4j:2026.02.3-community
     environment:
-      NEO4J_AUTH: neo4j/worldos_secret
+      NEO4J_AUTH: ${NEO4J_AUTH:?}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?}
       NEO4J_server_memory_heap_initial__size: 256m
       NEO4J_server_memory_heap_max__size: 512m
       NEO4J_server_memory_pagecache_size: 256m
     healthcheck:
-      test: ["CMD-SHELL", "cypher-shell -u neo4j -p worldos_secret 'RETURN 1' || exit 1"]
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p \"$$NEO4J_PASSWORD\" 'RETURN 1' || exit 1"]
       interval: 10s
       timeout: 10s
       retries: 20
@@ -30,7 +31,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--requirepass", "changeme_redis"]
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?}"]
 
   engine:
     image: worldos-engine:ci
@@ -43,20 +44,20 @@ services:
     environment:
       APP_ENV: local
       APP_DEBUG: "true"
-      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      APP_KEY: ${ORCHESTRATOR_APP_KEY:?}
       SERVER_HOST: 0.0.0.0
       SERVER_PORT: "8088"
       DB_CONNECTION: postgres
-      DATABASE_URL: postgres://worldos:secret@postgres:5432/worldos
+      DATABASE_URL: postgres://worldos:${POSTGRES_PASSWORD:?}@postgres:5432/worldos
       ENGINE_GRPC_URL: http://engine:50051
       CENTRIFUGO_URL: http://centrifugo:8000
-      CENTRIFUGO_API_KEY: changeme_centrifugo_api
-      CENTRIFUGO_SECRET: worldos_centrifugo_hmac_secret_key_32bytes_min
+      CENTRIFUGO_API_KEY: ${CENTRIFUGO_API_KEY:?}
+      CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:?}
       NEO4J_URL: http://neo4j:7474
       NEO4J_USER: neo4j
-      NEO4J_PASSWORD: worldos_secret
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?}
       LOOM_URL: http://loom_mock:8001
-      LOOM_SHARED_SECRET: worldos-loom-shared-secret-change-me
+      LOOM_SHARED_SECRET: ${LOOM_SHARED_SECRET:?}
       CACHE_STORE: memory
       SESSION_DRIVER: memory
       QUEUE_CONNECTION: sync
@@ -78,11 +79,14 @@ services:
       - ./loom_mock.py:/mock.py:ro
     environment:
       BACKEND_WEBHOOK_URL: http://backend_rs:8088/api/narrative-loom/webhook
-      LOOM_SHARED_SECRET: worldos-loom-shared-secret-change-me
+      LOOM_SHARED_SECRET: ${LOOM_SHARED_SECRET:?}
 
   centrifugo:
     image: centrifugo/centrifugo:v6
     command: centrifugo --config=/centrifugo/config.json
+    environment:
+      CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_SECRET:?}
+      CENTRIFUGO_HTTP_API_KEY: ${CENTRIFUGO_API_KEY:?}
     volumes:
       - ./centrifugo/config.json:/centrifugo/config.json:ro
     ports:

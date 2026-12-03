@@ -3,7 +3,7 @@
 set -eu
 base="${SMOKE_URL:-http://127.0.0.1}"
 compose="${SMOKE_COMPOSE:-deployment/docker-compose.e2e.yml}"
-api_key="${CENTRIFUGO_API_KEY:-changeme_centrifugo_api}"
+api_key="${CENTRIFUGO_API_KEY:?}"
 
 i=0
 while [ "$i" -lt 40 ]; do
@@ -43,7 +43,7 @@ code=$(curl -sS -o /tmp/worldos-e2e-ws.json -w '%{http_code}' -X POST "$base/api
 test "$code" = "200"
 python3 -c 'import json; token=json.load(open("/tmp/worldos-e2e-ws.json"))["token"]; assert token.count(".")==2, token'
 
-curl -fsS "$base/api/apex/settings" -o /tmp/worldos-e2e-apex.json
+curl -fsS -H "authorization: Bearer $token" "$base/api/apex/settings" -o /tmp/worldos-e2e-apex.json
 python3 -c 'import json; body=json.load(open("/tmp/worldos-e2e-apex.json")); assert isinstance(body["general"], list) and isinstance(body["physics"], list)'
 
 curl -fsS "$base/api/worldos/service-status" -o /tmp/worldos-e2e-status.json
@@ -103,7 +103,7 @@ python3 -c 'import json, pathlib; text=pathlib.Path("/tmp/worldos-e2e-evolved.tx
 edges=$(docker compose -f "$compose" exec -T postgres psql -U worldos -d worldos -tA -c \
   "SELECT COUNT(*) FROM actor_relationships WHERE universe_id = ${uid}")
 test "$(echo "$edges" | tr -d '[:space:]')" -ge 1
-graph=$(docker compose -f "$compose" exec -T neo4j cypher-shell -u neo4j -p worldos_secret --format plain \
+graph=$(docker compose -f "$compose" exec -T neo4j cypher-shell -u neo4j -p "$NEO4J_PASSWORD" --format plain \
   "MATCH ()-[r:RELATES_TO]->() RETURN count(r) AS n;")
 test "$(printf '%s\n' "$graph" | awk 'NF && $1 != "n" {print $1; exit}')" -ge 1
 
@@ -138,7 +138,7 @@ body = json.dumps({"method": "history", "params": {"channel": f"universes:{uid}"
 req = urllib.request.Request(
     "http://127.0.0.1:8000/api",
     data=body,
-    headers={"Content-Type": "application/json", "X-API-Key": os.environ.get("CENTRIFUGO_API_KEY", "changeme_centrifugo_api")},
+    headers={"Content-Type": "application/json", "X-API-Key": os.environ["CENTRIFUGO_API_KEY"]},
 )
 payload = json.load(urllib.request.urlopen(req, timeout=10))
 pubs = payload.get("result", {}).get("publications", [])

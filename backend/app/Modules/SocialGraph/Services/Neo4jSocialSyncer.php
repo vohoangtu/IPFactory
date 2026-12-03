@@ -19,7 +19,7 @@ class Neo4jSocialSyncer
     protected function getClient(): ClientInterface
     {
         if ($this->client === null) {
-            $uri = config('worldos.graph.uri', 'bolt://neo4j:worldos_secret@neo4j:7687');
+            $uri = config('worldos.graph.uri', 'bolt://neo4j:7687');
             // Force bolt if we get an http address (likely from a misconfigured bridge)
             if (str_starts_with($uri, 'http')) {
                 $uri = str_replace(['http://', 'https://'], 'bolt://', $uri);
@@ -28,8 +28,8 @@ class Neo4jSocialSyncer
 
             // Parse auth from bolt URI (bolt://user:pass@host:port)
             // Use ClientBuilder's internal basic auth if Authentication class is missing
-            $user = 'neo4j';
-            $pass = 'worldos_secret';
+            $user = (string) config('worldos.graph.username', 'neo4j');
+            $pass = (string) env('WORLDOS_GRAPH_PASSWORD', '');
             if (preg_match('/bolt:\/\/([^:]+):([^@]+)@/', $uri, $matches)) {
                 $user = $matches[1];
                 $pass = $matches[2];

@@ -52,7 +52,9 @@ pub async fn pulse_autonomic(ticks: i64) -> laravel::Result<Vec<(i64, String)>> 
         if universes.is_empty() {
             continue;
         }
-        apply_regulator(world.id, &world.axiom, &universes).await;
+        if std::env::var("WORLDOS_REGULATOR_ENABLED").ok().as_deref() == Some("true") {
+            apply_regulator(world.id, &world.axiom, &universes).await;
+        }
         let mut ranked: Vec<(f64, i64, f64, f64, i64)> = universes
             .iter()
             .map(|row| {

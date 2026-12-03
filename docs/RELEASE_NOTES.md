@@ -1,3 +1,39 @@
+# WorldOS 2.2.1
+
+Bản vá bảo mật P0. Secret mặc định không còn trong repo. Route nhạy cảm yêu cầu token. Đăng nhập bị giới hạn tần suất.
+
+- `deployment/gen-secrets.sh` sinh secret ngẫu nhiên. Compose production dùng `${VAR:?}` cho Postgres, Redis, Neo4j, Centrifugo, `APP_KEY`, Loom. `.env.example` chỉ là chỗ trống.
+- `backend-rs` thoát mã 78 nếu `APP_KEY` hoặc `CENTRIFUGO_SECRET` trùng chuỗi cũ hoặc quá ngắn. Production còn bắt buộc API key Centrifugo và Loom.
+- Cổng 8000 của Centrifugo không publish ra host. Chỉ Nginx `:80`.
+- Vai trò: user đầu tiên hoặc email trong `ADMIN_EMAILS` là admin (`*`). `OPERATOR_EMAILS` là operator. Còn lại là viewer (`read`). `ai-key-pool`, xóa log, settings, regulator chỉ dành cho admin. `WORLDOS_REGULATOR_ENABLED` mặc định tắt. `REGISTRATION_ENABLED` tắt khi `APP_ENV=production` nếu không đặt tường minh.
+- `GET /api/ai-logs` và mọi route ngoài allowlist công khai cần token. Test đọc bảng route.
+- Login và register: 6 lần mỗi phút theo email + IP, cộng zone Nginx `login_limit` 6 lần/phút.
+- Bỏ `wasmtime` vì không còn chỗ gọi. CI chạy `cargo audit`, `npm audit --omit=dev --audit-level=high`, `pip-audit`, và `docker compose -f deployment/docker-compose.prod.yml config` rồi bật Postgres.
+
+## Giới hạn
+
+- Smoke e2e vẫn publish Centrifugo `:8000` trên máy CI để đọc history. Production thì không.
+- Regulator không có route HTTP. Công tắc là biến môi trường, không phải ability trên request.
+
+# WorldOS 2.2.1 (English)
+
+P0 security patch. Known default secrets are gone. Sensitive routes require a token. Login is rate limited.
+
+- `deployment/gen-secrets.sh` prints random secrets. Production compose requires Postgres, Redis, Neo4j, Centrifugo, `APP_KEY`, and the Loom secret via `${VAR:?}`. `.env.example` is placeholders only.
+- `backend-rs` exits 78 when `APP_KEY` or `CENTRIFUGO_SECRET` is a former default or too short. Production also requires the Centrifugo API key and the Loom secret.
+- Centrifugo port 8000 is not published. Nginx `:80` is the host entry.
+- The first user, or an address in `ADMIN_EMAILS`, is admin (`*`). `OPERATOR_EMAILS` is operator. Everyone else is a viewer (`read`). The key pool, log deletion, settings, and the regulator are admin-only. `WORLDOS_REGULATOR_ENABLED` defaults off. `REGISTRATION_ENABLED` is off in production unless set explicitly.
+- `GET /api/ai-logs` and every route outside the public allowlist need a token. A test reads the route table.
+- Login and register allow 6 attempts per minute per email and IP, plus an Nginx `login_limit` zone at 6 per minute.
+- `wasmtime` is removed because nothing called it. CI runs `cargo audit`, `npm audit --omit=dev --audit-level=high`, `pip-audit`, and `docker compose -f deployment/docker-compose.prod.yml config` followed by a Postgres start.
+
+## Limitations
+
+- The e2e smoke still publishes Centrifugo `:8000` on the CI host so it can read history. Production does not.
+- The regulator has no HTTP route. The switch is an environment variable, not a request ability.
+
+---
+
 # WorldOS 2.2.0
 
 Worker gửi hàng `social_posts` sang Narrative Loom, nhận nội dung qua webhook sẵn có, rồi publish `social.post_written`. Phase ý kiến có thể lặp nhiều bước mỗi tick. Frontend có màn `/ops/social`.
