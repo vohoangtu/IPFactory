@@ -96,6 +96,7 @@ export function SocialBoard({ universeId }: { universeId: number | null }) {
               <YAxis allowDecimals={false} />
               <Tooltip />
               <Bar dataKey="count" fill="var(--color-primary)" />
+            </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
