@@ -35,7 +35,7 @@ test "$code" = "201"
 uid=$(python3 -c 'import json; print(json.load(open("/tmp/worldos-e2e-create.json"))["data"]["id"])')
 
 curl -fsS "$base/api/worldos/universes" -o /tmp/worldos-e2e-list.json
-python3 -c 'import json,os; uid=int(os.environ["UID_"]); rows=json.load(open("/tmp/worldos-e2e-list.json"))["data"]; assert any(row["id"]==uid and row["name"]=="Genesis of Harbor" for row in rows)' UID_="$uid"
+UID_="$uid" python3 -c 'import json,os; uid=int(os.environ["UID_"]); rows=json.load(open("/tmp/worldos-e2e-list.json"))["data"]; assert any(row["id"]==uid and row["name"]=="Genesis of Harbor" for row in rows), rows'
 
 ok=0
 n=0
@@ -52,7 +52,10 @@ while [ "$n" -lt 20 ]; do
   n=$((n + 1))
   sleep 2
 done
-test "$ok" = "1"
+if [ "$ok" != "1" ]; then
+  cat /tmp/worldos-e2e-advance.json
+  exit 1
+fi
 
 export UID_="$uid"
 python3 - <<'PY'
