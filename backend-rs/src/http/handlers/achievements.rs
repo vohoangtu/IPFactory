@@ -39,3 +39,23 @@ pub async fn claim(headers: HeaderMap, Params((id, achievement)): Params<(i64, i
         Err(_) => Err(laravel::abort(500)),
     }
 }
+
+pub async fn evaluate(headers: HeaderMap, Params(id): Params<i64>) -> laravel::Result<Json<Value>> {
+    if auth::authenticate(&bearer(&headers)).await?.is_none() {
+        return Err(laravel::abort(401));
+    }
+    let Some(body) = achievement::evaluate(id).await? else {
+        return Err(laravel::abort(404));
+    };
+    Ok(Json(body))
+}
+
+pub async fn progression(headers: HeaderMap, Params(id): Params<i64>) -> laravel::Result<Json<Value>> {
+    if auth::authenticate(&bearer(&headers)).await?.is_none() {
+        return Err(laravel::abort(401));
+    }
+    let Some(body) = achievement::progression(id).await? else {
+        return Err(laravel::abort(404));
+    };
+    Ok(Json(body))
+}

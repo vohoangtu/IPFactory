@@ -1,5 +1,6 @@
 use laravel::axum::http::{HeaderMap, Method};
 use laravel::prelude::*;
+use laravel::time::ToSpan;
 use serde_json::{json, Value};
 
 use crate::auth;
@@ -33,6 +34,32 @@ pub async fn webhook(headers: HeaderMap, Json(body): Json<Value>) -> laravel::Re
             .with_status(StatusCode::NOT_FOUND)),
         Err(status) => Ok(StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR).into_response()),
     }
+}
+
+pub async fn task_status(Params(task_id): Params<String>) -> Response {
+    let base = std::env::var("LOOM_URL").unwrap_or_else(|_| "http://narrative_loom:8001".into());
+    let url = format!("{}/tasks/{task_id}/status", base.trim_end_matches('/'));
+    let sent = laravel::http::client::get(url).timeout(5.seconds()).send().await;
+    let Ok(response) = sent else {
+        return Json(json!({
+            "status": "error",
+            "task_id": task_id,
+            "message": "Failed to reach NarrativeLoom task status endpoint.",
+        }))
+        .into_response()
+        .with_status(StatusCode::SERVICE_UNAVAILABLE);
+    };
+    if !response.successful() {
+        return Json(json!({
+            "status": "error",
+            "task_id": task_id,
+            "message": "NarrativeLoom task status is unavailable.",
+        }))
+        .into_response()
+        .with_status(response.status());
+    }
+    let data: Value = response.json().unwrap_or(Value::Null);
+    Json(data).into_response()
 }
 
 pub async fn loom_get(headers: HeaderMap, method: Method, Params(path): Params<String>) -> laravel::Result<Response> {

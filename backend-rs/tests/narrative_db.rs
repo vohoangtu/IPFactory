@@ -152,6 +152,10 @@ async fn schema() {
     .insert()
     .await
     .expect("achievements");
+    laravel::db::query!("ALTER TABLE achievements ADD COLUMN IF NOT EXISTS conditions json")
+        .insert()
+        .await
+        .ok();
     laravel::db::query!(
         "CREATE TABLE IF NOT EXISTS universe_achievements (
             id bigserial PRIMARY KEY,
@@ -163,6 +167,18 @@ async fn schema() {
     .insert()
     .await
     .expect("unlocks");
+    laravel::db::query!("ALTER TABLE universe_achievements ADD COLUMN IF NOT EXISTS unlocked_at timestamp NULL")
+        .insert()
+        .await
+        .ok();
+    laravel::db::query!("ALTER TABLE universe_achievements ADD COLUMN IF NOT EXISTS created_at timestamp NULL")
+        .insert()
+        .await
+        .ok();
+    laravel::db::query!("ALTER TABLE universe_achievements ADD COLUMN IF NOT EXISTS updated_at timestamp NULL")
+        .insert()
+        .await
+        .ok();
     laravel::db::query!(
         "CREATE TABLE IF NOT EXISTS user_claims (
             id bigserial PRIMARY KEY,
@@ -300,6 +316,31 @@ async fn webhook_persists_a_chronicle_and_claim_requires_an_unlock(app: laravel:
         .await;
     claimed.assert_ok();
     assert_eq!(claimed.json()["message"], "Claimed successfully");
+
+    let code = format!("tick-{world_id}");
+    let conditions = r#"{"tick":{"op":"gte","value":0}}"#;
+    laravel::db::query!(
+        "INSERT INTO achievements (code, name, category, rarity, sort_order, conditions)
+         VALUES ({code}, 'First tick', 'discovery', 'common', 2, {conditions}::json)
+         ON CONFLICT (code) DO UPDATE SET conditions = EXCLUDED.conditions"
+    )
+    .insert()
+    .await
+    .expect("rule");
+    let evaluated = app
+        .post(format!("/api/worldos/universes/{universe_id}/achievements/evaluate"))
+        .header("authorization", format!("Bearer {token}"))
+        .await;
+    evaluated.assert_ok();
+    let codes = evaluated.json()["unlocked"].as_array().unwrap().clone();
+    assert!(codes.iter().any(|item| item.as_str() == Some(code.as_str())));
+
+    let progress = app
+        .get(format!("/api/worldos/universes/{universe_id}/progression"))
+        .header("authorization", format!("Bearer {token}"))
+        .await;
+    progress.assert_ok();
+    assert!(progress.json()["timeline"].is_array());
 
     app.get("/api/loom/health").await.assert_status(401);
 }
