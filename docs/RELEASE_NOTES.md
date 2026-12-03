@@ -28,7 +28,7 @@ Bản này chuyển orchestrator từ Laravel PHP sang Laravel Rust (`backend-rs
 
 ## Known limitations / Giới hạn đã biết
 
-- Sau advance, Rust kéo trait, tick tổ chức và ghi ma sát ngoại giao. Các nhánh PHP gọi `mt_rand` (tên tự phát, cult, rebel, life event) không được chạy lại.
+- Sau advance, Rust kéo trait, tick tổ chức và ghi ma sát ngoại giao. `SimulationRng::nextFloat` của PHP 8 trả 0 (hằng SplitMix không vừa `PHP_INT_MAX`), nên nhiễu trait là -0.01. Các nhánh PHP gọi `mt_rand` (tên tự phát, cult, rebel, life event) không được chạy lại.
 - Neo4j chỉ được đồng bộ khi có `NEO4J_URL`. Không có biến này thì cạnh nằm ở Postgres `graph_outbox`.
 - `mutation_history_size` đếm thư mục con của `WORLDOS_MUTATION_DIR` cộng số hàng `rule_mutations`.
 - Chưa gắn tag và chưa merge PR.
@@ -65,7 +65,7 @@ This release moves the orchestrator from Laravel PHP to Laravel Rust (`backend-r
 
 ## Known limitations
 
-- Psychology, SocialGraph, and Institutions now apply the seeded cognitive pull, institution tick, and diplomacy friction after advance. PHP paths that call `mt_rand` (spontaneous names, cults, rebels, life-event rolls) are not replayed.
+- Psychology, SocialGraph, and Institutions now apply the cognitive pull, institution tick, and diplomacy friction after advance. PHP 8 `SimulationRng::nextFloat` returns 0 because the SplitMix constants exceed `PHP_INT_MAX`, so trait noise is -0.01. Paths that call `mt_rand` (spontaneous names, cults, rebels, life-event rolls) are not replayed.
 - Neo4j sync runs only when `NEO4J_URL` is set. Otherwise relationship rows stay in Postgres `graph_outbox`.
 - Some observatory screens (psyche, civilization) return the documented shape from the main tables, not every PHP relation.
 - `mutation_history_size` counts subdirectories of `WORLDOS_MUTATION_DIR` (default `storage/app/simulation/mutated_rules`) plus rows in `rule_mutations`.

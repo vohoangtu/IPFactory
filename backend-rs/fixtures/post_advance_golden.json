@@ -1,8 +1,8 @@
 {
   "note": "mt_rand paths (life events, rebel spawn, spontaneous names) are excluded",
   "actors": [
-    {"id": 1, "traits": {"Dominance": 0.20300048105674394, "Curiosity": 0.3837835936653863}},
-    {"id": 2, "traits": {"Dominance": 0.761630584842429, "Curiosity": 0.11068725548666083}}
+    {"id": 1, "traits": {"Dominance": 0.194, "Curiosity": 0.379}},
+    {"id": 2, "traits": {"Dominance": 0.752, "Curiosity": 0.0925}}
   ],
   "institution": {"org_capacity": 15.0147, "institutional_memory": 0.4995, "influence": 0.218},
   "diplomacy": {"friction": 0.5333333333333333, "status": "NEUTRAL"}

@@ -6,8 +6,6 @@
 use laravel::db::{self, FromRow};
 use serde_json::{json, Map, Value};
 
-use crate::sim::orchestration::SparkRng;
-
 #[derive(Clone, Debug)]
 pub struct ActorTraits {
     pub id: i64,
@@ -42,15 +40,15 @@ pub fn social_means(actors: &[ActorTraits]) -> SocialMeans {
     }
 }
 
-pub fn evolve_traits(actor: &ActorTraits, field: &SocialMeans, seed: i64, tick: i64) -> Map<String, Value> {
-    let mut rng = SparkRng::new(seed, tick, actor.id);
+pub fn evolve_traits(actor: &ActorTraits, field: &SocialMeans, _seed: i64, _tick: i64) -> Map<String, Value> {
     let mut next = Map::new();
     for (key, value) in &actor.traits {
         let current = num(Some(value), 0.0);
         let target = field_for(key, field);
         let pull = (target - current) * 0.02;
         let damping = current * current * 0.05;
-        let noise = (rng.next_float() * 2.0 - 1.0) * 0.01;
+        // SimulationRng::nextFloat của PHP 8 trả 0: hằng SplitMix lớn hơn PHP_INT_MAX và `(int)` của phép nhân là 0.
+        let noise = (0.0 * 2.0 - 1.0) * 0.01;
         next.insert(key.clone(), json!((current + pull - damping + noise).clamp(0.0, 1.0)));
     }
     next
@@ -477,8 +475,8 @@ mod tests {
         assert!((field.knowledge - 0.25).abs() < 1e-12);
         let first = evolve_traits(&actors[0], &field, 42, 3);
         let second = evolve_traits(&actors[1], &field, 42, 3);
-        assert!((num(first.get("Dominance"), 0.0) - 0.20300048105674394).abs() < 1e-9);
-        assert!((num(second.get("Curiosity"), 0.0) - 0.11068725548666083).abs() < 1e-9);
+        assert!((num(first.get("Dominance"), 0.0) - 0.194).abs() < 1e-9);
+        assert!((num(second.get("Curiosity"), 0.0) - 0.0925).abs() < 1e-9);
         let (capacity, memory, influence) = tick_institution(15.0, 0.5, &json!({"myth": 0.8}), &json!({"1": 0.2}), &json!([{"id": 1, "culture": {"myth": 0.9}}]));
         assert!((capacity - 15.0147).abs() < 1e-9);
         assert!((memory - 0.4995).abs() < 1e-12);

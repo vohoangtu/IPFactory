@@ -7,6 +7,7 @@ declare(strict_types=1);
  * nhưng SocialField chỉ có powerField/knowledgeField/meaningField/belongingField, nên gọi engine đó sẽ lỗi.
  * Script này map đúng tên field đang có. mt_rand (life event, cult, rebel, tên tự phát) không được gọi.
  * calculateFriction/determineStatus chép từ DiplomaticResonanceEngine vì class đó cần repository Laravel.
+ * SimulationRng::nextFloat trả 0 trên PHP 8: hằng SplitMix vượt PHP_INT_MAX, nên nhiễu trait là -0.01.
  */
 
 use App\Modules\Institutions\Entities\InstitutionalEntity;
