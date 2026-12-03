@@ -10,13 +10,16 @@ httpx==0.28.1
 python-dotenv==1.2.2
 
 # ── LangChain / LangGraph ───────────────────────────────
-langchain==0.3.30
-langchain-core==0.3.85
-langchain-openai==0.3.35
-langchain-anthropic==0.3.22
-langchain-google-genai==2.1.2
-langchain-community==0.3.31
-langgraph==0.3.21
+langchain==1.5.2
+langchain-core==1.8.5
+langchain-openai==1.8.5
+langchain-anthropic==1.7.13
+langchain-google-genai==4.5.4
+langchain-community==0.4.2
+langchain-text-splitters==1.2.0
+langgraph==1.2.25
+langgraph-checkpoint==4.3.2
+langgraph-sdk==0.4.14
 
 # ── LLM Caching ─────────────────────────────────────────
 # chromadb và langchain-chroma không được cài: 1.5.9 vẫn còn advisory critical

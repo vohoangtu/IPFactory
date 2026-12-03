@@ -39,10 +39,10 @@ Hệ thống được gói gọn trong một mạng nội bộ (`internal`), ng�
 - **Trạng thái Ports**: KHÔNG MỞ RA NGOÀI (Exposed only to internal network).
 - **Giao tiếp**: Render trang qua SSR hoặc tĩnh, và sử dụng đường dẫn tương đối `/api/...` để Nginx tự phân giải về Backend.
 
-### 3. Backend (`backend`)
-- **Image build từ**: `deployment/backend.prod.Dockerfile` (Chuẩn PHP-FPM siêu nhẹ).
-- **Trạng thái Ports**: KHÔNG MỞ RA NGOÀI (Exposed only to internal network).
-- **Giao tiếp**: Làm hệ thống đầu não Orchestrator, truy xuất Database và kết nối sang Engine (Rust).
+### 3. Orchestrator (`backend_rs`)
+- **Image build từ**: `deployment/backend-rs.prod.Dockerfile`.
+- **Trạng thái Ports**: KHÔNG MỞ RA NGOÀI. Nginx đưa `/api` tới cổng 8088.
+- **Giao tiếp**: Giữ Postgres và gọi engine. Ứng dụng Laravel PHP đã gỡ ở 2.4.0. Trước khi nâng, chạy `deployment/check-jobs-empty.sh`.
 
 ### 4. Engine (`engine`)
 - **Image**: Rust Workspace build release qua `deployment/engine.prod.Dockerfile`.

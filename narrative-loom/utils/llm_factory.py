@@ -4,7 +4,7 @@ from typing import Any, Optional
 import httpx
 
 import redis
-from langchain.globals import set_llm_cache
+from langchain_core.globals import set_llm_cache
 from langchain_community.cache import RedisCache, RedisSemanticCache
 from langchain_community.embeddings.fastembed import FastEmbedEmbeddings
 from langchain_anthropic import ChatAnthropic
