@@ -4,14 +4,13 @@ Bản vận hành. Sao lưu Postgres khôi phục được, bộ nhớ vector c�
 
 - `deployment/backup.sh` ghi `pg_dump` custom. `deployment/restore.sh` chạy `pg_restore`. CI tạo database tạm, ghi hàng `7`, dump, xóa, restore, rồi đọc lại. WAL dùng `archive_command` như `docs/OPERATIONS.md`. Neo4j xuất bản cypher các cạnh khi stack đang chạy.
 - HK một chiều dùng sort và cửa sổ trượt. HK trên đồ thị chỉ lấy hàng xóm trong epsilon. Independent Cascade đi theo danh sách kề, mỗi cạnh một lần. Kết quả test cũ giữ nguyên. Bench 40.000 actor nằm trong `engine/worldos-core/tests/opinion_bench.rs`.
-- `GET /api/metrics`, `GET /metrics` của engine và của Loom là văn bản Prometheus. Loom vẫn ghi log JSON khi `APP_ENV=production`. `OTEL_EXPORTER_OTLP_ENDPOINT` bật gauge `worldos_otel_configured`.
+- `GET /api/metrics`, `GET /metrics` của engine và của Loom là văn bản Prometheus. Log JSON khi `APP_ENV=production` hoặc `LOG_FORMAT=json`. `OTEL_EXPORTER_OTLP_ENDPOINT` (gRPC, cổng 4317) export span từ backend-rs, engine và Loom.
 - Bảng `loom_memories` (pgvector, 32 chiều) thay ChromaDB. `memory_manager` lưu và truy hồi bằng cosine. Migration `narrative-loom/sql/001_pgvector_memory.sql`. Đây là bảng nền cho RAG chronicle và wiki.
 - `deployment/schema/baseline.sql` là schema cài mới của bảng đó, không cần PHP. `compare-schema.sh` so `pg_dump --schema-only` của hai lần áp baseline. Dump đủ 156 migration PHP so tiếp khi có `PHP_SCHEMA_SQL`.
 
 ## Giới hạn
 
-- Span OpenTelemetry chưa được export. Gauge chỉ báo endpoint đã đặt.
-- Baseline SQL chưa phải toàn bộ 156 migration PHP.
+- Baseline SQL chưa phải toàn bộ 156 migration PHP. CI xuất dump đó thành artifact `php-schema` để so và commit.
 
 # WorldOS 2.3.0 (English)
 
@@ -19,14 +18,13 @@ Operations release. A Postgres dump restores, Loom vector memory sits on pgvecto
 
 - `deployment/backup.sh` writes a custom `pg_dump`. `deployment/restore.sh` runs `pg_restore`. CI creates a side database, writes the row `7`, dumps, drops, restores, and reads it back. WAL uses `archive_command` as `docs/OPERATIONS.md` describes. Neo4j exports a cypher edge listing while the stack is up.
 - One-dimensional HK uses a sort and a sliding window. Graph HK averages only neighbors inside epsilon. Independent Cascade walks an adjacency list, each edge once. Existing test results stay. The 40,000-actor bench is `engine/worldos-core/tests/opinion_bench.rs`.
-- `GET /api/metrics`, the engine `GET /metrics`, and Loom `GET /metrics` are Prometheus text. Loom still writes JSON logs when `APP_ENV=production`. `OTEL_EXPORTER_OTLP_ENDPOINT` turns on the `worldos_otel_configured` gauge.
+- `GET /api/metrics`, the engine `GET /metrics`, and Loom `GET /metrics` are Prometheus text. JSON logs are on when `APP_ENV=production` or `LOG_FORMAT=json`. `OTEL_EXPORTER_OTLP_ENDPOINT` (gRPC, port 4317) exports spans from backend-rs, the engine, and Loom.
 - Table `loom_memories` (pgvector, 32 dimensions) replaces ChromaDB. `memory_manager` stores and retrieves by cosine. Migration: `narrative-loom/sql/001_pgvector_memory.sql`. That table is the base for chronicle and wiki RAG.
 - `deployment/schema/baseline.sql` is the fresh-install schema for that table, without PHP. `compare-schema.sh` diffs `pg_dump --schema-only` of two baseline applies. A full 156-migration PHP dump is compared when `PHP_SCHEMA_SQL` is set.
 
 ## Limitations
 
-- OpenTelemetry spans are not exported yet. The gauge only reports that the endpoint is set.
-- The baseline SQL is not yet the full 156 PHP migrations.
+- The baseline SQL is not yet the full 156 PHP migrations. CI exports that dump as the `php-schema` artifact so it can be compared and committed.
 
 ---
 

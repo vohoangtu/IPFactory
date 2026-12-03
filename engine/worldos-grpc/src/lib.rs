@@ -14,6 +14,7 @@ pub mod belief;
 pub mod technology;
 pub mod calamity;
 pub mod social_phase;
+pub mod observe;
 pub mod transport_grpc;
 pub mod transport_http;
 pub mod kafka;

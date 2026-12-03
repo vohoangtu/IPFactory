@@ -72,6 +72,17 @@ jobs:
             args+=(--ignore-vuln "$id")
           done < narrative-loom/audit-deferred.txt
           pip-audit -r narrative-loom/requirements.txt --vulnerability-service osv "${args[@]}"
+      - name: export the php schema
+        env:
+          DATABASE_URL: postgres://worldos:secret@localhost:5432/worldos_orchestrator_test
+          PGPASSWORD: secret
+        run: sh deployment/schema/export-php-schema.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: php-schema
+          path: deployment/schema/php-schema.sql
+          if-no-files-found: ignore
 
   engine:
     runs-on: ubuntu-latest

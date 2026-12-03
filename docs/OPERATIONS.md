@@ -35,7 +35,7 @@ ChromaDB không được cài từ v2.2.1. v2.3.0 lưu ký ức trong bảng `lo
 
 - `GET /api/metrics` trên backend-rs, `GET /metrics` trên engine HTTP (`50052`) và trên Loom.
 - Loom ghi log JSON khi `APP_ENV=production` (structlog).
-- `OTEL_EXPORTER_OTLP_ENDPOINT` (gRPC) làm gauge `worldos_otel_configured` thành 1. Span exporter chưa gắn trong process; biến này là điểm bật khi exporter được nối.
+- `OTEL_EXPORTER_OTLP_ENDPOINT` là địa chỉ gRPC (thường `http://otel-collector:4317`). backend-rs, engine và Loom export span qua OTLP khi biến này có giá trị. Gauge `worldos_otel_configured` thành 1.
 
 ## Schema mới không cần PHP
 
