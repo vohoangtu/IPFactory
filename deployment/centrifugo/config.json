@@ -1,7 +1,7 @@
 {
-  "_readme": "client.insecure=true + không có subscribe_proxy: auth() phía Laravel CHƯA được gọi ở runtime. Khi hardening: bật client.subscribe_proxy trỏ /api/worldos/centrifugo (xem CentrifugoBroadcaster::auth — đã cover public:*, universes:{id}[:lens], global_universe, narrative:{world}:{task}), rồi đặt client.insecure=false. Chỉ làm khi có stack chạy để verify.",
+  "_readme": "client.insecure=false. Mọi namespace và kênh không namespace đi qua subscribe proxy của backend_rs. Kết nối vẫn cần JWT từ POST /api/worldos/centrifugo/token (PHP). Proxy phải chạy được trước khi bật stack; nếu backend_rs chưa lên, subscribe sẽ bị từ chối.",
   "client": {
-    "insecure": true,
+    "insecure": false,
     "allowed_origins": [
       "*"
     ],
@@ -13,36 +13,48 @@
     "key": "changeme_centrifugo_api"
   },
   "channel": {
+    "proxy": {
+      "subscribe": {
+        "endpoint": "http://backend_rs:8088/api/worldos/centrifugo/subscribe",
+        "timeout": "2s"
+      }
+    },
     "without_namespace": {
       "presence": true,
       "history_size": 10,
-      "history_ttl": "30s"
+      "history_ttl": "30s",
+      "subscribe_proxy_enabled": true
     },
     "namespaces": [
       {
         "name": "public",
         "history_size": 10,
-        "history_ttl": "300s"
+        "history_ttl": "300s",
+        "subscribe_proxy_enabled": true
       },
       {
         "name": "universes",
         "history_size": 10,
-        "history_ttl": "300s"
+        "history_ttl": "300s",
+        "subscribe_proxy_enabled": true
       },
       {
         "name": "narrative",
         "history_size": 10,
-        "history_ttl": "300s"
+        "history_ttl": "300s",
+        "subscribe_proxy_enabled": true
       },
       {
         "name": "worlds",
         "history_size": 10,
-        "history_ttl": "300s"
+        "history_ttl": "300s",
+        "subscribe_proxy_enabled": true
       },
       {
         "name": "loom",
         "history_size": 10,
-        "history_ttl": "300s"
+        "history_ttl": "300s",
+        "subscribe_proxy_enabled": true
       }
     ]
   }

@@ -315,7 +315,7 @@ Observed behavior:
 - `Knowledge/wiki` endpoints.
 - `Narrative Cinema` VAF playback.
 - `SocialGraph` public routes.
-- `sim/social-engine` Python package in current repo state.
+- `sim/removed-sidecar` Python package in current repo state.
 - Legacy/duplicate frontend query abstractions under `features/*`.
 
 ## 6. Cohesive vs Fragmented

@@ -1,0 +1,105 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  orchestrator:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: timescale/timescaledb-ha:pg18
+        env:
+          POSTGRES_USER: worldos
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: worldos_orchestrator_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U worldos -d worldos_orchestrator_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+      - name: protoc
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+      - name: php golden
+        run: |
+          docker run --rm -v "$PWD":/work -w /work php:8.3-cli php fixtures/php/golden_evolve.php > /tmp/golden.php.json
+          docker run --rm -v "$PWD":/work -w /work php:8.3-cli php fixtures/php/golden_mt.php > /tmp/golden.mt.json
+          python3 - << 'PY'
+          import json
+          body = json.load(open("/tmp/golden.php.json"))
+          assert body["php_next_float_bug"] == 0
+          assert abs(body["institution"]["org_capacity"] - 15.0147) < 1e-9
+          assert body["diplomacy"]["status"] == "NEUTRAL"
+          rolls = json.load(open("/tmp/golden.mt.json"))
+          assert rolls["life_roll"] == 43 and rolls["name_roll"] == 267 and rolls["raw31"] == 804318771
+          assert rolls["social_class"] == "serf" and rolls["skip_spawn"] is True and rolls["leader"] is False
+          PY
+      - name: cargo test
+        working-directory: backend-rs
+        env:
+          DATABASE_URL: postgres://worldos:secret@localhost:5432/worldos_orchestrator_test
+          ORCHESTRATOR_DATABASE_URL: postgres://worldos:secret@localhost:5432/worldos_orchestrator_test
+        run: cargo test -- --test-threads=1
+
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+      - name: native deps
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler libssl-dev pkg-config
+      - name: cargo test
+        working-directory: engine
+        run: cargo test --workspace
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: orchestrator image
+        run: docker build -f deployment/backend-rs.prod.Dockerfile -t worldos-orchestrator:ci .
+      - name: smoke
+        run: |
+          docker compose -f deployment/docker-compose.smoke.yml up -d
+          sh deployment/smoke.sh
+          docker compose -f deployment/docker-compose.smoke.yml down -v
+      - name: engine image
+        run: docker build -f deployment/engine.prod.Dockerfile -t worldos-engine:ci .
+      - name: stack smoke
+        run: |
+          docker compose -f deployment/docker-compose.e2e.yml up -d
+          sh deployment/smoke-e2e.sh || (docker compose -f deployment/docker-compose.e2e.yml logs --tail 150; exit 1)
+          docker compose -f deployment/docker-compose.e2e.yml down -v
+      - name: frontend image
+        run: docker build -f deployment/frontend.prod.Dockerfile -t worldos-frontend:ci frontend
+      - name: production gateway smoke
+        run: |
+          docker compose -f deployment/docker-compose.gateway.yml up -d
+          SMOKE_COMPOSE=deployment/docker-compose.gateway.yml sh deployment/smoke-e2e.sh || (docker compose -f deployment/docker-compose.gateway.yml logs --tail 150; exit 1)
+          docker compose -f deployment/docker-compose.gateway.yml down -v

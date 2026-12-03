@@ -2,6 +2,8 @@
 name = "worldos-rules"
 version = "0.1.0"
 edition = "2021"
+license = "LicenseRef-Proprietary"
+publish = false
 description = "WorldOS Rule Engine (DSL parser and VM for simulation rules)"
 
 [dependencies]

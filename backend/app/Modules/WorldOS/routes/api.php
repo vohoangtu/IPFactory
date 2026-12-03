@@ -55,11 +55,9 @@ Route::middleware('api')->prefix('worldos')->group(function () {
     Route::get('observatory/universes/{id}/world', [ObservatoryController::class, 'world'])
         ->name('worldos.observatory.world');
 
-    // 6. System Configuration (GET)
-    Route::get('config/keys', [AiConfigController::class , 'listKeys'])->name('worldos.config.keys.list');
-    Route::get('config/settings', [AiConfigController::class , 'getSettings'])->name('worldos.config.settings.get');
-
     // 7. Centrifugo WebSocket Token
+    // GET config/keys và config/settings đã chuyển vào nhóm auth:sanctum.
+    // listKeys giải mã từng khóa và trả 4 ký tự cuối; UI admin gọi /ai-key-pool.
     Route::post('centrifugo/token', [CentrifugoController::class , 'token'])->name('worldos.centrifugo.token');
 });
 
@@ -91,7 +89,9 @@ Route::middleware(['api', 'auth:sanctum'])->prefix('worldos')->group(function ()
     Route::post('simulation/advance', [UniverseController::class , 'advance'])->name('worldos.simulation.advance');
     Route::post('universes/{id}/fork', [UniverseController::class , 'fork'])->name('worldos.universes.fork');
 
-    // 6. System Configuration (POST/DELETE — protected)
+    // 6. System Configuration (protected). GET từng trả preview khóa cho client ẩn danh.
+    Route::get('config/keys', [AiConfigController::class , 'listKeys'])->name('worldos.config.keys.list');
+    Route::get('config/settings', [AiConfigController::class , 'getSettings'])->name('worldos.config.settings.get');
     Route::post('config/keys', [AiConfigController::class , 'storeKey'])->name('worldos.config.keys.store');
     Route::delete('config/keys/{id}', [AiConfigController::class , 'destroyKey'])->name('worldos.config.keys.destroy');
     Route::post('config/settings', [AiConfigController::class , 'updateSetting'])->name('worldos.config.settings.update');

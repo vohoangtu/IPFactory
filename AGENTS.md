@@ -32,7 +32,7 @@ The system is split into an **Orchestrator** (PHP backend), a **Core Engine** (R
 | **Frontend** | Next.js 16 + React 19 + TypeScript 5 | Dashboard, 3D visualization, real-time UI |
 | **Styling** | Tailwind CSS v4 | CSS-based configuration (no `tailwind.config.js`) |
 | **Narrative Loom** | Python 3.11 + FastAPI + LangGraph | AI narrative/chronicle generation pipeline |
-| **Social Engine** | Python 3.11 + FastAPI + CAMEL/OASIS | Swarm AI social simulation (Twitter/Reddit) |
+| **License** | Proprietary | Copyright (c) 2026 Võ Hoàng Tú. All rights reserved. |
 | **Primary Database** | PostgreSQL 18 + TimescaleDB | Relational data + time-series snapshots |
 | **Graph Database** | Neo4j 2026.02 (optional) | Social/knowledge/causality graphs |
 | **Cache / Queue** | Redis Stack 7.4 | Cache, sessions, queues, pub/sub, vector store |
@@ -92,14 +92,7 @@ Located in `narrative-loom/`. FastAPI app + Celery worker. LangGraph pipeline wi
 - Dynamic LLM routing via cascading fallback: runtime override -> backend AI Key Pool -> backend DB -> local `configs/agent_routing.json` -> local LLM.
 - Tick-based caching (`TickBasedCache`) keys outputs by `(world_id, current_tick, provider, prompt)`.
 
-### 4.4 Social Engine
-
-Located in `sim/social-engine/`. FastAPI service using CAMEL/OASIS framework to simulate Twitter and Reddit in parallel. Agents perform actions (`CREATE_POST`, `LIKE_POST`, `FOLLOW`, `INTERVIEW`, etc.).
-
-- IPC via JSON drop-files in `ipc_commands/` and `ipc_responses/`.
-- Uses Zep Cloud for graph memory.
-
-### 4.5 Frontend
+### 4.4 Frontend
 
 Located in `frontend/`. Next.js 16 App Router (`src/app/`). Dark-only theme (`#080810` base, cyan/violet accents).
 
@@ -147,8 +140,7 @@ IPFactory/
 │   ├── routers/          # FastAPI routes
 │   ├── tasks/            # Celery background tasks
 │   └── tests/            # pytest suite
-├── sim/                  # Python social simulation
-│   └── social-engine/    # FastAPI + CAMEL/OASIS
+├── sim/                  # Rust workspace phụ (worldos-sim) và cache dùng chung
 ├── deployment/           # Docker, Nginx, compose
 │   ├── docker-compose.prod.yml
 │   ├── *.prod.Dockerfile
@@ -228,12 +220,6 @@ uvicorn main:app --host 0.0.0.0 --port 8001 --loop uvloop
 MODE=worker celery -A core.celery_app worker -Q narrative -c 2 --loglevel=info
 ```
 
-### 6.6 Social Engine (Python)
-
-```bash
-python sim/social-engine/main.py    # Uvicorn on 0.0.0.0:5001
-```
-
 ---
 
 ## 7. Testing
@@ -244,7 +230,6 @@ python sim/social-engine/main.py    # Uvicorn on 0.0.0.0:5001
 | **Frontend** | Vitest v2 | `vitest.config.ts` - `node` env, globals enabled; patterns `src/**/*.test.ts(x)` |
 | **Engine** | Built-in `cargo test` | Tests in `worldos-core` and `worldos-rules` crates covering determinism, invariants, diffusion |
 | **Narrative Loom** | pytest + pytest-asyncio | `tests/` directory; heavy use of `mocker.patch` on `get_llm` / `get_llm_for_agent` |
-| **Social Engine** | pytest (declared) | No actual test files exist in `sim/` at time of writing |
 
 Backend test environment defaults:
 - `DB_CONNECTION=sqlite` (`:memory:`)
@@ -306,7 +291,6 @@ Backend test environment defaults:
 | `redpanda` | `redpandadata/redpanda:v25.3.10` | Internal `9092` | Optional Kafka API |
 | `narrative_loom` | `narrative-loom/Dockerfile` | Internal `8001` | FastAPI |
 | `narrative_loom_worker` | Same | Internal | Celery worker |
-| `social_engine` | `sim/social-engine/Dockerfile` | Internal `5001` | FastAPI |
 | `centrifugo` | `centrifugo/centrifugo:v6` | Host `8000` | WebSocket real-time |
 
 ### 9.2 Nginx Routing

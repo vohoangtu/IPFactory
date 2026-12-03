@@ -82,10 +82,10 @@ services:
     networks:
       - internal
 
-  # Backend (PHP-FPM)
-  # Use image's /var/www (code + vendor from build). Only mount storage and bootstrap/cache
-  # so vendor stays from image (no dev deps → no Whoops I/O error on Windows bind mount).
+  # Backend (PHP-FPM). Giữ trong file compose nhưng không chạy mặc định.
+  # Bật lại bằng profile legacy-php.
   backend:
+    profiles: ["legacy-php"]
     build:
       context: ..
       dockerfile: deployment/backend.prod.Dockerfile
@@ -118,8 +118,6 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis}
       CENTRIFUGO_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
       CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:-worldos_centrifugo_hmac_secret_key_32bytes_min}
-      SOCIAL_ENGINE_URL: http://social_engine:5001/api/v1
-      SOCIAL_ENGINE_MOCK: "${SOCIAL_ENGINE_MOCK:-false}"
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       NARRATIVE_LLM_KEY: ${NARRATIVE_LLM_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -138,6 +136,7 @@ services:
 
   # Scheduler (Laravel)
   scheduler:
+    profiles: ["legacy-php"]
     build:
       context: ..
       dockerfile: deployment/backend.prod.Dockerfile
@@ -158,14 +157,12 @@ services:
       WORLDOS_GRAPH_ENABLED: ${WORLDOS_GRAPH_ENABLED:-false}
       WORLDOS_GRAPH_USERNAME: ${WORLDOS_GRAPH_USERNAME:-neo4j}
       WORLDOS_GRAPH_PASSWORD: ${WORLDOS_GRAPH_PASSWORD:-worldos_secret}
-      WORLDOS_EVENT_BUS_DRIVER: ${WORLDOS_EVENT_BUS_DRIVER:-database}
+      WORLDOS_EVENT_BUS_DRIVER: ${WORLDOS_EVENT_BUS_DRIVER:-redis_stream}
       BROADCAST_DRIVER: centrifugo
       CENTRIFUGO_URL: http://centrifugo:8000
       REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis}
       CENTRIFUGO_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
       CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:-worldos_centrifugo_hmac_secret_key_32bytes_min}
-      SOCIAL_ENGINE_URL: http://social_engine:5001/api/v1
-      SOCIAL_ENGINE_MOCK: "${SOCIAL_ENGINE_MOCK:-false}"
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       NARRATIVE_LLM_KEY: ${NARRATIVE_LLM_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -184,6 +181,7 @@ services:
 
   # Worker (Laravel)
   worker:
+    profiles: ["legacy-php"]
     build:
       context: ..
       dockerfile: deployment/backend.prod.Dockerfile
@@ -204,14 +202,12 @@ services:
       WORLDOS_GRAPH_ENABLED: ${WORLDOS_GRAPH_ENABLED:-false}
       WORLDOS_GRAPH_USERNAME: ${WORLDOS_GRAPH_USERNAME:-neo4j}
       WORLDOS_GRAPH_PASSWORD: ${WORLDOS_GRAPH_PASSWORD:-worldos_secret}
-      WORLDOS_EVENT_BUS_DRIVER: ${WORLDOS_EVENT_BUS_DRIVER:-database}
+      WORLDOS_EVENT_BUS_DRIVER: ${WORLDOS_EVENT_BUS_DRIVER:-redis_stream}
       BROADCAST_DRIVER: centrifugo
       CENTRIFUGO_URL: http://centrifugo:8000
       REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis}
       CENTRIFUGO_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
       CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:-worldos_centrifugo_hmac_secret_key_32bytes_min}
-      SOCIAL_ENGINE_URL: http://social_engine:5001/api/v1
-      SOCIAL_ENGINE_MOCK: "${SOCIAL_ENGINE_MOCK:-false}"
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       NARRATIVE_LLM_KEY: ${NARRATIVE_LLM_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -256,6 +252,86 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    networks:
+      - internal
+
+  # Orchestrator Rust (Laravel Rust). Đọc cùng Postgres, gọi engine bằng gRPC.
+  # Không chạy migrate. PHP vẫn phục vụ mọi route chưa liệt kê trong nginx.
+  backend_rs:
+    build:
+      context: ..
+      dockerfile: deployment/backend-rs.prod.Dockerfile
+    restart: always
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: ${ORCHESTRATOR_APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 8088
+      DB_CONNECTION: postgres
+      DATABASE_URL: postgres://${DB_USERNAME:-worldos}:${DB_PASSWORD:-secret}@postgres:5432/${DB_DATABASE:-worldos}
+      ENGINE_GRPC_URL: http://engine:50051
+      CENTRIFUGO_URL: http://centrifugo:8000
+      CENTRIFUGO_API_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
+      CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:-worldos_centrifugo_hmac_secret_key_32bytes_min}
+      LOOM_SHARED_SECRET: ${LOOM_SHARED_SECRET:-worldos-loom-shared-secret-change-me}
+      LOOM_URL: ${LOOM_URL:-http://narrative_loom:8001}
+      ENGINE_HTTP_URL: http://engine:50052
+      WORLDOS_RULES_DSL: ${WORLDOS_RULES_DSL:-}
+      NEO4J_URL: ${NEO4J_URL:-http://neo4j:7474}
+      NEO4J_USER: ${NEO4J_USER:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-worldos_secret}
+      CACHE_STORE: memory
+      SESSION_DRIVER: memory
+      QUEUE_CONNECTION: sync
+      LOG_CHANNEL: stderr
+    depends_on:
+      postgres:
+        condition: service_healthy
+      engine:
+        condition: service_started
+      neo4j:
+        condition: service_healthy
+    networks:
+      - internal
+
+  # Một nhịp/phút cho world is_autonomic. Không xử lý bảng jobs của PHP.
+  backend_rs_scheduler:
+    build:
+      context: ..
+      dockerfile: deployment/backend-rs.prod.Dockerfile
+    restart: always
+    command: ["/app/worldos-orchestrator", "schedule:work"]
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: ${ORCHESTRATOR_APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+      DB_CONNECTION: postgres
+      DATABASE_URL: postgres://${DB_USERNAME:-worldos}:${DB_PASSWORD:-secret}@postgres:5432/${DB_DATABASE:-worldos}
+      ENGINE_GRPC_URL: http://engine:50051
+      CENTRIFUGO_URL: http://centrifugo:8000
+      CENTRIFUGO_API_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
+      CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:-worldos_centrifugo_hmac_secret_key_32bytes_min}
+      LOOM_SHARED_SECRET: ${LOOM_SHARED_SECRET:-worldos-loom-shared-secret-change-me}
+      LOOM_URL: ${LOOM_URL:-http://narrative_loom:8001}
+      ENGINE_HTTP_URL: http://engine:50052
+      WORLDOS_RULES_DSL: ${WORLDOS_RULES_DSL:-}
+      NEO4J_URL: ${NEO4J_URL:-http://neo4j:7474}
+      NEO4J_USER: ${NEO4J_USER:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-worldos_secret}
+      CACHE_STORE: memory
+      SESSION_DRIVER: memory
+      QUEUE_CONNECTION: sync
+      LOG_CHANNEL: stderr
+    depends_on:
+      postgres:
+        condition: service_healthy
+      engine:
+        condition: service_started
+      neo4j:
+        condition: service_healthy
+      centrifugo:
+        condition: service_started
     networks:
       - internal
 
@@ -341,33 +417,6 @@ services:
     networks:
       - internal
 
-  # Social Engine (Python/FastAPI Swarm AI)
-  social_engine:
-    build:
-      context: ../sim/social-engine
-      dockerfile: Dockerfile
-      provenance: false
-    restart: always
-    environment:
-      PORT: 5001
-      LLM_API_KEY: ${OPENAI_API_KEY:-}
-      LLM_MODEL_NAME: ${LLM_MODEL_NAME:-gpt-4o-mini}
-      ZEP_API_KEY: ${ZEP_API_KEY:-}
-      REDIS_URL: redis://:${REDIS_PASSWORD:-changeme_redis}@redis:6379/0
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis}
-      LLM_CACHE_ENABLED: "true"
-    depends_on:
-      redis:
-        condition: service_healthy
-    healthcheck:
-      test: [ "CMD-SHELL", "python3 -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:5001/api/v1/health\")' || exit 1" ]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-    networks:
-      - internal
-
   # Centrifugo (Realtime Messaging)
   centrifugo:
     image: centrifugo/centrifugo:v6
@@ -375,6 +424,8 @@ services:
     command: centrifugo --config=/centrifugo/config.json
     volumes:
       - ./centrifugo/config.json:/centrifugo/config.json
+    depends_on:
+      - backend_rs
     networks:
       - internal
     ports:
@@ -390,7 +441,7 @@ services:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf
       - backend_public:/var/www/public:ro # Read-only public files
     depends_on:
-      - backend
+      - backend_rs
       - frontend
     networks:
       - internal

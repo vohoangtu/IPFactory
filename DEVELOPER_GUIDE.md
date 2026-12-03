@@ -105,10 +105,6 @@ cargo build --release         # Production build
 # NarrativeLoom tests
 cd narrative-loom
 pytest tests/ -v
-
-# SocialEngine tests
-cd sim/social-engine
-pytest tests/ -v
 ```
 
 ## Project Structure
@@ -158,13 +154,6 @@ worldos-v6/
 │   ├── core/                 # Infrastructure (Celery, Centrifugo, metrics)
 │   ├── routers/              # FastAPI route handlers
 │   └── knowledge/            # Era definitions, power manifestos
-├── sim/social-engine/        # Swarm AI social simulation
-│   ├── app/
-│   │   ├── api/              # FastAPI routes
-│   │   ├── services/         # Simulation manager, runner, graph builder
-│   │   ├── models/           # Pydantic data models
-│   │   └── utils/            # LLM client, logger, cache
-│   └── tests/
 └── deployment/               # Docker Compose + Dockerfiles
 ```
 
@@ -225,7 +214,6 @@ Target: every production code path should have at least one test.
 - `centrifugo` — WebSocket real-time server
 - `narrative_loom` — Python AI narrative service
 - `narrative_loom_worker` — Celery worker for async narrative tasks
-- `social_engine` — Python swarm AI service
 
 ## Architecture Decision Records (ADRs)
 

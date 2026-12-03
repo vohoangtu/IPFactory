@@ -2,6 +2,8 @@
 name = "worldos-core"
 version = "0.1.0"
 edition = "2021"
+license = "LicenseRef-Proprietary"
+publish = false
 description = "WorldOS V6 simulation core types and logic"
 
 [dependencies]
