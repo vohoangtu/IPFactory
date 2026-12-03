@@ -1,4 +1,4 @@
-# Cổng production (default.conf) không bật profile legacy-php.
+# Cổng production (default.conf). PHP không còn trong stack.
 # Có frontend vì Nginx phân giải frontend:3000 lúc khởi động.
 # Có Neo4j để smoke thấy cạnh. Không có Loom hay Redpanda.
 services:

@@ -27,6 +27,30 @@ def metrics():
     return PlainTextResponse(body, media_type="text/plain; version=0.0.4")
 
 
+@router.post("/life-events")
+def life_event(body: dict):
+    """Câu biến cố. Không có LLM thì trả câu cố định để orchestrator không chờ."""
+    tick = body.get("tick", 0)
+    fallback = f"T{tick}: biến cố đã ghi."
+    text = fallback
+    try:
+        from utils.llm_factory import get_llm
+
+        llm = get_llm(provider=os.getenv("LIFE_EVENT_PROVIDER", "openai"))
+        prompt = (
+            "Một câu tiếng Việt, tối đa 18 từ, về một biến cố đời nhân vật "
+            f"ở tick {tick}. Không giải thích."
+        )
+        result = llm.invoke(prompt)
+        candidate = getattr(result, "content", None) or str(result)
+        candidate = candidate.strip().splitlines()[0].strip() if candidate else ""
+        if candidate:
+            text = candidate[:240]
+    except Exception as exc:
+        log.info("life_event.fallback", error=str(exc))
+    return {"text": text, "fallback": text == fallback}
+
+
 @router.get("/")
 def read_root():
     return {

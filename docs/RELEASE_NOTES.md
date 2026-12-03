@@ -1,3 +1,35 @@
+# WorldOS 2.4.0
+
+Gỡ ứng dụng PHP. Loom lên LangChain 1.x và LangGraph 1.x. Biến cố đời đi qua Loom mà không chặn tick.
+
+- Trước khi nâng, `deployment/check-jobs-empty.sh` phải in `jobs empty`. Còn hàng thì thoát 1. Hướng dẫn ở `docs/UPGRADE_V2_4.md`. Profile `legacy-php` và cây `backend/` không còn trong compose.
+- `laravel-rust` giữ `0.1.5`. [Issue #557](https://github.com/laravel/rust-framework/issues/557) (timestamptz) và [issue #424](https://github.com/laravel/rust-framework/issues/424) (hàng đợi dùng chung với PHP) còn mở, nên chưa nâng.
+- LangChain 1.5.2, LangGraph 1.2.25 và các gói đi kèm. `narrative-loom/audit-deferred.txt` đã xóa. `pip-audit` không còn danh sách bỏ qua.
+- Frontend: Vitest như cũ, thêm Playwright smoke trang chủ (`npm run test:e2e`).
+- Tick ghi `T{tick}: biến cố đã ghi.` ngay. `worldos:life-events` gọi `POST /life-events` của Loom sau. Loom trả câu LLM, hoặc câu cố định nếu không có model. Tick không chờ.
+
+## Giới hạn
+
+- Fixture `fixtures/php` vẫn chạy trong CI để khóa số ngẫu nhiên. Đó không phải ứng dụng Laravel.
+- Smoke Playwright chỉ mở trang chủ.
+
+# WorldOS 2.4.0 (English)
+
+The PHP application is gone. Loom moves to LangChain 1.x and LangGraph 1.x. Life events go through Loom without blocking the tick.
+
+- Before upgrading, `deployment/check-jobs-empty.sh` must print `jobs empty`. A remaining row exits 1. See `docs/UPGRADE_V2_4.md`. The `legacy-php` profile and the `backend/` tree are no longer in compose.
+- `laravel-rust` stays at `0.1.5`. [Issue #557](https://github.com/laravel/rust-framework/issues/557) (timestamptz) and [issue #424](https://github.com/laravel/rust-framework/issues/424) (a queue shared with PHP) are still open, so it is not upgraded.
+- LangChain 1.5.2, LangGraph 1.2.25, and the packages that travel with them. `narrative-loom/audit-deferred.txt` is deleted. `pip-audit` has no ignore list.
+- The frontend keeps Vitest and adds a Playwright smoke of the home page (`npm run test:e2e`).
+- The tick writes `T{tick}: biến cố đã ghi.` immediately. `worldos:life-events` calls Loom `POST /life-events` afterwards. Loom returns model text, or the fixed sentence when no model is available. The tick does not wait.
+
+## Limitations
+
+- The `fixtures/php` scripts still run in CI to lock the random numbers. They are not the Laravel application.
+- The Playwright smoke only opens the home page.
+
+---
+
 # WorldOS 2.3.0
 
 Bản vận hành. Sao lưu Postgres khôi phục được, bộ nhớ vector của Loom nằm trên pgvector, và phase ý kiến 40.000 actor xong trong một giây.

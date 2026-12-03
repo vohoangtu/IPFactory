@@ -1,4 +1,5 @@
 pub mod evolve;
+pub mod life;
 pub mod grpc;
 pub mod listeners;
 pub mod orchestration;

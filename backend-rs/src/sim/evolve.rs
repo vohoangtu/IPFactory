@@ -156,7 +156,7 @@ pub async fn apply(universe_id: i64, tick: i64) -> laravel::Result<()> {
             })
             .collect();
         let field = social_means(&actors);
-        let evolved: Vec<(i64, Map<String, Value>, Value)> = actors
+        let evolved: Vec<(i64, Map<String, Value>, Value, bool)> = actors
             .iter()
             .zip(rows.iter())
             .map(|(actor, row)| {
@@ -170,19 +170,23 @@ pub async fn apply(universe_id: i64, tick: i64) -> laravel::Result<()> {
                     metrics.insert("social_class".into(), json!("outcast"));
                 }
                 let life = PhpMt::seed(branch_seed(seed, tick, actor.id)).mt_rand(1, 100);
-                if life > 90 {
-                    metrics.insert("life_event".into(), json!(format!("T{tick}: biến cố đã ghi.")));
+                let noted = life > 90;
+                if noted {
+                    metrics.insert("life_event".into(), json!(crate::sim::life::fallback(tick)));
                 }
                 note_radical(&traits, &mut metrics);
-                (actor.id, traits, Value::Object(metrics))
+                (actor.id, traits, Value::Object(metrics), noted)
             })
             .collect();
-        for (id, traits, metrics) in &evolved {
+        for (id, traits, metrics, noted) in &evolved {
             let traits = Value::Object(traits.clone()).to_string();
             let metrics = metrics.to_string();
             db::query!("UPDATE actors SET traits = {traits}::json, metrics = {metrics}::json, updated_at = CURRENT_TIMESTAMP WHERE id = {id}")
                 .update()
                 .await?;
+            if *noted {
+                let _ = crate::sim::life::enqueue(universe_id, *id, tick).await;
+            }
         }
         for index in 0..evolved.len() {
             for other in (index + 1)..evolved.len() {

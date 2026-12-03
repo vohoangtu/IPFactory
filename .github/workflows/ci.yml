@@ -66,23 +66,7 @@ jobs:
         run: |
           python3 -m pip install --user pip-audit
           export PATH="$HOME/.local/bin:$PATH"
-          args=()
-          while IFS= read -r id; do
-            case "$id" in ''|\#*) continue ;; esac
-            args+=(--ignore-vuln "$id")
-          done < narrative-loom/audit-deferred.txt
-          pip-audit -r narrative-loom/requirements.txt --vulnerability-service osv "${args[@]}"
-      - name: export the php schema
-        env:
-          DATABASE_URL: postgres://worldos:secret@localhost:5432/worldos_orchestrator_test
-          PGPASSWORD: secret
-        run: sh deployment/schema/export-php-schema.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: php-schema
-          path: deployment/schema/php-schema.sql
-          if-no-files-found: ignore
+          pip-audit -r narrative-loom/requirements.txt --vulnerability-service osv
 
   engine:
     runs-on: ubuntu-latest
@@ -116,6 +100,13 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm test
+      - name: playwright smoke
+        run: |
+          docker run --rm --ipc=host --network host \
+            -v "$GITHUB_WORKSPACE/frontend":/work -w /work \
+            -e CI=true \
+            mcr.microsoft.com/playwright:v1.57.0-jammy \
+            bash -lc 'npm ci && npx playwright test'
       - run: npm audit --omit=dev --audit-level=high
 
   images:

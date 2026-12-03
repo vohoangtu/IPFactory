@@ -23,6 +23,10 @@ pub fn configure() -> ApplicationBuilder {
                 .call(|| async { let _ = crate::sim::social::dispatch_social_posts().await; })
                 .name("worldos:social-posts")
                 .every_minute();
+            schedule
+                .call(|| async { let _ = crate::sim::life::dispatch().await; })
+                .name("worldos:life-events")
+                .every_minute();
         })
 }
 

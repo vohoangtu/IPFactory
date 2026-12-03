@@ -17,11 +17,11 @@ use App\Modules\Intelligence\Domain\Society\SocialField;
 use App\Modules\Intelligence\Domain\Society\SocialFieldCalculator;
 use App\Modules\Intelligence\Entities\ActorState;
 
-require_once dirname(__DIR__, 2) . '/backend/app/Modules/Intelligence/Domain/Rng/SimulationRng.php';
-require_once dirname(__DIR__, 2) . '/backend/app/Modules/Intelligence/Entities/ActorState.php';
-require_once dirname(__DIR__, 2) . '/backend/app/Modules/Intelligence/Domain/Society/SocialField.php';
-require_once dirname(__DIR__, 2) . '/backend/app/Modules/Intelligence/Domain/Society/SocialFieldCalculator.php';
-require_once dirname(__DIR__, 2) . '/backend/app/Modules/Institutions/Entities/InstitutionalEntity.php';
+require_once __DIR__ . '/legacy/Intelligence/Domain/Rng/SimulationRng.php';
+require_once __DIR__ . '/legacy/Intelligence/Entities/ActorState.php';
+require_once __DIR__ . '/legacy/Intelligence/Domain/Society/SocialField.php';
+require_once __DIR__ . '/legacy/Intelligence/Domain/Society/SocialFieldCalculator.php';
+require_once __DIR__ . '/legacy/Institutions/Entities/InstitutionalEntity.php';
 
 function field_for(string $trait, SocialField $field): float {
     return match ($trait) {
