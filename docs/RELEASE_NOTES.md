@@ -28,9 +28,9 @@ Bản này chuyển orchestrator từ Laravel PHP sang Laravel Rust (`backend-rs
 
 ## Known limitations / Giới hạn đã biết
 
-- Psychology, SocialGraph và Institutions vẫn là listener PHP lớn (tiến hóa actor, Neo4j, ngoại giao). Rust không chạy lại các service đó sau advance.
-- Một số màn observatory (psyche, civilization) trả cấu trúc đúng từ bảng chính, chưa đủ mọi quan hệ PHP.
-- `mutation_history_size` của wavefunction là 0 vì Rust không đọc thư mục mutation của PHP.
+- Sau advance, Rust kéo trait, tick tổ chức và ghi ma sát ngoại giao. Các nhánh PHP gọi `mt_rand` (tên tự phát, cult, rebel, life event) không được chạy lại.
+- Neo4j chỉ được đồng bộ khi có `NEO4J_URL`. Không có biến này thì cạnh nằm ở Postgres `graph_outbox`.
+- `mutation_history_size` đếm thư mục con của `WORLDOS_MUTATION_DIR` cộng số hàng `rule_mutations`.
 - Chưa gắn tag và chưa merge PR.
 
 ---
@@ -65,7 +65,8 @@ This release moves the orchestrator from Laravel PHP to Laravel Rust (`backend-r
 
 ## Known limitations
 
-- Psychology, SocialGraph, and Institutions remain large PHP listeners (actor evolution, Neo4j, diplomacy). Rust does not replay those services after advance.
+- Psychology, SocialGraph, and Institutions now apply the seeded cognitive pull, institution tick, and diplomacy friction after advance. PHP paths that call `mt_rand` (spontaneous names, cults, rebels, life-event rolls) are not replayed.
+- Neo4j sync runs only when `NEO4J_URL` is set. Otherwise relationship rows stay in Postgres `graph_outbox`.
 - Some observatory screens (psyche, civilization) return the documented shape from the main tables, not every PHP relation.
-- Wavefunction `mutation_history_size` is 0 because Rust does not read PHP's mutation directory.
+- `mutation_history_size` counts subdirectories of `WORLDOS_MUTATION_DIR` (default `storage/app/simulation/mutated_rules`) plus rows in `rule_mutations`.
 - This revision is not tagged and the pull request is not merged.

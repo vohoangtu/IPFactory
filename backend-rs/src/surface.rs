@@ -164,7 +164,8 @@ pub async fn wavefunction(id: i64) -> laravel::Result<Option<Value>> {
         return Ok(None);
     };
     let state = load_state(id).await?;
-    Ok(Some(crate::projectors::wavefunction(row.id, &state, row.entropy, row.structural_coherence, row.current_tick)))
+    let mutations = crate::sim::evolve::mutation_history_size(id).await;
+    Ok(Some(crate::projectors::wavefunction(row.id, &state, row.entropy, row.structural_coherence, row.current_tick, mutations)))
 }
 
 pub async fn mass(id: i64) -> laravel::Result<Option<Value>> {

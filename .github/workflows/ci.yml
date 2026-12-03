@@ -29,6 +29,17 @@ jobs:
           toolchain: "1.100.1"
       - name: protoc
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+      - name: php golden
+        run: |
+          docker run --rm -v "$PWD":/work -w /work php:8.3-cli php fixtures/php/golden_evolve.php > /tmp/golden.php.json
+          python3 - << 'PY'
+          import json
+          body = json.load(open("/tmp/golden.php.json"))
+          assert abs(body["actors"][0]["traits"]["Dominance"] - 0.20300048105674394) < 1e-9, body["actors"][0]
+          assert abs(body["actors"][1]["traits"]["Curiosity"] - 0.11068725548666083) < 1e-9, body["actors"][1]
+          assert abs(body["institution"]["org_capacity"] - 15.0147) < 1e-9
+          assert body["diplomacy"]["status"] == "NEUTRAL"
+          PY
       - name: cargo test
         working-directory: backend-rs
         env:

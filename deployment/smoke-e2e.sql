@@ -81,6 +81,34 @@ CREATE TABLE IF NOT EXISTS ai_settings (
     updated_at timestamp NULL
 );
 
+CREATE TABLE IF NOT EXISTS actors (
+    id bigserial PRIMARY KEY,
+    universe_id bigint NOT NULL,
+    name varchar(255) NOT NULL,
+    archetype varchar(255) NOT NULL,
+    traits json NOT NULL,
+    metrics json NULL,
+    is_alive boolean NOT NULL DEFAULT true,
+    created_at timestamp NULL,
+    updated_at timestamp NULL
+);
+
+CREATE TABLE IF NOT EXISTS institutional_entities (
+    id bigserial PRIMARY KEY,
+    universe_id bigint NOT NULL,
+    name varchar(255) NOT NULL,
+    entity_type varchar(64) NOT NULL,
+    ideology_vector json NULL,
+    org_capacity double precision NOT NULL DEFAULT 1,
+    institutional_memory double precision NOT NULL DEFAULT 1,
+    legitimacy double precision NOT NULL DEFAULT 1,
+    influence_map json NULL,
+    spawned_at_tick integer NOT NULL DEFAULT 0,
+    collapsed_at_tick integer NULL,
+    created_at timestamp NULL,
+    updated_at timestamp NULL
+);
+
 CREATE TABLE IF NOT EXISTS myth_scars (
     id bigserial PRIMARY KEY,
     universe_id bigint NOT NULL,

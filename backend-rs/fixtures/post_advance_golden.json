@@ -1,0 +1,9 @@
+{
+  "note": "mt_rand paths (life events, rebel spawn, spontaneous names) are excluded",
+  "actors": [
+    {"id": 1, "traits": {"Dominance": 0.20300048105674394, "Curiosity": 0.3837835938346137}},
+    {"id": 2, "traits": {"Dominance": 0.7616305837575709, "Curiosity": 0.11068725548666083}}
+  ],
+  "institution": {"org_capacity": 15.0147, "institutional_memory": 0.4995, "influence": 0.218},
+  "diplomacy": {"friction": 0.5333333333333333, "status": "NEUTRAL"}
+}

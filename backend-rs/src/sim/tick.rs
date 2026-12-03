@@ -87,6 +87,9 @@ pub async fn advance_universe(universe_id: i64, ticks: i64) -> laravel::Result<T
         source.status.as_deref().unwrap_or("active"),
         &metrics,
     );
+    if let Err(error) = crate::sim::evolve::apply(universe_id, snapshot.tick as i64).await {
+        tracing::warn!(universe_id, %error, "post-advance evolution skipped");
+    }
     if snapshot.tick % 10 == 0 {
         if let Err(error) = crate::sim::listeners::correct_stagnation(
             universe_id,

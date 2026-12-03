@@ -65,6 +65,18 @@ UID_="$uid" python3 -c 'import json,os; body=json.load(open("/tmp/worldos-e2e-wa
 curl -fsS "$base/api/worldos/universes" -o /tmp/worldos-e2e-list.json
 UID_="$uid" python3 -c 'import json,os; uid=int(os.environ["UID_"]); rows=json.load(open("/tmp/worldos-e2e-list.json"))["data"]; assert any(row["id"]==uid and row["name"]=="Genesis of Harbor" for row in rows), rows'
 
+docker compose -f "$compose" exec -T postgres psql -U worldos -d worldos -v ON_ERROR_STOP=1 <<SQL
+INSERT INTO actors (universe_id, name, archetype, traits, metrics, is_alive)
+VALUES
+  (${uid}, 'Ada', 'sage', '{"Dominance":0.2,"Curiosity":0.4}', '{"influence":0.5}', true),
+  (${uid}, 'Bea', 'guard', '{"Dominance":0.8,"Curiosity":0.1}', '{"influence":0.5}', true);
+INSERT INTO institutional_entities
+  (universe_id, name, entity_type, ideology_vector, org_capacity, institutional_memory, influence_map, spawned_at_tick)
+VALUES
+  (${uid}, 'Harbor Guild', 'CIVILIZATION', '{"myth":0.8}', 15, 0.5, '{"1":0.2}', 0);
+UPDATE universes SET state_vector = '{"zones":[{"id":1,"culture":{"myth":0.9}}]}' WHERE id = ${uid};
+SQL
+
 ok=0
 n=0
 while [ "$n" -lt 20 ]; do
@@ -84,6 +96,11 @@ if [ "$ok" != "1" ]; then
   cat /tmp/worldos-e2e-advance.json
   exit 1
 fi
+
+docker compose -f "$compose" exec -T postgres psql -U worldos -d worldos -tA -c \
+  "SELECT traits::text || '|' || org_capacity::text FROM actors a JOIN institutional_entities i ON i.universe_id = a.universe_id WHERE a.name = 'Ada' AND a.universe_id = ${uid}" \
+  > /tmp/worldos-e2e-evolved.txt
+python3 -c 'import json, pathlib; text=pathlib.Path("/tmp/worldos-e2e-evolved.txt").read_text().strip(); traits, capacity = text.split("|", 1); body=json.loads(traits); assert abs(body["Dominance"]-0.2)>1e-6, body; assert abs(float(capacity)-15.0)>1e-6, capacity'
 
 export UID_="$uid"
 python3 - <<'PY'

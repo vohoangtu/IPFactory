@@ -4,7 +4,7 @@
 
 use serde_json::{json, Map, Value};
 
-pub fn wavefunction(universe_id: i64, state: &Value, entropy: f64, stability: f64, tick: i64) -> Value {
+pub fn wavefunction(universe_id: i64, state: &Value, entropy: f64, stability: f64, tick: i64, mutation_history_size: i64) -> Value {
     let fields = object(state.get("fields"));
     let pressures = object(state.get("pressures"));
     let density = num(state.pointer("/meta/information_density"), 0.0);
@@ -30,7 +30,7 @@ pub fn wavefunction(universe_id: i64, state: &Value, entropy: f64, stability: f6
         "autopoiesis": {
             "enabled": true,
             "entropy_threshold": 0.70,
-            "mutation_history_size": 0,
+            "mutation_history_size": mutation_history_size,
             "last_mutation_vector": state.pointer("/meta/last_autopoiesis_vector").cloned().unwrap_or(Value::Null),
         },
     })
@@ -170,7 +170,7 @@ mod tests {
     #[test]
     fn wavefunction_matches_the_php_collapse_formula() {
         let state = json!({"meta": {"information_density": 0.2}, "fields": {"knowledge": 0.4}, "active_attractor": "order"});
-        let body = wavefunction(7, &state, 0.5, 0.5, 12);
+        let body = wavefunction(7, &state, 0.5, 0.5, 12, 2);
         assert_eq!(body["wavefunction"]["collapse_probability"], 0.3);
         assert_eq!(body["wavefunction"]["active_attractor"], "order");
         assert_eq!(body["autopoiesis"]["entropy_threshold"], 0.7);
