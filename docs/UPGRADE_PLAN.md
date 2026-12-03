@@ -433,7 +433,11 @@ Thứ tự đề xuất cho các lát sau:
 | 7 | Psychology, Institutions, Knowledge, Achievement, SocialGraph | Không có HTTP riêng hoặc chỉ được Simulation gọi. Chuyển khi pipeline tick cần chúng. |
 | 8 | Scheduler và queue | Chỉ sau khi payload job không còn cần PHP. Issue #424 vẫn mở: hàng đợi hai framework không dùng chung. |
 
-**Centrifugo `client.insecure` đã tắt.** `deployment/centrifugo/config.json` bật subscribe proxy tới `backend_rs` cho namespace `public`, `universes`, `narrative`, `worlds`, `loom` và kênh không namespace (`global_universe`). Kết nối vẫn lấy JWT từ PHP `POST /api/worldos/centrifugo/token`. Chưa có lần chạy Centrifugo thật trong CI. `GET /api/worldos/universes/{id}/snapshots` cũng đã sang Rust. Scheduler và worker dùng `redis_stream` cùng backend.
+**Centrifugo `client.insecure` đã tắt.** Subscribe proxy trỏ `backend_rs`. Sau tick thành công, Rust publish envelope `universe.pulsed` lên `universes:{id}` nếu có `CENTRIFUGO_URL`. Rule VM chỉ chạy khi `WORLDOS_RULES_DSL` khác rỗng, qua gRPC `EvaluateRules`, và lỗi của nó không xóa snapshot.
+
+`backend_rs_scheduler` chạy `schedule:work` mỗi phút cho world `is_autonomic`. PHP không còn lịch `worldos:pulse` để khỏi tick hai lần. Regulator, scheduler đa vũ trụ và EvolutionarySpark vẫn ở PHP. Bảng `jobs` serialize của PHP không được worker Rust đọc; container `worker` phải chạy đến khi bảng trống. Xem `backend-rs/QUEUE.md`.
+
+Smoke CI dùng `deployment/docker-compose.smoke.yml` (Postgres + orchestrator, không có social engine) và `deployment/smoke.sh`. `GET /api/worldos/universes/{id}/snapshots` đã sang Rust.
 
 ---
 

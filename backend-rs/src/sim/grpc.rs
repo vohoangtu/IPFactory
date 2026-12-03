@@ -6,7 +6,7 @@ pub mod proto {
 }
 
 use proto::simulation_engine_client::SimulationEngineClient;
-use proto::{AdvanceRequest, AdvanceResponse};
+use proto::{AdvanceRequest, AdvanceResponse, EvaluateRulesRequest, EvaluateRulesResponse};
 use tonic::transport::Channel;
 
 pub fn engine_grpc_url() -> String {
@@ -25,5 +25,20 @@ pub async fn advance(request: AdvanceRequest) -> Result<AdvanceResponse, String>
         .advance(request)
         .await
         .map_err(|err| format!("Advance rpc: {err}"))?;
+    Ok(response.into_inner())
+}
+
+pub async fn evaluate_rules(request: EvaluateRulesRequest) -> Result<EvaluateRulesResponse, String> {
+    let url = engine_grpc_url();
+    let channel = Channel::from_shared(url.clone())
+        .map_err(|err| err.to_string())?
+        .connect()
+        .await
+        .map_err(|err| format!("engine gRPC {url}: {err}"))?;
+    let mut client = SimulationEngineClient::new(channel);
+    let response = client
+        .evaluate_rules(request)
+        .await
+        .map_err(|err| format!("EvaluateRules rpc: {err}"))?;
     Ok(response.into_inner())
 }

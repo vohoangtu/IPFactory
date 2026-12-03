@@ -6,9 +6,16 @@ use crate::routes;
 /// Ứng dụng API. Không đăng ký migration Laravel Rust và không đụng bảng
 /// `migrations` của PHP. Xem `SCHEMA.md`.
 pub fn configure() -> ApplicationBuilder {
-    Application::configure().with_routing(|routing, _| {
-        routing.api(routes::api::routes).health("/up");
-    })
+    Application::configure()
+        .with_routing(|routing, _| {
+            routing.api(routes::api::routes).health("/up");
+        })
+        .with_schedule(|schedule, _| {
+            schedule
+                .call(|| async { crate::sim::pulse::scheduled_pulse().await })
+                .name("worldos:pulse")
+                .every_minute();
+        })
 }
 
 pub fn create() -> Application {

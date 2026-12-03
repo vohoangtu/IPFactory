@@ -275,6 +275,9 @@ services:
       DB_CONNECTION: postgres
       DATABASE_URL: postgres://${DB_USERNAME:-worldos}:${DB_PASSWORD:-secret}@postgres:5432/${DB_DATABASE:-worldos}
       ENGINE_GRPC_URL: http://engine:50051
+      CENTRIFUGO_URL: http://centrifugo:8000
+      CENTRIFUGO_API_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
+      WORLDOS_RULES_DSL: ${WORLDOS_RULES_DSL:-}
       CACHE_STORE: memory
       SESSION_DRIVER: memory
       QUEUE_CONNECTION: sync
@@ -283,6 +286,37 @@ services:
       postgres:
         condition: service_healthy
       engine:
+        condition: service_started
+    networks:
+      - internal
+
+  # Một nhịp/phút cho world is_autonomic. Không xử lý bảng jobs của PHP.
+  backend_rs_scheduler:
+    build:
+      context: ..
+      dockerfile: deployment/backend-rs.prod.Dockerfile
+    restart: always
+    command: ["/app/worldos-orchestrator", "schedule:work"]
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: ${ORCHESTRATOR_APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+      DB_CONNECTION: postgres
+      DATABASE_URL: postgres://${DB_USERNAME:-worldos}:${DB_PASSWORD:-secret}@postgres:5432/${DB_DATABASE:-worldos}
+      ENGINE_GRPC_URL: http://engine:50051
+      CENTRIFUGO_URL: http://centrifugo:8000
+      CENTRIFUGO_API_KEY: ${CENTRIFUGO_KEY:-changeme_centrifugo_api}
+      WORLDOS_RULES_DSL: ${WORLDOS_RULES_DSL:-}
+      CACHE_STORE: memory
+      SESSION_DRIVER: memory
+      QUEUE_CONNECTION: sync
+      LOG_CHANNEL: stderr
+    depends_on:
+      postgres:
+        condition: service_healthy
+      engine:
+        condition: service_started
+      centrifugo:
         condition: service_started
     networks:
       - internal

@@ -69,6 +69,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: orchestrator image
-        run: docker build -f deployment/backend-rs.prod.Dockerfile .
+        run: docker build -f deployment/backend-rs.prod.Dockerfile -t worldos-orchestrator:ci .
+      - name: smoke
+        run: |
+          docker compose -f deployment/docker-compose.smoke.yml up -d
+          sh deployment/smoke.sh
+          docker compose -f deployment/docker-compose.smoke.yml down -v
       - name: engine image
         run: docker build -f deployment/engine.prod.Dockerfile .

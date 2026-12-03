@@ -1,0 +1,34 @@
+# Lát đã chuyển: Postgres + orchestrator. Không gồm social engine, Neo4j, Loom, PHP.
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: worldos
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: worldos
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U worldos -d worldos"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend_rs:
+    image: worldos-orchestrator:ci
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: "8088"
+      DB_CONNECTION: postgres
+      DATABASE_URL: postgres://worldos:secret@postgres:5432/worldos
+      ENGINE_GRPC_URL: http://127.0.0.1:9
+      CACHE_STORE: memory
+      SESSION_DRIVER: memory
+      QUEUE_CONNECTION: sync
+      LOG_CHANNEL: stderr
+    ports:
+      - "8088:8088"
+    depends_on:
+      postgres:
+        condition: service_healthy
