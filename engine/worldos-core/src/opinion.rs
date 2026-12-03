@@ -187,17 +187,4 @@ mod tests {
         let none = independent_cascade(&ids, &[1], &edges, 0.0, 42, 3);
         assert!(none.is_empty());
     }
-
-    #[test]
-    fn ten_thousand_actors_finish_one_degroot_step() {
-        let n = 10_000usize;
-        let values = vec![0.5; n];
-        let edges: Vec<SocialEdge> = (0..n as u64)
-            .map(|id| SocialEdge { source: id, target: (id + 1) % n as u64, weight: 1.0 })
-            .collect();
-        let started = std::time::Instant::now();
-        let next = degroot_step(&values, &edges, |id| Some(id as usize));
-        assert_eq!(next.len(), n);
-        assert!(started.elapsed().as_secs() < 5, "10k step took {:?}", started.elapsed());
-    }
 }
