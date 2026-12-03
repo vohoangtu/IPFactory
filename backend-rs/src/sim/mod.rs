@@ -1,4 +1,5 @@
 pub mod grpc;
+pub mod orchestration;
 pub mod post_tick;
 pub mod pulse;
 pub mod read;

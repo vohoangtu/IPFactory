@@ -198,6 +198,26 @@ pub async fn sync_settings(headers: HeaderMap) -> laravel::Result<Json<Value>> {
     Ok(Json(json!({ "message": "Đã đồng bộ cache AI thành công." })))
 }
 
+pub async fn archetype(Json(body): Json<Value>) -> Json<Value> {
+    let entropy = body.get("entropy").and_then(Value::as_f64).unwrap_or(0.5);
+    let stability = body.get("stability").and_then(Value::as_f64).unwrap_or(0.5);
+    let tech = body.get("tech_level").and_then(Value::as_i64).unwrap_or(1);
+    let seed = body.get("seed").and_then(Value::as_i64).unwrap_or(1);
+    let tick = body.get("tick").and_then(Value::as_i64).unwrap_or(0);
+    let mut rng = crate::sim::orchestration::SparkRng::new(seed, tick, 0);
+    let name = crate::sim::orchestration::resolve_archetype(tech, entropy, stability, rng.next_float());
+    Json(json!({"archetype": name}))
+}
+
+pub async fn chat(headers: HeaderMap, Json(body): Json<Value>) -> laravel::Result<Response> {
+    require_token(&headers).await?;
+    let messages = body.get("messages").cloned().unwrap_or_else(|| json!([]));
+    match intelligence::chat(&messages).await? {
+        Ok(body) => Ok(Json(body).into_response()),
+        Err(message) => Ok(Json(json!({"message": message})).into_response().with_status(StatusCode::SERVICE_UNAVAILABLE)),
+    }
+}
+
 pub async fn diagnostics(headers: HeaderMap, Json(body): Json<Value>) -> laravel::Result<Response> {
     require_token(&headers).await?;
     let driver = body.get("driver").and_then(Value::as_str).unwrap_or("zai");

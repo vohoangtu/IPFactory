@@ -108,6 +108,43 @@ pub async fn loom_key(body: &Value) -> laravel::Result<Result<Value, u16>> {
     })))
 }
 
+pub async fn chat(messages: &Value) -> laravel::Result<Result<Value, &'static str>> {
+    let Some(key) = pick_key("", "", "").await? else {
+        return Ok(Err("AI Key Pool exhausted"));
+    };
+    let api_key = decrypt_or_raw(&key.key_encrypted);
+    let url = key
+        .metadata
+        .as_ref()
+        .and_then(|meta| meta.get("url"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| DEFAULT_URLS.iter().find(|(name, _)| *name == key.provider).map(|(_, url)| (*url).to_string()))
+        .unwrap_or_default();
+    let model = key
+        .metadata
+        .as_ref()
+        .and_then(|meta| meta.get("model"))
+        .and_then(Value::as_str)
+        .unwrap_or_else(|| DEFAULT_MODELS.iter().find(|(name, _)| *name == key.provider).map(|(_, model)| *model).unwrap_or(""));
+    let request = json!({"model": model, "messages": messages, "temperature": 0.7});
+    let sent = laravel::http::client::post(&url)
+        .header("authorization", format!("Bearer {api_key}"))
+        .json(&request)
+        .timeout(20.seconds())
+        .send()
+        .await;
+    let Ok(response) = sent else {
+        return Ok(Err("provider unreachable"));
+    };
+    if !response.successful() {
+        return Ok(Err("provider status"));
+    }
+    let body: Value = response.json().unwrap_or(Value::Null);
+    let text = body.pointer("/choices/0/message/content").and_then(Value::as_str).unwrap_or("").to_string();
+    Ok(Ok(json!({"provider": key.provider, "model": model, "response": text})))
+}
+
 pub async fn diagnose(driver: &str, prompt: &str) -> laravel::Result<Result<Value, Value>> {
     let started = std::time::Instant::now();
     let provider = if driver == "pool" { "" } else { driver };

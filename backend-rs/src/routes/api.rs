@@ -31,6 +31,8 @@ pub fn routes(route: &mut Router) {
     route.post("/ai-settings/import-loom-agents", handlers::intelligence::import_loom);
     route.post("/ai-settings/sync", handlers::intelligence::sync_settings);
     route.post("/ai-settings/diagnostics", handlers::intelligence::diagnostics);
+    route.post("/ai/chat", handlers::intelligence::chat);
+    route.post("/ai/archetype", handlers::intelligence::archetype);
     route.get("/ai-settings/loom-key", handlers::intelligence::loom_key_get);
     route.post("/ai-settings/loom-key", handlers::intelligence::loom_key);
     route.get("/loom-status", handlers::status::loom_status);
