@@ -3,13 +3,15 @@
 set -eu
 url="${DATABASE_URL:?}"
 export PGPASSWORD="${PGPASSWORD:-secret}"
-psql "$url" -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS worldos_backup_roundtrip;"
-psql "$url" -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE worldos_backup_roundtrip;"
+# `-d postgres` cạnh một URI làm psql bỏ host và nối socket local.
+admin=$(printf '%s' "$url" | sed 's|/[^/]*$|/postgres|')
+psql "$admin" -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS worldos_backup_roundtrip;"
+psql "$admin" -v ON_ERROR_STOP=1 -c "CREATE DATABASE worldos_backup_roundtrip;"
 roundtrip=$(printf '%s' "$url" | sed 's|/[^/]*$|/worldos_backup_roundtrip|')
 psql "$roundtrip" -v ON_ERROR_STOP=1 -c "CREATE TABLE keep (id int); INSERT INTO keep VALUES (7);"
 pg_dump --format=custom --file=/tmp/worldos-roundtrip.dump "$roundtrip"
-psql "$url" -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE worldos_backup_roundtrip;"
-psql "$url" -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE worldos_backup_roundtrip;"
+psql "$admin" -v ON_ERROR_STOP=1 -c "DROP DATABASE worldos_backup_roundtrip;"
+psql "$admin" -v ON_ERROR_STOP=1 -c "CREATE DATABASE worldos_backup_roundtrip;"
 pg_restore --no-owner --dbname="$roundtrip" /tmp/worldos-roundtrip.dump
 test "$(psql "$roundtrip" -tAc 'SELECT id FROM keep')" = "7"
 psql "$url" -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector;"
