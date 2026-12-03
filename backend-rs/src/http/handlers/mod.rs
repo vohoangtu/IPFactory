@@ -1,6 +1,8 @@
+pub mod achievements;
 pub mod advance;
 pub mod auth;
 pub mod intelligence;
+pub mod narrative;
 pub mod status;
 pub mod centrifugo;
 pub mod chronicles;

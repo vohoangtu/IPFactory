@@ -34,6 +34,12 @@ pub fn routes(route: &mut Router) {
     route.get("/ai-settings/loom-key", handlers::intelligence::loom_key_get);
     route.post("/ai-settings/loom-key", handlers::intelligence::loom_key);
     route.get("/loom-status", handlers::status::loom_status);
+    route.post("/narrative-loom/webhook", handlers::narrative::webhook);
+    route.post("/worldos/narrative-loom/webhook", handlers::narrative::webhook);
+    route.get("/loom/{*path}", handlers::narrative::loom_get);
+    route.post("/loom/{*path}", handlers::narrative::loom_post);
+    route.get("/worldos/universes/{id}/achievements", handlers::achievements::index);
+    route.post("/worldos/universes/{id}/achievements/{achievement}/claim", handlers::achievements::claim);
     route.get("/ai-settings", handlers::intelligence::settings);
     route.get("/ai-settings/drivers", handlers::intelligence::drivers);
     route.get("/ai-settings/loom-agents", handlers::intelligence::loom_agents);

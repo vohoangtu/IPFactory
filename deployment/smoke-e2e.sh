@@ -34,6 +34,11 @@ code=$(curl -sS -o /tmp/worldos-e2e-create.json -w '%{http_code}' \
 test "$code" = "201"
 uid=$(python3 -c 'import json; print(json.load(open("/tmp/worldos-e2e-create.json"))["data"]["id"])')
 
+code=$(curl -sS -o /tmp/worldos-e2e-hook.json -w '%{http_code}' -X POST \
+  -H 'content-type: application/json' -d '{"type":"other"}' \
+  "$base/api/narrative-loom/webhook")
+test "$code" = "503"
+
 code=$(curl -sS -o /tmp/worldos-e2e-ws.json -w '%{http_code}' -X POST "$base/api/worldos/centrifugo/token")
 test "$code" = "200"
 python3 -c 'import json; token=json.load(open("/tmp/worldos-e2e-ws.json"))["token"]; assert token.count(".")==2, token'
