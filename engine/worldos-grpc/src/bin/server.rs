@@ -9,6 +9,7 @@ use worldos_grpc::transport_http;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    worldos_grpc::observe::init("worldos-engine");
     let grpc_addr_str = std::env::var("GRPC_ADDR").unwrap_or_else(|_| "0.0.0.0:50051".to_string());
     let http_addr_str = std::env::var("HTTP_ADDR").unwrap_or_else(|_| "0.0.0.0:50052".to_string());
     let grpc_addr: SocketAddr = grpc_addr_str.parse()?;

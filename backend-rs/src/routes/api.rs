@@ -5,6 +5,7 @@ use crate::http::handlers;
 /// Laravel gắn prefix `/api` cho file này.
 /// Nginx chỉ đưa đúng các path này sang process Rust; phần còn lại ở PHP.
 pub fn routes(route: &mut Router) {
+    route.get("/metrics", handlers::metrics::show);
     route.post("/auth/login", handlers::auth::login);
     route.post("/auth/register", handlers::auth::register);
     route.post("/auth/logout", handlers::auth::logout);

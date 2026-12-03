@@ -43,7 +43,9 @@ engine/target/
 
 # ─── Python / Narrative Loom (narrative-loom/) ────────────────────────────────
 narrative-loom/__pycache__/
+narrative-loom/**/__pycache__/
 narrative-loom/*.pyc
+narrative-loom/**/*.pyc
 narrative-loom/*.pyo
 narrative-loom/.venv/
 narrative-loom/venv/
