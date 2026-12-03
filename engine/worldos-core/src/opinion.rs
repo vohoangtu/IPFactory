@@ -125,6 +125,57 @@ pub fn polarization(values: &[f64]) -> f64 {
     values.iter().map(|value| (value - mean).powi(2)).sum::<f64>() / values.len() as f64
 }
 
+pub struct StepOutcome {
+    pub values: Vec<f64>,
+    pub steps: u32,
+    pub activated: Vec<u64>,
+}
+
+/// Lặp DeGroot hoặc HK tới `max_steps`, dừng sớm khi độ lệch lớn nhất nhỏ hơn `threshold`.
+/// `threshold <= 0` nghĩa là không dừng sớm. Independent Cascade chỉ chạy một lần.
+pub fn run_model(
+    model: OpinionModel,
+    values: &[f64],
+    ids: &[u64],
+    edges: &[SocialEdge],
+    epsilon: f64,
+    probability: f64,
+    seed: u64,
+    tick: u64,
+    seeds: &[u64],
+    max_steps: u32,
+    threshold: f64,
+) -> StepOutcome {
+    let cap = max_steps.clamp(1, 64);
+    if model == OpinionModel::IndependentCascade {
+        let activated = independent_cascade(ids, seeds, edges, probability, seed, tick);
+        let mut next = values.to_vec();
+        let index = |id: u64| ids.iter().position(|item| *item == id);
+        for id in seeds.iter().chain(activated.iter()) {
+            if let Some(pos) = index(*id) {
+                next[pos] = 1.0;
+            }
+        }
+        return StepOutcome { values: next, steps: 1, activated };
+    }
+    let mut current = values.to_vec();
+    let mut used = 0u32;
+    for _ in 0..cap {
+        let next = match model {
+            OpinionModel::DeGroot => degroot_step(&current, edges, |id| ids.iter().position(|item| *item == id)),
+            OpinionModel::HegselmannKrause => hegselmann_krause_step(&current, epsilon),
+            OpinionModel::IndependentCascade => unreachable!(),
+        };
+        used += 1;
+        let delta = current.iter().zip(&next).map(|(left, right)| (left - right).abs()).fold(0.0, f64::max);
+        current = next;
+        if threshold > 0.0 && delta < threshold {
+            break;
+        }
+    }
+    StepOutcome { values: current, steps: used, activated: Vec::new() }
+}
+
 pub fn unit(seed: u64, tick: u64, source: u64, target: u64) -> f64 {
     let mixed = splitmix64(
         seed ^ tick.wrapping_mul(0x9E37_79B9_7F4A_7C15)
@@ -186,5 +237,29 @@ mod tests {
         assert_eq!(certain, vec![2, 3, 4]);
         let none = independent_cascade(&ids, &[1], &edges, 0.0, 42, 3);
         assert!(none.is_empty());
+    }
+
+    #[test]
+    fn degroot_stops_early_once_the_step_is_under_the_threshold() {
+        let ids = vec![1, 2];
+        let edges = vec![SocialEdge { source: 1, target: 2, weight: 1.0 }];
+        let outcome = run_model(
+            OpinionModel::DeGroot,
+            &[0.0, 1.0],
+            &ids,
+            &edges,
+            0.2,
+            0.5,
+            7,
+            1,
+            &[],
+            32,
+            1e-6,
+        );
+        assert!(outcome.steps < 32, "{}", outcome.steps);
+        assert!((outcome.values[0] - outcome.values[1]).abs() < 1e-4, "{:?}", outcome.values);
+        let one = run_model(OpinionModel::DeGroot, &[0.0, 1.0], &ids, &edges, 0.2, 0.5, 7, 1, &[], 1, 0.0);
+        assert_eq!(one.steps, 1);
+        assert!((one.values[0] - 0.5).abs() < 1e-9 && (one.values[1] - 0.5).abs() < 1e-9);
     }
 }

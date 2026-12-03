@@ -23,6 +23,8 @@ pub fn routes(route: &mut Router) {
     route.post("/worldos/simulation/advance", handlers::advance::advance);
     route.post("/v1/social/cascade", handlers::social::cascade);
     route.get("/v1/social/universes/{id}/opinions", handlers::social::opinions);
+    route.get("/v1/social/universes/{id}/samples", handlers::social::samples);
+    route.get("/v1/social/universes/{id}/posts", handlers::social::posts);
     route.post("/v1/social/posts", handlers::social::enqueue);
     route.post("/worldos/centrifugo/subscribe", handlers::centrifugo::subscribe);
     route.post("/worldos/centrifugo/token", handlers::centrifugo::token);

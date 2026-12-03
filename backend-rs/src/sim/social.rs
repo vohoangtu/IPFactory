@@ -13,6 +13,8 @@ pub struct SocialConfig {
     pub topic: String,
     pub epsilon: f64,
     pub probability: f64,
+    pub max_steps: u32,
+    pub convergence: f64,
 }
 
 pub fn configured_model(axioms: &Value) -> Option<SocialConfig> {
@@ -26,6 +28,8 @@ pub fn configured_model(axioms: &Value) -> Option<SocialConfig> {
         topic: social.get("topic").and_then(Value::as_str).unwrap_or("stance").to_string(),
         epsilon: social.get("epsilon").and_then(Value::as_f64).unwrap_or(0.2),
         probability: social.get("probability").and_then(Value::as_f64).unwrap_or(0.5),
+        max_steps: social.get("max_steps").and_then(Value::as_u64).unwrap_or(1).clamp(1, 64) as u32,
+        convergence: social.get("convergence").and_then(Value::as_f64).unwrap_or(0.0),
     })
 }
 
@@ -107,6 +111,8 @@ pub async fn run(universe_id: i64, tick: i64, seed: u64, config: &SocialConfig, 
         epsilon: config.epsilon,
         probability: config.probability,
         graph_json: graph,
+        max_steps: config.max_steps.max(1),
+        convergence: config.convergence,
     };
     let response = crate::sim::grpc::run_social_phase(request).await.map_err(|err| {
         tracing::warn!(%err, "social phase rpc failed");
@@ -131,6 +137,13 @@ pub async fn run(universe_id: i64, tick: i64, seed: u64, config: &SocialConfig, 
             .await;
         }
     }
+    let polarization = body.get("polarization").and_then(Value::as_f64).unwrap_or(0.0);
+    let _ = db::query!(
+        "INSERT INTO social_samples (universe_id, tick, topic, polarization, created_at)
+         VALUES ({universe_id}, {tick}, {topic}, {polarization}, CURRENT_TIMESTAMP)"
+    )
+    .insert()
+    .await;
     let activated = body.get("activated").and_then(Value::as_array).cloned().unwrap_or_default();
     if !activated.is_empty() {
         let source = seed_json.first().copied().unwrap_or(0);
@@ -228,7 +241,27 @@ async fn ensure_tables() -> laravel::Result<()> {
             actor_id bigint NOT NULL,
             topic varchar(64) NOT NULL,
             brief text NULL,
+            content text NULL,
+            task_id varchar(128) NULL,
             status varchar(32) NOT NULL,
+            attempts integer NOT NULL DEFAULT 0,
+            next_attempt_at timestamp NULL,
+            created_at timestamp NULL
+        )"
+    )
+    .insert()
+    .await?;
+    let _ = db::query!("ALTER TABLE social_posts ADD COLUMN IF NOT EXISTS content text").insert().await;
+    let _ = db::query!("ALTER TABLE social_posts ADD COLUMN IF NOT EXISTS task_id varchar(128)").insert().await;
+    let _ = db::query!("ALTER TABLE social_posts ADD COLUMN IF NOT EXISTS attempts integer NOT NULL DEFAULT 0").insert().await;
+    let _ = db::query!("ALTER TABLE social_posts ADD COLUMN IF NOT EXISTS next_attempt_at timestamp").insert().await;
+    db::query!(
+        "CREATE TABLE IF NOT EXISTS social_samples (
+            id bigserial PRIMARY KEY,
+            universe_id bigint NOT NULL,
+            tick bigint NOT NULL,
+            topic varchar(64) NOT NULL,
+            polarization double precision NOT NULL,
             created_at timestamp NULL
         )"
     )
@@ -237,20 +270,192 @@ async fn ensure_tables() -> laravel::Result<()> {
     Ok(())
 }
 
+pub async fn list_posts(universe_id: i64) -> laravel::Result<Value> {
+    ensure_tables().await?;
+    #[derive(FromRow)]
+    struct Row {
+        id: i64,
+        actor_id: i64,
+        topic: String,
+        brief: Option<String>,
+        content: Option<String>,
+        status: String,
+    }
+    let rows = db::query!(
+        "SELECT id, actor_id, topic, brief, content, status FROM social_posts WHERE universe_id = {universe_id} ORDER BY id DESC LIMIT 50"
+    )
+    .select_as::<Row>()
+    .await
+    .unwrap_or_default();
+    Ok(json!({
+        "data": rows.iter().map(|row| json!({
+            "id": row.id,
+            "actor_id": row.actor_id,
+            "topic": row.topic,
+            "brief": row.brief,
+            "content": row.content,
+            "status": row.status,
+        })).collect::<Vec<_>>(),
+    }))
+}
+
+pub async fn list_samples(universe_id: i64) -> laravel::Result<Value> {
+    ensure_tables().await?;
+    #[derive(FromRow)]
+    struct Row {
+        tick: i64,
+        topic: String,
+        polarization: f64,
+    }
+    let rows = db::query!(
+        "SELECT tick, topic, polarization FROM social_samples WHERE universe_id = {universe_id} ORDER BY tick, id"
+    )
+    .select_as::<Row>()
+    .await
+    .unwrap_or_default();
+    Ok(json!({
+        "data": rows.iter().map(|row| json!({"tick": row.tick, "topic": row.topic, "polarization": row.polarization})).collect::<Vec<_>>(),
+    }))
+}
+
+/// Gửi hàng `queued` sang Loom. Cùng `task_id` cho một bài nên webhook ghi một lần.
+pub async fn dispatch_social_posts() -> laravel::Result<u32> {
+    ensure_tables().await?;
+    let loom = std::env::var("LOOM_URL").unwrap_or_default();
+    if loom.trim().is_empty() {
+        return Ok(0);
+    }
+    #[derive(FromRow)]
+    struct Row {
+        id: i64,
+        universe_id: i64,
+        topic: String,
+        brief: Option<String>,
+        attempts: i32,
+    }
+    let rows = db::query!(
+        "SELECT id, universe_id, topic, brief, attempts FROM social_posts
+         WHERE status = 'queued' AND (next_attempt_at IS NULL OR next_attempt_at <= CURRENT_TIMESTAMP)
+         ORDER BY id LIMIT 10"
+    )
+    .select_as::<Row>()
+    .await
+    .unwrap_or_default();
+    let mut sent = 0u32;
+    for row in rows {
+        let id = row.id;
+        let _ = db::query!("UPDATE social_posts SET status = 'sending', attempts = attempts + 1 WHERE id = {id} AND status = 'queued'")
+            .update()
+            .await;
+        let task_id = format!("social-post-{id}");
+        #[derive(FromRow)]
+        struct World { world_id: i64 }
+        let universe_id = row.universe_id;
+        let world_id = db::query!("SELECT world_id FROM universes WHERE id = {universe_id}")
+            .select_one_as::<World>()
+            .await
+            .ok()
+            .flatten()
+            .map(|item| item.world_id)
+            .unwrap_or(0);
+        let payload = json!({
+            "task_id": task_id,
+            "social_post_id": id,
+            "world_id": world_id,
+            "universe_id": row.universe_id,
+            "topic": row.topic,
+            "brief": row.brief,
+        })
+        .to_string();
+        let url = format!("{}/social/posts", loom.trim_end_matches('/'));
+        let response = laravel::http::client::post(url)
+            .header("content-type", "application/json")
+            .body(payload, "application/json")
+            .send()
+            .await;
+        match response {
+            Ok(response) if response.successful() => {
+                let _ = db::query!(
+                    "UPDATE social_posts SET status = 'dispatched', task_id = {task_id} WHERE id = {id} AND status = 'sending'"
+                )
+                .update()
+                .await;
+                sent += 1;
+            }
+            _ => {
+                let wait = (1i64 << row.attempts.min(6)).min(60);
+                let _ = db::query!(
+                    "UPDATE social_posts SET status = 'queued', next_attempt_at = CURRENT_TIMESTAMP + make_interval(secs => {wait}) WHERE id = {id}"
+                )
+                .update()
+                .await;
+            }
+        }
+    }
+    Ok(sent)
+}
+
+pub async fn write_post_from_loom(post_id: i64, content: &str) -> laravel::Result<Option<i64>> {
+    ensure_tables().await?;
+    #[derive(FromRow)]
+    struct Row {
+        universe_id: i64,
+        status: String,
+        content: Option<String>,
+        topic: String,
+    }
+    let Some(row) = db::query!("SELECT universe_id, status, content, topic FROM social_posts WHERE id = {post_id}")
+        .select_one_as::<Row>()
+        .await?
+    else {
+        return Ok(None);
+    };
+    if row.status == "written" && row.content.as_deref() == Some(content) {
+        return Ok(Some(row.universe_id));
+    }
+    let topic = row.topic.clone();
+    db::query!("UPDATE social_posts SET content = {content}, status = 'written' WHERE id = {post_id}")
+        .update()
+        .await?;
+    let _ = publish_post(row.universe_id, post_id, &topic, content).await;
+    Ok(Some(row.universe_id))
+}
+
+async fn publish_post(universe_id: i64, post_id: i64, topic: &str, content: &str) -> Result<(), String> {
+    let data = json!({
+        "id": format!("social-post-{post_id}"),
+        "type": "social.post_written",
+        "tick": 0,
+        "universe_id": universe_id,
+        "world_id": null,
+        "severity": "notable",
+        "occurred_at": "1970-01-01T00:00:00Z",
+        "payload": {"post_id": post_id, "topic": topic, "content": content},
+    });
+    publish_social(universe_id, &data).await
+}
+
 async fn publish_cascade(universe_id: i64, tick: i64, topic: &str, activated: &[Value]) -> Result<(), String> {
+    let data = json!({
+        "id": format!("social-cascade-{universe_id}-{tick}"),
+        "type": "social.cascaded",
+        "tick": tick,
+        "universe_id": universe_id,
+        "world_id": null,
+        "severity": "info",
+        "occurred_at": "1970-01-01T00:00:00Z",
+        "payload": {"topic": topic, "activated": activated},
+    });
+    publish_social(universe_id, &data).await
+}
+
+async fn publish_social(universe_id: i64, data: &Value) -> Result<(), String> {
     let Ok(base) = std::env::var("CENTRIFUGO_URL") else { return Ok(()) };
     if base.trim().is_empty() {
         return Ok(());
     }
     let key = std::env::var("CENTRIFUGO_API_KEY").unwrap_or_default();
-    let data = json!({
-        "type": "social.cascaded",
-        "universe_id": universe_id,
-        "tick": tick,
-        "topic": topic,
-        "activated": activated,
-    });
-    let body = publish_frame(&format!("universes:{universe_id}"), &data);
+    let body = publish_frame(&format!("universes:{universe_id}"), data);
     laravel::http::client::post(format!("{}/api", base.trim_end_matches('/')))
         .header("X-API-Key", &key)
         .header("X-Centrifugo-Error-Mode", "any")

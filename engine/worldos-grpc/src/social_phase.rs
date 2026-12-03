@@ -1,6 +1,6 @@
 //! Adapter JSON cho phase ý kiến. Toán nằm ở `worldos-core::opinion`.
 
-use worldos_core::opinion::{degroot_step, hegselmann_krause_step, independent_cascade, parse_model, polarization, OpinionModel, SocialEdge};
+use worldos_core::opinion::{parse_model, polarization, run_model, SocialEdge};
 
 use crate::RunSocialPhaseRequest;
 
@@ -34,33 +34,27 @@ pub fn run(request: &RunSocialPhaseRequest) -> Result<String, String> {
         .and_then(|value| value.as_array())
         .map(|items| items.iter().filter_map(|item| item.as_u64()).collect::<Vec<_>>())
         .unwrap_or_default();
-    let index = |id: u64| ids.iter().position(|item| *item == id);
-    let (next, activated) = match model {
-        OpinionModel::DeGroot => (degroot_step(&values, &edges, index), Vec::new()),
-        OpinionModel::HegselmannKrause => (hegselmann_krause_step(&values, request.epsilon), Vec::new()),
-        OpinionModel::IndependentCascade => {
-            let activated = independent_cascade(&ids, &seeds, &edges, request.probability, request.seed, request.tick);
-            let mut updated = values.clone();
-            for id in &activated {
-                if let Some(pos) = index(*id) {
-                    updated[pos] = 1.0;
-                }
-            }
-            for id in &seeds {
-                if let Some(pos) = index(*id) {
-                    updated[pos] = 1.0;
-                }
-            }
-            (updated, activated)
-        }
-    };
+    let outcome = run_model(
+        model,
+        &values,
+        &ids,
+        &edges,
+        request.epsilon,
+        request.probability,
+        request.seed,
+        request.tick,
+        &seeds,
+        request.max_steps,
+        request.convergence,
+    );
     let body = serde_json::json!({
         "universe_id": request.universe_id,
         "topic": request.topic,
         "model": request.model,
-        "opinions": ids.iter().zip(next.iter()).map(|(id, value)| serde_json::json!({"id": id, "value": value})).collect::<Vec<_>>(),
-        "polarization": polarization(&next),
-        "activated": activated,
+        "opinions": ids.iter().zip(outcome.values.iter()).map(|(id, value)| serde_json::json!({"id": id, "value": value})).collect::<Vec<_>>(),
+        "polarization": polarization(&outcome.values),
+        "activated": outcome.activated,
+        "steps": outcome.steps,
     });
     Ok(body.to_string())
 }

@@ -24,4 +24,4 @@ Opinion dynamics live in `worldos-core::opinion` and run through the `RunSocialP
 
 The models are reimplemented from the papers, not from NDlib or MiroFish: DeGroot 1974, Hegselmann–Krause 2002, and Independent Cascade (Kempe, Kleinberg, Tardos 2003). The graph is `actor_relationships`. Opinions are rows in `actor_opinions`. A cascade writes `graph_outbox`, flushes Neo4j, and publishes `social.cascaded`.
 
-`POST /api/v1/social/posts` only queues a Loom brief and returns 202. The simulation does not call an LLM.
+`POST /api/v1/social/posts` queues a Loom brief and returns 202. The scheduler job `worldos:social-posts` sends queued rows to `LOOM_URL/social/posts` and backs off on failure. The existing webhook stores `final_prose` when `social_post_id` is set, then publishes `social.post_written`. `max_steps` and `convergence` repeat DeGroot or Hegselmann–Krause until the cap or the largest change is under the threshold. Independent Cascade still runs once. The screen is `/ops/social`.

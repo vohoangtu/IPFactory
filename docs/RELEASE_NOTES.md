@@ -1,3 +1,33 @@
+# WorldOS 2.2.0
+
+Worker gửi hàng `social_posts` sang Narrative Loom, nhận nội dung qua webhook sẵn có, rồi publish `social.post_written`. Phase ý kiến có thể lặp nhiều bước mỗi tick. Frontend có màn `/ops/social`.
+
+- `worldos:social-posts` lấy bài `queued`, gọi `LOOM_URL/social/posts`, lùi lần thử khi lỗi. `task_id` cố định `social-post-{id}` nên webhook ghi một lần.
+- Webhook `pipeline_done` kèm `social_post_id` lưu `content` và bắn Centrifugo. Không có `social_post_id` thì vẫn là chronicle như trước.
+- `social.max_steps` và `social.convergence` trong axiom, hoặc body của cascade. Ngưỡng `<= 0` không dừng sớm. Independent Cascade vẫn một lần.
+- Màn Social: chọn universe, mô hình, epsilon, xác suất, số bước, ngưỡng; biểu đồ phân bố và polarization theo tick; feed bài realtime.
+
+## Giới hạn
+
+- Loom thật không được gọi trong smoke. Smoke dùng mock trả câu `Harbor remembers.`
+- Hội tụ chỉ dừng DeGroot và Hegselmann–Krause.
+
+# WorldOS 2.2.0 (English)
+
+A worker sends queued `social_posts` to Narrative Loom, stores the copy that comes back through the existing webhook, and publishes `social.post_written`. The opinion phase can take several steps per tick. The frontend adds `/ops/social`.
+
+- `worldos:social-posts` claims `queued` rows, calls `LOOM_URL/social/posts`, and backs off on failure. The task id `social-post-{id}` makes the webhook write once.
+- A `pipeline_done` webhook with `social_post_id` stores `content` and publishes Centrifugo. Without that field the webhook still records a chronicle.
+- `social.max_steps` and `social.convergence` live on the axiom or the cascade body. A threshold `<= 0` does not stop early. Independent Cascade still runs once.
+- The Social screen picks a universe, model, epsilon, probability, step cap, and threshold, then charts the distribution and polarization by tick, with a live post feed.
+
+## Limitations
+
+- Smoke uses a Loom mock that returns `Harbor remembers.` It does not call a real model.
+- Early stop applies to DeGroot and Hegselmann–Krause.
+
+---
+
 # WorldOS 2.1.0
 
 Phase ý kiến native trong `worldos-core`, thay sidecar đám đông đã gỡ. Không có mã GPL/AGPL. `Advance` của kernel không gọi phase này.

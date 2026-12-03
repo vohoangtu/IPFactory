@@ -4,9 +4,10 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/ops/loom' }));
 import { OpsNav } from '../components/OpsNav';
 
 describe('OpsNav', () => {
-  it('render 6 tab ops, tab hiện tại có aria-current', () => {
+  it('render 7 tab ops, tab hiện tại có aria-current', () => {
     render(<OpsNav />);
-    expect(screen.getAllByRole('link')).toHaveLength(6);
+    expect(screen.getAllByRole('link')).toHaveLength(7);
+    expect(screen.getByRole('link', { name: 'Social' }).getAttribute('href')).toBe('/ops/social');
     const loom = screen.getByRole('link', { name: 'Loom' });
     expect(loom.getAttribute('href')).toBe('/ops/loom');
     expect(loom.getAttribute('aria-current')).toBe('page');

@@ -378,6 +378,8 @@ message RunSocialPhaseRequest {
   double epsilon = 6;
   double probability = 7;
   string graph_json = 8;
+  uint32 max_steps = 9;
+  double convergence = 10;
 }
 
 message RunSocialPhaseResponse {

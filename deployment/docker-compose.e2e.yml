@@ -55,6 +55,8 @@ services:
       NEO4J_URL: http://neo4j:7474
       NEO4J_USER: neo4j
       NEO4J_PASSWORD: worldos_secret
+      LOOM_URL: http://loom_mock:8001
+      LOOM_SHARED_SECRET: worldos-loom-shared-secret-change-me
       CACHE_STORE: memory
       SESSION_DRIVER: memory
       QUEUE_CONNECTION: sync
@@ -66,6 +68,17 @@ services:
         condition: service_started
       neo4j:
         condition: service_healthy
+      loom_mock:
+        condition: service_started
+
+  loom_mock:
+    image: python:3.12-alpine
+    command: ["python", "/mock.py"]
+    volumes:
+      - ./loom_mock.py:/mock.py:ro
+    environment:
+      BACKEND_WEBHOOK_URL: http://backend_rs:8088/api/narrative-loom/webhook
+      LOOM_SHARED_SECRET: worldos-loom-shared-secret-change-me
 
   centrifugo:
     image: centrifugo/centrifugo:v6

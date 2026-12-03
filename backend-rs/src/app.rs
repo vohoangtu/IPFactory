@@ -19,6 +19,10 @@ pub fn configure() -> ApplicationBuilder {
                 .call(|| async { let _ = crate::sim::evolve::drain_graph_outbox().await; })
                 .name("worldos:graph")
                 .every_minute();
+            schedule
+                .call(|| async { let _ = crate::sim::social::dispatch_social_posts().await; })
+                .name("worldos:social-posts")
+                .every_minute();
         })
 }
 

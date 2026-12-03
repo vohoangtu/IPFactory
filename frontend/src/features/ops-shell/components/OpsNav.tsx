@@ -5,6 +5,7 @@ import { routes } from '@/shared/config/routes';
 
 const TABS = [
   { label: 'Simulation', href: routes.opsSimulation() },
+  { label: 'Social', href: routes.opsSocial() },
   { label: 'Loom', href: routes.opsLoom() },
   { label: 'AI Runtime', href: routes.opsAiRuntime() },
   { label: 'Settings', href: routes.opsSettings() },
