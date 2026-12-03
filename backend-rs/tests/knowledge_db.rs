@@ -92,6 +92,23 @@ async fn wiki_actor_and_loom_reads(app: laravel::Application) {
     .await
     .expect("chronicles");
     laravel::db::query!(
+        "CREATE TABLE IF NOT EXISTS agent_decisions (
+            id bigserial PRIMARY KEY,
+            actor_id bigint NOT NULL,
+            universe_id bigint NULL,
+            tick integer NOT NULL DEFAULT 0,
+            action_type varchar(255) NULL,
+            utility_score double precision NULL,
+            reasoning text NULL,
+            confidence double precision NULL,
+            impact json NULL,
+            context_snapshot json NULL
+        )"
+    )
+    .insert()
+    .await
+    .expect("decisions");
+    laravel::db::query!(
         "CREATE TABLE IF NOT EXISTS legendary_agents (
             id bigserial PRIMARY KEY,
             universe_id bigint NOT NULL,
