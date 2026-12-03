@@ -19,6 +19,34 @@ const DEFAULT_GENOME: [(&str, f64); 10] = [
     ("scar_decay_per_tick", 0.99283193035378),
 ];
 
+pub fn dominant_trait(traits: &Value) -> Option<String> {
+    let object = traits.as_object()?;
+    let mut best: Option<(String, f64)> = None;
+    for (key, value) in object {
+        let Some(score) = value.as_f64() else { continue };
+        if best.as_ref().is_none_or(|(_, current)| score > *current) {
+            best = Some((key.clone(), score));
+        }
+    }
+    best.map(|(key, _)| {
+        let spaced = key.replace('_', " ");
+        let mut chars = spaced.chars();
+        match chars.next() {
+            Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+            None => String::new(),
+        }
+    })
+}
+
+pub fn chronicle_type(raw: Option<&str>) -> &'static str {
+    match raw {
+        Some("war" | "battle" | "collapse" | "conflict") => "conflict",
+        Some("revelation" | "research" | "innovation" | "discovery") => "discovery",
+        Some("regime" | "council" | "dynasty" | "institution") => "institution",
+        _ => "transition",
+    }
+}
+
 pub fn normalize_status(status: Option<&str>) -> &'static str {
     match status {
         Some("active") => "active",
@@ -242,6 +270,13 @@ pub fn universe_detail(summary: Value, state_vector: &Value, axioms: &Value) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trait_and_chronicle_labels_match_php() {
+        assert_eq!(dominant_trait(&json!({"war_drive": 0.2, "mercy": 0.9})).as_deref(), Some("Mercy"));
+        assert_eq!(chronicle_type(Some("battle")), "conflict");
+        assert_eq!(chronicle_type(Some("note")), "transition");
+    }
 
     #[test]
     fn summary_matches_php_resource_fallbacks() {

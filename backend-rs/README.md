@@ -6,6 +6,11 @@ Orchestrator WorldOS viết bằng [Laravel Rust](https://laravel.com/rust) **0.
 - `GET /api/worldos/universes`
 - `GET /api/worldos/universes/{id}`
 - `GET /api/worldos/universes/{id}/snapshots`
+- `GET /api/worldos/universes/{id}/metrics`
+- `GET /api/worldos/universes/{id}/actors`
+- `GET /api/worldos/universes/{id}/chronicles`
+- `GET /api/worldos/chronicles/{id}`
+- `POST /api/worldos/universes`, `POST .../toggle-status`, `DELETE /api/worldos/universes/{id}` (cần token, ability `*` hoặc `world:write`)
 - `GET /api/worldos/worlds`
 - `POST /api/worldos/simulation/advance` (cần Bearer token Sanctum, ability `*` hoặc `simulation:advance`)
 

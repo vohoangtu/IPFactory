@@ -437,7 +437,7 @@ Thứ tự đề xuất cho các lát sau:
 
 `backend_rs_scheduler` chạy `schedule:work` mỗi phút cho world `is_autonomic`. PHP không còn lịch `worldos:pulse` để khỏi tick hai lần. Regulator, scheduler đa vũ trụ và EvolutionarySpark vẫn ở PHP. Bảng `jobs` serialize của PHP không được worker Rust đọc; container `worker` phải chạy đến khi bảng trống. Xem `backend-rs/QUEUE.md`.
 
-Smoke CI dùng `deployment/docker-compose.smoke.yml` (Postgres + orchestrator, không có social engine) và `deployment/smoke.sh`. `GET /api/worldos/universes/{id}/snapshots` đã sang Rust.
+Đã sang Rust thêm: tạo universe genesis, toggle, xóa, metrics, actors, chronicles. `culture_identity` lấy từ metrics của snapshot nếu có, chưa chạy `CultureIdentityProjector` của PHP. Intelligence, Loom, APEX, SocialGraph, Psychology, Knowledge, Institutions, Achievement vẫn ở PHP. Smoke CI (`docker-compose.smoke.yml`) đã đăng ký user trên image orchestrator. Compose production đầy đủ chưa được boot trong CI. Social engine không đụng.
 
 ---
 
