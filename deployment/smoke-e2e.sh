@@ -1,0 +1,71 @@
+#!/bin/sh
+# Login, list universes, advance one tick through the engine, then read Centrifugo history.
+set -eu
+base="${SMOKE_URL:-http://127.0.0.1}"
+compose="${SMOKE_COMPOSE:-deployment/docker-compose.e2e.yml}"
+api_key="${CENTRIFUGO_API_KEY:-changeme_centrifugo_api}"
+
+i=0
+while [ "$i" -lt 40 ]; do
+  if curl -fsS "$base/health" >/dev/null; then
+    break
+  fi
+  i=$((i + 1))
+  sleep 3
+done
+curl -fsS "$base/health" >/dev/null
+
+docker compose -f "$compose" exec -T postgres \
+  psql -U worldos -d worldos -v ON_ERROR_STOP=1 < deployment/smoke-e2e.sql
+
+email="e2e-$(date +%s)@example.com"
+code=$(curl -sS -o /tmp/worldos-e2e-reg.json -w '%{http_code}' \
+  -H 'content-type: application/json' \
+  -d "{\"name\":\"E2E\",\"email\":\"$email\",\"password\":\"correct-horse\",\"password_confirmation\":\"correct-horse\"}" \
+  "$base/api/auth/register")
+test "$code" = "201"
+token=$(python3 -c 'import json; print(json.load(open("/tmp/worldos-e2e-reg.json"))["access_token"])')
+
+code=$(curl -sS -o /tmp/worldos-e2e-create.json -w '%{http_code}' \
+  -H 'content-type: application/json' \
+  -H "authorization: Bearer $token" \
+  -d '{"name":"Harbor","base_genre":"maritime"}' \
+  "$base/api/worldos/universes")
+test "$code" = "201"
+uid=$(python3 -c 'import json; print(json.load(open("/tmp/worldos-e2e-create.json"))["data"]["id"])')
+
+curl -fsS "$base/api/worldos/universes" -o /tmp/worldos-e2e-list.json
+python3 -c 'import json,os; uid=int(os.environ["UID_"]); rows=json.load(open("/tmp/worldos-e2e-list.json"))["data"]; assert any(row["id"]==uid and row["name"]=="Genesis of Harbor" for row in rows)' UID_="$uid"
+
+ok=0
+n=0
+while [ "$n" -lt 20 ]; do
+  code=$(curl -sS -o /tmp/worldos-e2e-advance.json -w '%{http_code}' \
+    -H 'content-type: application/json' \
+    -H "authorization: Bearer $token" \
+    -d "{\"universe_id\":$uid,\"ticks\":1}" \
+    "$base/api/worldos/simulation/advance")
+  if [ "$code" = "200" ] && python3 -c 'import json; assert json.load(open("/tmp/worldos-e2e-advance.json"))["data"]["ok"] is True'; then
+    ok=1
+    break
+  fi
+  n=$((n + 1))
+  sleep 2
+done
+test "$ok" = "1"
+
+export UID_="$uid"
+python3 - <<'PY'
+import json, os, urllib.request
+uid = os.environ["UID_"]
+body = json.dumps({"method": "history", "params": {"channel": f"universes:{uid}", "limit": 5}}).encode()
+req = urllib.request.Request(
+    "http://127.0.0.1:8000/api",
+    data=body,
+    headers={"Content-Type": "application/json", "X-API-Key": os.environ.get("CENTRIFUGO_API_KEY", "changeme_centrifugo_api")},
+)
+payload = json.load(urllib.request.urlopen(req, timeout=10))
+pubs = payload.get("result", {}).get("publications", [])
+assert any(item.get("data", {}).get("type") == "universe.pulsed" and item["data"].get("universe_id") == int(uid) for item in pubs), payload
+print("e2e smoke ok", uid)
+PY

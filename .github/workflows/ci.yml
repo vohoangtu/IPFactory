@@ -76,4 +76,9 @@ jobs:
           sh deployment/smoke.sh
           docker compose -f deployment/docker-compose.smoke.yml down -v
       - name: engine image
-        run: docker build -f deployment/engine.prod.Dockerfile .
+        run: docker build -f deployment/engine.prod.Dockerfile -t worldos-engine:ci .
+      - name: stack smoke
+        run: |
+          docker compose -f deployment/docker-compose.e2e.yml up -d
+          sh deployment/smoke-e2e.sh || (docker compose -f deployment/docker-compose.e2e.yml logs --tail 150; exit 1)
+          docker compose -f deployment/docker-compose.e2e.yml down -v
