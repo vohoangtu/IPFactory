@@ -103,7 +103,7 @@ jobs:
       - name: playwright smoke
         run: |
           docker run --rm --ipc=host --network host \
-            -v "$PWD/frontend":/work -w /work \
+            -v "$GITHUB_WORKSPACE/frontend":/work -w /work \
             -e CI=true \
             mcr.microsoft.com/playwright:v1.57.0-jammy \
             bash -lc 'npm ci && npx playwright test'

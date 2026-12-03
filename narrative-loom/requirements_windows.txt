@@ -43,7 +43,7 @@ opentelemetry-exporter-otlp-proto-grpc==1.45.3
 tenacity==9.1.2
 
 # ── Data Validation ─────────────────────────────────────
-pydantic==2.11.3
+pydantic==2.14.4
 psycopg[binary]==3.3.9
 
 # ── Test ────────────────────────────────────────────────
