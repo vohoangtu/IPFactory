@@ -37,7 +37,7 @@ uid=$(python3 -c 'import json; print(json.load(open("/tmp/worldos-e2e-create.jso
 code=$(curl -sS -o /tmp/worldos-e2e-hook.json -w '%{http_code}' -X POST \
   -H 'content-type: application/json' -d '{"type":"other"}' \
   "$base/api/narrative-loom/webhook")
-test "$code" = "503"
+test "$code" = "401"
 
 code=$(curl -sS -o /tmp/worldos-e2e-ws.json -w '%{http_code}' -X POST "$base/api/worldos/centrifugo/token")
 test "$code" = "200"
@@ -123,12 +123,18 @@ code=$(curl -sS -o /tmp/worldos-e2e-post.json -w '%{http_code}' \
   -d "{\"universe_id\":$uid,\"actor_id\":${actor},\"topic\":\"stance\",\"brief\":\"harbor\"}" \
   "$base/api/v1/social/posts")
 test "$code" = "202"
+python3 -c 'import json; body=json.load(open("/tmp/worldos-e2e-post.json")); assert body["data"]["status"]=="queued"'
+curl -fsS "$base/api/v1/social/universes/$uid/posts" -o /tmp/worldos-e2e-posts.json
+python3 -c 'import json; rows=json.load(open("/tmp/worldos-e2e-posts.json"))["data"]; assert any(row.get("content")=="Harbor remembers." and row.get("status")=="written" for row in rows), rows'
+if docker compose -f "$compose" config --services | grep -qx frontend; then
+  curl -fsS "$base/ops/social" | grep -q 'Xã hội'
+fi
 
 export UID_="$uid"
 python3 - <<'PY'
 import json, os, urllib.request
 uid = os.environ["UID_"]
-body = json.dumps({"method": "history", "params": {"channel": f"universes:{uid}", "limit": 5}}).encode()
+body = json.dumps({"method": "history", "params": {"channel": f"universes:{uid}", "limit": 20}}).encode()
 req = urllib.request.Request(
     "http://127.0.0.1:8000/api",
     data=body,
@@ -137,5 +143,6 @@ req = urllib.request.Request(
 payload = json.load(urllib.request.urlopen(req, timeout=10))
 pubs = payload.get("result", {}).get("publications", [])
 assert any(item.get("data", {}).get("type") == "universe.pulsed" and item["data"].get("universe_id") == int(uid) for item in pubs), payload
+assert any(item.get("data", {}).get("type") == "social.post_written" for item in pubs), payload
 print("e2e smoke ok", uid)
 PY

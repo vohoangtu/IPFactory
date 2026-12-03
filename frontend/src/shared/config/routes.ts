@@ -8,6 +8,7 @@ export const routes = {
   universeWavefunction: (id: number) => `/u/${id}/wavefunction`,
   chronicle: (chronicleId: number) => `/chronicle/${chronicleId}`,
   opsSimulation: () => '/ops/simulation',
+  opsSocial: () => '/ops/social',
   opsLoom: () => '/ops/loom',
   opsAiRuntime: () => '/ops/ai-runtime',
   opsSettings: () => '/ops/settings',

@@ -9,6 +9,20 @@ struct IdRow {
 /// Ghi chronicle khi Loom báo `pipeline_done`.
 /// Cột narrative là `tick_born` như migration, không phải `tick_created` trong controller PHP.
 pub async fn receive(body: &Value) -> laravel::Result<Result<Value, u16>> {
+    if let Some(post_id) = body.get("social_post_id").and_then(Value::as_i64) {
+        let content = body
+            .get("final_prose")
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .or_else(|| body.get("news_headline").and_then(Value::as_str))
+            .unwrap_or("")
+            .to_string();
+        let universe_id = crate::sim::social::write_post_from_loom(post_id, &content).await?;
+        return Ok(match universe_id {
+            Some(universe_id) => Ok(json!({"ok": true, "social_post_id": post_id, "universe_id": universe_id})),
+            None => Err(404),
+        });
+    }
     if body.get("type").and_then(Value::as_str) != Some("pipeline_done") {
         return Ok(Ok(json!({"ok": true, "action": "ignored"})));
     }
