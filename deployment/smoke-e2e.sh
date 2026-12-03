@@ -107,6 +107,23 @@ graph=$(docker compose -f "$compose" exec -T neo4j cypher-shell -u neo4j -p worl
   "MATCH ()-[r:RELATES_TO]->() RETURN count(r) AS n;")
 test "$(printf '%s\n' "$graph" | awk 'NF && $1 != "n" {print $1; exit}')" -ge 1
 
+code=$(curl -sS -o /tmp/worldos-e2e-cascade.json -w '%{http_code}' \
+  -H 'content-type: application/json' \
+  -H "authorization: Bearer $token" \
+  -d "{\"universe_id\":$uid,\"model\":\"degroot\",\"topic\":\"stance\"}" \
+  "$base/api/v1/social/cascade")
+test "$code" = "200"
+curl -fsS "$base/api/v1/social/universes/$uid/opinions" -o /tmp/worldos-e2e-opinions.json
+python3 -c 'import json; body=json.load(open("/tmp/worldos-e2e-opinions.json")); assert len(body["data"])>=2, body; assert "polarization" in body'
+actor=$(docker compose -f "$compose" exec -T postgres psql -U worldos -d worldos -tA -c \
+  "SELECT id FROM actors WHERE universe_id = ${uid} AND name = 'Ada' LIMIT 1" | tr -d '[:space:]')
+code=$(curl -sS -o /tmp/worldos-e2e-post.json -w '%{http_code}' \
+  -H 'content-type: application/json' \
+  -H "authorization: Bearer $token" \
+  -d "{\"universe_id\":$uid,\"actor_id\":${actor},\"topic\":\"stance\",\"brief\":\"harbor\"}" \
+  "$base/api/v1/social/posts")
+test "$code" = "202"
+
 export UID_="$uid"
 python3 - <<'PY'
 import json, os, urllib.request

@@ -14,6 +14,7 @@ use crate::{
     ComputeMetabolismGridRequest, ComputeMetabolismGridResponse,
     CalculateVocationAlignmentRequest, CalculateVocationAlignmentResponse,
     GetCombinedGravityRequest, GetCombinedGravityResponse,
+    RunSocialPhaseRequest, RunSocialPhaseResponse,
 };
 
 pub struct EngineService;
@@ -260,5 +261,24 @@ impl SimulationEngine for EngineService {
         let req = request.into_inner();
         let gravity = engine::run_get_combined_gravity(&req.rulesets_json);
         Ok(Response::new(GetCombinedGravityResponse { gravity }))
+    }
+
+    async fn run_social_phase(
+        &self,
+        request: Request<RunSocialPhaseRequest>,
+    ) -> Result<Response<RunSocialPhaseResponse>, Status> {
+        let req = request.into_inner();
+        match crate::social_phase::run(&req) {
+            Ok(result_json) => Ok(Response::new(RunSocialPhaseResponse {
+                ok: true,
+                error_message: String::new(),
+                result_json,
+            })),
+            Err(error) => Ok(Response::new(RunSocialPhaseResponse {
+                ok: false,
+                error_message: error,
+                result_json: "{}".into(),
+            })),
+        }
     }
 }
