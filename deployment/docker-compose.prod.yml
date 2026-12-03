@@ -158,7 +158,7 @@ services:
       WORLDOS_GRAPH_ENABLED: ${WORLDOS_GRAPH_ENABLED:-false}
       WORLDOS_GRAPH_USERNAME: ${WORLDOS_GRAPH_USERNAME:-neo4j}
       WORLDOS_GRAPH_PASSWORD: ${WORLDOS_GRAPH_PASSWORD:-worldos_secret}
-      WORLDOS_EVENT_BUS_DRIVER: ${WORLDOS_EVENT_BUS_DRIVER:-database}
+      WORLDOS_EVENT_BUS_DRIVER: ${WORLDOS_EVENT_BUS_DRIVER:-redis_stream}
       BROADCAST_DRIVER: centrifugo
       CENTRIFUGO_URL: http://centrifugo:8000
       REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis}
@@ -204,7 +204,7 @@ services:
       WORLDOS_GRAPH_ENABLED: ${WORLDOS_GRAPH_ENABLED:-false}
       WORLDOS_GRAPH_USERNAME: ${WORLDOS_GRAPH_USERNAME:-neo4j}
       WORLDOS_GRAPH_PASSWORD: ${WORLDOS_GRAPH_PASSWORD:-worldos_secret}
-      WORLDOS_EVENT_BUS_DRIVER: ${WORLDOS_EVENT_BUS_DRIVER:-database}
+      WORLDOS_EVENT_BUS_DRIVER: ${WORLDOS_EVENT_BUS_DRIVER:-redis_stream}
       BROADCAST_DRIVER: centrifugo
       CENTRIFUGO_URL: http://centrifugo:8000
       REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis}
@@ -403,6 +403,8 @@ services:
     command: centrifugo --config=/centrifugo/config.json
     volumes:
       - ./centrifugo/config.json:/centrifugo/config.json
+    depends_on:
+      - backend_rs
     networks:
       - internal
     ports:

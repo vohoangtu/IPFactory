@@ -5,6 +5,7 @@ Orchestrator WorldOS viết bằng [Laravel Rust](https://laravel.com/rust) **0.
 - `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/logout`, `GET /api/auth/me`
 - `GET /api/worldos/universes`
 - `GET /api/worldos/universes/{id}`
+- `GET /api/worldos/universes/{id}/snapshots`
 - `GET /api/worldos/worlds`
 - `POST /api/worldos/simulation/advance` (cần Bearer token Sanctum, ability `*` hoặc `simulation:advance`)
 

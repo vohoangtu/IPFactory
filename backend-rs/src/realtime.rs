@@ -22,6 +22,10 @@ pub fn channel_allowed(channel: &str, universe_is_open: impl Fn(u64) -> bool) ->
         }
         return universe_is_open(id);
     }
+    if let Some(rest) = channel.strip_prefix("loom:") {
+        return !rest.is_empty()
+            && rest.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == ':' || ch == '_' || ch == '-');
+    }
     if let Some(rest) = channel.strip_prefix("narrative:") {
         let mut parts = rest.split(':');
         let world = parts.next().unwrap_or("");
@@ -65,6 +69,8 @@ mod tests {
         assert!(!channel_allowed("universes:8", open));
         assert!(!channel_allowed("universes:7:secret", open));
         assert!(channel_allowed("narrative:3:task_1", open));
+        assert!(channel_allowed("loom:system:status", open));
+        assert!(channel_allowed("public:universes", open));
         assert!(!channel_allowed("narrative:x:task", open));
         assert!(!channel_allowed("admin", open));
     }

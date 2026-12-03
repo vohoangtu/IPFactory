@@ -9,10 +9,8 @@ jobs:
   orchestrator:
     runs-on: ubuntu-latest
     services:
-      # Câu SQL của backend-rs là Postgres thuần. Image Timescale của compose
-      # không thêm kiểu cột nào cho các bảng lát cắt này đang đọc.
       postgres:
-        image: postgres:18
+        image: timescale/timescaledb-ha:pg18
         env:
           POSTGRES_USER: worldos
           POSTGRES_PASSWORD: secret
@@ -26,7 +24,9 @@ jobs:
           --health-retries 20
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
       - name: protoc
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
       - name: cargo test
@@ -40,7 +40,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
       - name: native deps
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler libssl-dev pkg-config
       - name: cargo test

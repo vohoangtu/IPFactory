@@ -169,6 +169,48 @@ pub async fn find_universe(id: i64) -> laravel::Result<Option<Value>> {
 }
 
 #[derive(FromRow)]
+struct SnapshotRow {
+    id: i64,
+    universe_id: i64,
+    tick: i64,
+    schema_version: Option<i32>,
+    created_at: Option<String>,
+    entropy: Option<f64>,
+    stability_index: Option<f64>,
+    metrics: Option<String>,
+}
+
+pub async fn list_snapshots(universe_id: i64, limit: i64) -> laravel::Result<Vec<Value>> {
+    let rows = db::query!(
+        "SELECT id, universe_id, tick, schema_version, created_at::text AS created_at,
+                entropy::float8 AS entropy, stability_index::float8 AS stability_index,
+                metrics::text AS metrics
+         FROM universe_snapshots
+         WHERE universe_id = {universe_id}
+         ORDER BY tick DESC
+         LIMIT {limit}"
+    )
+    .select_as::<SnapshotRow>()
+    .await?;
+    Ok(rows
+        .iter()
+        .map(|row| {
+            let metrics = json_or_empty(row.metrics.as_deref());
+            snapshot_json(&SnapshotFields {
+                id: row.id,
+                universe_id: row.universe_id,
+                tick: row.tick,
+                schema_version: row.schema_version.unwrap_or(1),
+                created_at: row.created_at.as_deref(),
+                entropy: row.entropy.unwrap_or(0.0),
+                stability_index: row.stability_index.unwrap_or(0.0),
+                metrics: &metrics,
+            })
+        })
+        .collect())
+}
+
+#[derive(FromRow)]
 struct AdvanceSource {
     status: Option<String>,
     current_tick: i64,
