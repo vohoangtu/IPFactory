@@ -10,7 +10,8 @@ async fn schema() {
     laravel::db::query!(
         "CREATE TABLE IF NOT EXISTS worlds (
             id bigserial PRIMARY KEY,
-            name varchar(255) NOT NULL
+            name varchar(255) NOT NULL,
+            slug varchar(255) NULL
         )"
     )
     .insert()
@@ -19,8 +20,15 @@ async fn schema() {
     laravel::db::query!(
         "CREATE TABLE IF NOT EXISTS universes (
             id bigserial PRIMARY KEY,
-            world_id bigint NOT NULL,
-            name varchar(255) NULL
+            world_id bigint NOT NULL DEFAULT 1,
+            status varchar(32) NOT NULL DEFAULT 'active',
+            current_tick bigint NOT NULL DEFAULT 0,
+            epoch integer NOT NULL DEFAULT 1,
+            structural_coherence double precision NOT NULL DEFAULT 0,
+            entropy double precision NOT NULL DEFAULT 0,
+            name varchar(255) NULL,
+            state_vector json NULL,
+            axioms json NULL
         )"
     )
     .insert()
