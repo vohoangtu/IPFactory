@@ -259,6 +259,34 @@ services:
     networks:
       - internal
 
+  # Orchestrator Rust (Laravel Rust). Đọc cùng Postgres, gọi engine bằng gRPC.
+  # Không chạy migrate. PHP vẫn phục vụ mọi route chưa liệt kê trong nginx.
+  backend_rs:
+    build:
+      context: ..
+      dockerfile: deployment/backend-rs.prod.Dockerfile
+    restart: always
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: ${ORCHESTRATOR_APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 8088
+      DB_CONNECTION: postgres
+      DATABASE_URL: postgres://${DB_USERNAME:-worldos}:${DB_PASSWORD:-secret}@postgres:5432/${DB_DATABASE:-worldos}
+      ENGINE_GRPC_URL: http://engine:50051
+      CACHE_STORE: memory
+      SESSION_DRIVER: memory
+      QUEUE_CONNECTION: sync
+      LOG_CHANNEL: stderr
+    depends_on:
+      postgres:
+        condition: service_healthy
+      engine:
+        condition: service_started
+    networks:
+      - internal
+
   # NarrativeLoom API (FastAPI)
   narrative_loom:
     build:
@@ -391,6 +419,7 @@ services:
       - backend_public:/var/www/public:ro # Read-only public files
     depends_on:
       - backend
+      - backend_rs
       - frontend
     networks:
       - internal

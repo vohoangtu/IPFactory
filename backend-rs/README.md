@@ -1,0 +1,21 @@
+# backend-rs
+
+Orchestrator WorldOS viết bằng [Laravel Rust](https://laravel.com/rust) **0.1.5** (beta). Process này đứng cạnh Laravel PHP. Nginx chỉ đưa bốn path sang đây:
+
+- `GET /api/worldos/universes`
+- `GET /api/worldos/universes/{id}`
+- `GET /api/worldos/worlds`
+- `POST /api/worldos/simulation/advance`
+
+Path khác vẫn vào PHP. Advance gọi engine bằng gRPC (`ENGINE_GRPC_URL`, mặc định `http://engine:50051`) từ `engine/proto/worldos/simulation.proto`.
+
+Không chạy migration. Đọc schema sẵn có. Xem `SCHEMA.md`.
+
+```bash
+cd backend-rs
+cargo test
+```
+
+Toolchain khóa ở `rust-toolchain.toml` (1.100.1, trên MSRV 1.99 của `laravel-rust`). Cùng kênh được ghi ở `engine/rust-toolchain.toml`.
+
+Biến môi trường: `.env.example`. Trong Compose, service tên `backend_rs`, nghe `0.0.0.0:8088`.
