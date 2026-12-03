@@ -13,6 +13,7 @@ pub mod urban_growth;
 pub mod belief;
 pub mod technology;
 pub mod calamity;
+pub mod social_phase;
 pub mod transport_grpc;
 pub mod transport_http;
 pub mod kafka;
@@ -30,4 +31,5 @@ pub use worldos::simulation::{
     ComputeMetabolismGridRequest, ComputeMetabolismGridResponse,
     CalculateVocationAlignmentRequest, CalculateVocationAlignmentResponse,
     GetCombinedGravityRequest, GetCombinedGravityResponse,
+    RunSocialPhaseRequest, RunSocialPhaseResponse,
 };

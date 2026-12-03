@@ -1,3 +1,35 @@
+# WorldOS 2.1.0
+
+Phase ý kiến native trong `worldos-core`, thay sidecar đám đông đã gỡ. Không có mã GPL/AGPL. `Advance` của kernel không gọi phase này.
+
+- Mô hình `degroot`, `hegselmann_krause`, `independent_cascade`. Chọn bằng `universes.axioms.social.model` hoặc `POST /api/v1/social/cascade`.
+- Đồ thị là `actor_relationships`. Ý kiến nhiều chủ đề ở `actor_opinions`. RNG là `splitmix64(seed vũ trụ, tick, cạnh)`.
+- Cascade ghi `graph_outbox`, đẩy Neo4j, và publish `social.cascaded`.
+- `POST /api/v1/social/posts` xếp hàng nội dung cho Narrative Loom và trả 202. Mô phỏng không gọi LLM.
+- Frontend v2.0.0 không có màn social để nối lại.
+
+## Giới hạn
+
+- Một tick chỉ đi một bước DeGroot hoặc HK, không lặp đến hội tụ. Hội tụ được kiểm trong unit test.
+- Bài đăng chỉ vào hàng `social_posts`. Loom không bị gọi tự động.
+
+# WorldOS 2.1.0 (English)
+
+Native opinion dynamics in `worldos-core` replace the removed crowd sidecar. No GPL/AGPL code. Kernel `Advance` does not call this phase.
+
+- Models: `degroot`, `hegselmann_krause`, `independent_cascade`, selected by `universes.axioms.social.model` or `POST /api/v1/social/cascade`.
+- The graph is `actor_relationships`. Multi-topic opinions live in `actor_opinions`. Draws use `splitmix64(universe seed, tick, edge)`.
+- A cascade writes `graph_outbox`, flushes Neo4j, and publishes `social.cascaded`.
+- `POST /api/v1/social/posts` queues Narrative Loom copy and returns 202. The simulation does not call an LLM.
+- v2.0.0 had no social screen to reconnect.
+
+## Limitations
+
+- A tick takes one DeGroot or HK step. Convergence is covered by the unit test, not by the tick.
+- Posts stay in `social_posts`. Loom is not called automatically.
+
+---
+
 # WorldOS 2.0.0
 
 Bản này chuyển orchestrator từ Laravel PHP sang Laravel Rust (`backend-rs`). Kernel mô phỏng Rust (`worldos-grpc`) vẫn là process riêng. Mã PHP còn trong repo nhưng không chạy ở profile mặc định.

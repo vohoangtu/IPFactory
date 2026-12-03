@@ -20,6 +20,8 @@ service SimulationEngine {
   rpc ComputeMetabolismGrid(ComputeMetabolismGridRequest) returns (ComputeMetabolismGridResponse);
   rpc CalculateVocationAlignment(CalculateVocationAlignmentRequest) returns (CalculateVocationAlignmentResponse);
   rpc GetCombinedGravity(GetCombinedGravityRequest) returns (GetCombinedGravityResponse);
+  // Phase ý kiến. Không nằm trong Advance, nên snapshot kernel không đổi.
+  rpc RunSocialPhase(RunSocialPhaseRequest) returns (RunSocialPhaseResponse);
 }
 
 message ObserveRequest {
@@ -365,4 +367,21 @@ message GetCombinedGravityRequest {
 
 message GetCombinedGravityResponse {
     float gravity = 1;
+}
+
+message RunSocialPhaseRequest {
+  uint64 universe_id = 1;
+  uint64 tick = 2;
+  uint64 seed = 3;
+  string model = 4;
+  string topic = 5;
+  double epsilon = 6;
+  double probability = 7;
+  string graph_json = 8;
+}
+
+message RunSocialPhaseResponse {
+  bool ok = 1;
+  string error_message = 2;
+  string result_json = 3;
 }

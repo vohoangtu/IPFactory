@@ -4,6 +4,7 @@ pub mod auth;
 pub mod intelligence;
 pub mod knowledge;
 pub mod narrative;
+pub mod social;
 pub mod status;
 pub mod surface;
 pub mod centrifugo;
