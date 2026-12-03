@@ -82,3 +82,10 @@ jobs:
           docker compose -f deployment/docker-compose.e2e.yml up -d
           sh deployment/smoke-e2e.sh || (docker compose -f deployment/docker-compose.e2e.yml logs --tail 150; exit 1)
           docker compose -f deployment/docker-compose.e2e.yml down -v
+      - name: frontend image
+        run: docker build -f deployment/frontend.prod.Dockerfile -t worldos-frontend:ci frontend
+      - name: production gateway smoke
+        run: |
+          docker compose -f deployment/docker-compose.gateway.yml up -d
+          SMOKE_COMPOSE=deployment/docker-compose.gateway.yml sh deployment/smoke-e2e.sh || (docker compose -f deployment/docker-compose.gateway.yml logs --tail 150; exit 1)
+          docker compose -f deployment/docker-compose.gateway.yml down -v

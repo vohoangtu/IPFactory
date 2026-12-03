@@ -135,12 +135,16 @@ pub async fn feed(id: i64) -> laravel::Result<Value> {
             json!({
                 "id": format!("chronicle-{}", row.id),
                 "kind": "chronicle",
-                "type": row.kind,
+                "type": "chronicle",
                 "tick": row.to_tick.unwrap_or(row.from_tick),
                 "universe_id": id,
-                "severity": "info",
+                "severity": "notable",
                 "occurred_at": "",
-                "payload": {"summary": row.content},
+                "payload": {
+                    "chronicle_id": row.id,
+                    "chronicle_type": row.kind,
+                    "content": row.content,
+                },
             })
         })
         .collect();
@@ -159,63 +163,40 @@ pub async fn wavefunction(id: i64) -> laravel::Result<Option<Value>> {
     let Some(row) = load(id).await? else {
         return Ok(None);
     };
-    let collapse = (row.entropy / 1.5).clamp(0.0, 1.0);
-    Ok(Some(json!({
-        "universe_id": row.id,
-        "tick": row.current_tick,
-        "wavefunction": {
-            "entropy": row.entropy,
-            "stability_index": row.structural_coherence,
-            "information_density": row.entropy * row.structural_coherence,
-            "active_attractor": "none",
-            "collapse_probability": collapse,
-            "fields": {},
-            "pressures": {},
-        },
-        "causal_topology": {"ancestor_ids": [], "residual_seeds": [], "inherited_attractor": "none"},
-        "autopoiesis": {"enabled": false, "entropy_threshold": 0.8, "mutation_history_size": 0, "last_mutation_vector": Value::Null},
-    })))
+    let state = load_state(id).await?;
+    Ok(Some(crate::projectors::wavefunction(row.id, &state, row.entropy, row.structural_coherence, row.current_tick)))
 }
 
 pub async fn mass(id: i64) -> laravel::Result<Option<Value>> {
     let Some(row) = load(id).await? else {
         return Ok(None);
     };
-    let mass = row.entropy * 10.0;
-    let risk = if mass > 8.0 { "CRITICAL" } else if mass > 5.0 { "HIGH" } else { "NORMAL" };
-    Ok(Some(json!({
-        "universe_id": row.id,
-        "tick": row.current_tick,
-        "informational_mass": mass,
-        "information_density": row.entropy,
-        "field_contributions": [],
-        "singularity_risk": risk,
-    })))
+    let state = load_state(id).await?;
+    Ok(Some(crate::projectors::informational_mass(row.id, &state, row.entropy, row.current_tick)))
 }
 
 pub async fn topology(id: i64) -> laravel::Result<Option<Value>> {
     let Some(row) = load(id).await? else {
         return Ok(None);
     };
-    Ok(Some(json!({"universe_id": row.id, "tick": row.current_tick, "topology": {"nodes": [], "edges": []}})))
+    let state = load_state(id).await?;
+    Ok(Some(crate::projectors::topology(row.id, &state, row.current_tick)))
 }
 
 pub async fn consciousness(id: i64) -> laravel::Result<Option<Value>> {
     let Some(row) = load(id).await? else {
         return Ok(None);
     };
-    Ok(Some(json!({"universe_id": row.id, "global_resonance": row.structural_coherence, "primary_dimension": "none", "heatmap": []})))
+    let state = load_state(id).await?;
+    Ok(Some(crate::projectors::consciousness(row.id, &state)))
 }
 
 pub async fn ascension(id: i64) -> laravel::Result<Option<Value>> {
     let Some(row) = load(id).await? else {
         return Ok(None);
     };
-    Ok(Some(json!({
-        "universe_id": row.id,
-        "singularity_probability": (row.entropy / 2.0).clamp(0.0, 1.0),
-        "filters": [],
-    })))
+    let state = load_state(id).await?;
+    Ok(Some(crate::projectors::ascension(row.id, &state, row.entropy)))
 }
 
 pub async fn delta(id: i64) -> laravel::Result<Option<Value>> {
@@ -388,6 +369,17 @@ fn pulse_body(row: &UniverseRow) -> Value {
 
 fn side(row: &UniverseRow) -> Value {
     json!({"id": row.id, "name": row.name, "tick": row.current_tick, "entropy": row.entropy, "stability": row.structural_coherence})
+}
+
+async fn load_state(id: i64) -> laravel::Result<Value> {
+    #[derive(FromRow)]
+    struct Row {
+        state_vector: Option<String>,
+    }
+    let row = db::query!("SELECT state_vector::text AS state_vector FROM universes WHERE id = {id}")
+        .select_one_as::<Row>()
+        .await?;
+    Ok(row.and_then(|row| row.state_vector).and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_else(|| json!({})))
 }
 
 async fn load(id: i64) -> laravel::Result<Option<UniverseRow>> {

@@ -1,0 +1,78 @@
+# Cổng production (default.conf) không bật profile legacy-php.
+# Có frontend vì Nginx phân giải frontend:3000 lúc khởi động.
+# Không có Neo4j, Loom, Redpanda, social engine.
+services:
+  postgres:
+    image: timescale/timescaledb-ha:pg18
+    environment:
+      POSTGRES_USER: worldos
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: worldos
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U worldos -d worldos"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "changeme_redis"]
+
+  engine:
+    image: worldos-engine:ci
+    environment:
+      GRPC_ADDR: 0.0.0.0:50051
+      HTTP_ADDR: 0.0.0.0:50052
+
+  backend_rs:
+    image: worldos-orchestrator:ci
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: "8088"
+      DB_CONNECTION: postgres
+      DATABASE_URL: postgres://worldos:secret@postgres:5432/worldos
+      ENGINE_GRPC_URL: http://engine:50051
+      CENTRIFUGO_URL: http://centrifugo:8000
+      CENTRIFUGO_API_KEY: changeme_centrifugo_api
+      CENTRIFUGO_SECRET: worldos_centrifugo_hmac_secret_key_32bytes_min
+      CACHE_STORE: memory
+      SESSION_DRIVER: memory
+      QUEUE_CONNECTION: sync
+      LOG_CHANNEL: stderr
+    depends_on:
+      postgres:
+        condition: service_healthy
+      engine:
+        condition: service_started
+
+  centrifugo:
+    image: centrifugo/centrifugo:v6
+    command: centrifugo --config=/centrifugo/config.json
+    volumes:
+      - ./centrifugo/config.json:/centrifugo/config.json:ro
+    ports:
+      - "8000:8000"
+    depends_on:
+      - backend_rs
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - backend_rs
+      - engine
+      - centrifugo
+      - frontend
+
+  frontend:
+    image: worldos-frontend:ci
+    environment:
+      HOSTNAME: 0.0.0.0
+      PORT: "3000"

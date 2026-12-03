@@ -5,6 +5,7 @@ pub mod auth;
 pub mod jwt;
 pub mod knowledge;
 pub mod narrative;
+pub mod projectors;
 pub mod http;
 pub mod intelligence;
 pub mod realtime;
