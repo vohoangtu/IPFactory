@@ -6,11 +6,11 @@ Bản vận hành. Sao lưu Postgres khôi phục được, bộ nhớ vector c�
 - HK một chiều dùng sort và cửa sổ trượt. HK trên đồ thị chỉ lấy hàng xóm trong epsilon. Independent Cascade đi theo danh sách kề, mỗi cạnh một lần. Kết quả test cũ giữ nguyên. Bench 40.000 actor nằm trong `engine/worldos-core/tests/opinion_bench.rs`.
 - `GET /api/metrics`, `GET /metrics` của engine và của Loom là văn bản Prometheus. Log JSON khi `APP_ENV=production` hoặc `LOG_FORMAT=json`. `OTEL_EXPORTER_OTLP_ENDPOINT` (gRPC, cổng 4317) export span từ backend-rs, engine và Loom.
 - Bảng `loom_memories` (pgvector, 32 chiều) thay ChromaDB. `memory_manager` lưu và truy hồi bằng cosine. Migration `narrative-loom/sql/001_pgvector_memory.sql`. Đây là bảng nền cho RAG chronicle và wiki.
-- `deployment/schema/baseline.sql` là schema cài mới của bảng đó, không cần PHP. `compare-schema.sh` so `pg_dump --schema-only` của hai lần áp baseline. Dump đủ 156 migration PHP so tiếp khi có `PHP_SCHEMA_SQL`.
+- `deployment/schema/baseline.sql` là `pg_dump --schema-only` sau 156 migration PHP. Cài mới áp file này, không cần PHP. CI migrate lại rồi so dump mới với baseline, và áp baseline lên một database trống.
 
 ## Giới hạn
 
-- Baseline SQL chưa phải toàn bộ 156 migration PHP. CI xuất dump đó thành artifact `php-schema` để so và commit.
+- Baseline gồm schema do migration PHP tạo. Bảng `loom_memories` là migration riêng, áp sau baseline.
 
 # WorldOS 2.3.0 (English)
 
@@ -20,11 +20,11 @@ Operations release. A Postgres dump restores, Loom vector memory sits on pgvecto
 - One-dimensional HK uses a sort and a sliding window. Graph HK averages only neighbors inside epsilon. Independent Cascade walks an adjacency list, each edge once. Existing test results stay. The 40,000-actor bench is `engine/worldos-core/tests/opinion_bench.rs`.
 - `GET /api/metrics`, the engine `GET /metrics`, and Loom `GET /metrics` are Prometheus text. JSON logs are on when `APP_ENV=production` or `LOG_FORMAT=json`. `OTEL_EXPORTER_OTLP_ENDPOINT` (gRPC, port 4317) exports spans from backend-rs, the engine, and Loom.
 - Table `loom_memories` (pgvector, 32 dimensions) replaces ChromaDB. `memory_manager` stores and retrieves by cosine. Migration: `narrative-loom/sql/001_pgvector_memory.sql`. That table is the base for chronicle and wiki RAG.
-- `deployment/schema/baseline.sql` is the fresh-install schema for that table, without PHP. `compare-schema.sh` diffs `pg_dump --schema-only` of two baseline applies. A full 156-migration PHP dump is compared when `PHP_SCHEMA_SQL` is set.
+- `deployment/schema/baseline.sql` is the `pg_dump --schema-only` after the 156 PHP migrations. A fresh install applies that file and does not need PHP. CI migrates again, diffs the new dump with the baseline, and applies the baseline to an empty database.
 
 ## Limitations
 
-- The baseline SQL is not yet the full 156 PHP migrations. CI exports that dump as the `php-schema` artifact so it can be compared and committed.
+- The baseline is the schema the PHP migrations create. The `loom_memories` table is a separate migration applied after the baseline.
 
 ---
 

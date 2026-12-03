@@ -31,5 +31,16 @@ EOF
   rm -f .env
 '
 phpurl=$(printf '%s' "$url" | sed 's|/[^/]*$|/worldos_php_schema|')
-pg_dump --schema-only --no-owner --no-privileges "$phpurl" > "$out"
-echo "wrote $out"
+pg_dump --schema-only --no-owner --no-privileges "$phpurl" \
+  | sed -e '/^\\restrict /d' -e '/^\\unrestrict /d' > "$out"
+normalize() {
+  sed -e '/^\\restrict /d' -e '/^\\unrestrict /d' -e '/^--/d' -e '/^$/d' "$1"
+}
+normalize "$out" > /tmp/worldos-php.schema
+normalize deployment/schema/baseline.sql > /tmp/worldos-baseline.schema
+diff -u /tmp/worldos-baseline.schema /tmp/worldos-php.schema
+psql "$admin" -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS worldos_schema_baseline;"
+psql "$admin" -v ON_ERROR_STOP=1 -c "CREATE DATABASE worldos_schema_baseline;"
+baseurl=$(printf '%s' "$url" | sed 's|/[^/]*$|/worldos_schema_baseline|')
+psql "$baseurl" -v ON_ERROR_STOP=1 -f deployment/schema/baseline.sql >/dev/null
+echo "schema compare ok: $out"
