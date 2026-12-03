@@ -1,6 +1,7 @@
 mod app;
 pub mod auth;
 pub mod http;
+pub mod intelligence;
 pub mod realtime;
 pub mod routes;
 pub mod sim;

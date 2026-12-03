@@ -428,7 +428,7 @@ Thứ tự đề xuất cho các lát sau:
 | 2 | World | Tạo universe/world, genre, axiom. Ghi, không chỉ đọc. |
 | 3 | WorldOS đọc | Actor, chronicle, causal links, observatory feed. Giữ JSON resource hiện tại. |
 | 4 | Auth | Login/register/logout/me và ability/expiry/`last_used_at` đã ở Rust. PHP Sanctum vẫn phát token cũ đọc được. Còn: ability theo từng route PHP khác khi route đó chuyển. |
-| 5 | Intelligence | Key pool, archetype, cổng LLM. `GET config/keys` đã bị khóa bởi Sanctum ở PHP. |
+| 5 | Intelligence | Settings, key pool, provider models và ai-logs đã ở Rust. Còn diagnostics, cache file, `loom-key`, archetype và cổng LLM. |
 | 6 | Narrative | Chronicle và webhook Loom. Giữ shared secret. |
 | 7 | Psychology, Institutions, Knowledge, Achievement, SocialGraph | Không có HTTP riêng hoặc chỉ được Simulation gọi. Chuyển khi pipeline tick cần chúng. |
 | 8 | Scheduler và queue | Chỉ sau khi payload job không còn cần PHP. Issue #424 vẫn mở: hàng đợi hai framework không dùng chung. |
@@ -437,7 +437,9 @@ Thứ tự đề xuất cho các lát sau:
 
 `backend_rs_scheduler` chạy `schedule:work` mỗi phút cho world `is_autonomic`. PHP không còn lịch `worldos:pulse` để khỏi tick hai lần. Regulator, scheduler đa vũ trụ và EvolutionarySpark vẫn ở PHP. Bảng `jobs` serialize của PHP không được worker Rust đọc; container `worker` phải chạy đến khi bảng trống. Xem `backend-rs/QUEUE.md`.
 
-Đã sang Rust thêm: tạo universe genesis, toggle, xóa, metrics, actors, chronicles. `culture_identity` lấy từ metrics của snapshot nếu có, chưa chạy `CultureIdentityProjector` của PHP. Intelligence, Loom, APEX, SocialGraph, Psychology, Knowledge, Institutions, Achievement vẫn ở PHP.
+Đã sang Rust thêm: tạo universe genesis, toggle, xóa, metrics, actors, chronicles. `culture_identity` lấy từ metrics của snapshot nếu có, chưa chạy `CultureIdentityProjector` của PHP.
+
+Intelligence đã chuyển các route ops đọc/ghi: `ai-settings` (list, drivers, loom-agents, update), `ai-key-pool`, `ai-provider-models` (kèm import/export), `ai-logs` (list, stats, show, clear). Secret bị mask `********`. Key mới mã hóa bằng `APP_KEY` (AES-256-CBC, cùng dạng Laravel). Chưa chuyển: diagnostics (gọi LLM), sync/import cache file, `loom-key`, archetype và cổng LLM. Loom, APEX, SocialGraph, Psychology, Knowledge, Institutions, Achievement vẫn ở PHP.
 
 Job `images` dựng image production của orchestrator và engine, rồi `docker-compose.e2e.yml` bật Timescale (`timescaledb-ha:pg18`), Redis, engine, Centrifugo v6, Nginx và `backend_rs`. Không có social engine. Nginx của job này dùng `deployment/nginx/e2e.conf`: cùng các location đã chuyển, không có upstream PHP/frontend vì `default.conf` phân giải tên `backend` và `frontend` lúc khởi động. Smoke (`deployment/smoke-e2e.sh`) đăng ký user, tạo universe, liệt kê, advance một tick qua gRPC, rồi đọc history Centrifugo kênh `universes:{id}` và bắt `universe.pulsed`. Run `47033541966` trên `e2a1cc2` xanh cả bốn job, log smoke in `e2e smoke ok`. Social engine không đụng.
 

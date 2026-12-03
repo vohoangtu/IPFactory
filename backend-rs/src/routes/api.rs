@@ -22,4 +22,25 @@ pub fn routes(route: &mut Router) {
     route.get("/worldos/worlds", handlers::worlds::index);
     route.post("/worldos/simulation/advance", handlers::advance::advance);
     route.post("/worldos/centrifugo/subscribe", handlers::centrifugo::subscribe);
+    route.get("/ai-settings", handlers::intelligence::settings);
+    route.get("/ai-settings/drivers", handlers::intelligence::drivers);
+    route.get("/ai-settings/loom-agents", handlers::intelligence::loom_agents);
+    route.post("/ai-settings/update", handlers::intelligence::update_setting);
+    route.get("/ai-key-pool", handlers::intelligence::keys);
+    route.post("/ai-key-pool", handlers::intelligence::store_key);
+    route.get("/ai-key-pool/{id}", handlers::intelligence::show_key);
+    route.put("/ai-key-pool/{id}", handlers::intelligence::update_key);
+    route.patch("/ai-key-pool/{id}", handlers::intelligence::update_key);
+    route.delete("/ai-key-pool/{id}", handlers::intelligence::destroy_key);
+    route.get("/ai-provider-models", handlers::intelligence::models);
+    route.post("/ai-provider-models", handlers::intelligence::store_model);
+    route.get("/ai-provider-models/export", handlers::intelligence::export_models);
+    route.post("/ai-provider-models/import", handlers::intelligence::import_models);
+    route.get("/ai-provider-models/{id}", handlers::intelligence::show_model);
+    route.put("/ai-provider-models/{id}", handlers::intelligence::update_model);
+    route.delete("/ai-provider-models/{id}", handlers::intelligence::destroy_model);
+    route.get("/ai-logs", handlers::intelligence::logs);
+    route.get("/ai-logs/stats", handlers::intelligence::stats);
+    route.delete("/ai-logs/clear", handlers::intelligence::clear_logs);
+    route.get("/ai-logs/{id}", handlers::intelligence::show_log);
 }

@@ -87,7 +87,16 @@ struct IdRow {
     id: i64,
 }
 
+/// Token còn hạn, không kiểm ability. Khớp middleware `auth:sanctum` của PHP.
+pub async fn authenticate(header: &str) -> laravel::Result<Option<Principal>> {
+    load_principal(header, None).await
+}
+
 pub async fn authorize(header: &str, ability: &str) -> laravel::Result<Option<Principal>> {
+    load_principal(header, Some(ability)).await
+}
+
+async fn load_principal(header: &str, ability: Option<&str>) -> laravel::Result<Option<Principal>> {
     let Some((id, hash)) = split_token(header) else {
         return Ok(None);
     };
@@ -104,8 +113,10 @@ pub async fn authorize(header: &str, ability: &str) -> laravel::Result<Option<Pr
     let Some(row) = row else {
         return Ok(None);
     };
-    if !abilities_allow(row.abilities.as_deref(), ability) {
-        return Ok(None);
+    if let Some(ability) = ability {
+        if !abilities_allow(row.abilities.as_deref(), ability) {
+            return Ok(None);
+        }
     }
     db::query!(
         "UPDATE personal_access_tokens
