@@ -1,3 +1,25 @@
+# WorldOS 2.5.0
+
+Nâng orchestrator lên laravel-rust 0.2. Một database, sticky giữ mặc định. Nginx được tin là proxy.
+
+- `laravel-rust = "0.2"`. Không gọi `migrations!`: macro 0.2 khai báo ở mức module (`fn migrations = "..."`), và chạy migrate sẽ ghi vào bảng `migrations` đã có. `src/app.rs` vẫn không đăng ký migration.
+- `DB_STICKY=true` trong `.env.example` và compose. Không có replica, nên mặc định của 0.2 không đổi đường đọc.
+- `TRUSTED_PROXIES` mặc định `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`. Nginx gửi `X-Forwarded-For` và `X-Forwarded-Proto`.
+- Workaround [#557](https://github.com/laravel/rust-framework/issues/557) giữ nguyên: đọc thời gian bằng `::text`, ghi bằng `CURRENT_TIMESTAMP`. PR #567 chưa merge.
+- [#424](https://github.com/laravel/rust-framework/issues/424) vẫn mở. Bảng `jobs` giữ cột số giây của PHP. Baseline thêm index `jobs_queue_id_index` trên `(queue, id)` cho poll của 0.2, không thay index cũ.
+
+# WorldOS 2.5.0 (English)
+
+The orchestrator moves to laravel-rust 0.2. There is one database, so sticky stays at the default. Nginx is a trusted proxy.
+
+- `laravel-rust = "0.2"`. The app does not call `migrations!`. In 0.2 that macro is a module-level declaration (`fn migrations = "..."`), and running it would write the existing `migrations` table. `src/app.rs` still registers none.
+- `DB_STICKY=true` is in `.env.example` and compose. There is no replica, so the 0.2 default does not change which connection serves reads.
+- `TRUSTED_PROXIES` defaults to `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`. Nginx sends `X-Forwarded-For` and `X-Forwarded-Proto`.
+- The [#557](https://github.com/laravel/rust-framework/issues/557) workaround stays: timestamps are read with `::text` and written with `CURRENT_TIMESTAMP`. PR #567 is not merged.
+- [#424](https://github.com/laravel/rust-framework/issues/424) is still open. The `jobs` table keeps the PHP integer time columns. The baseline adds `jobs_queue_id_index` on `(queue, id)` for 0.2's poll and leaves the old index in place.
+
+---
+
 # WorldOS 2.4.0
 
 Gỡ ứng dụng PHP. Loom lên LangChain 1.x và LangGraph 1.x. Biến cố đời đi qua Loom mà không chặn tick.

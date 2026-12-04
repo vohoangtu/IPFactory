@@ -15,7 +15,7 @@ name = "app"
 bcrypt = "0.17"
 getrandom = "0.3"
 hmac = "0.12"
-laravel-rust = { version = "=0.1.5", features = ["database-postgres"] }
+laravel-rust = { version = "0.2", features = ["database-postgres"] }
 opentelemetry = "0.33.1"
 opentelemetry-otlp = { version = "0.33.1", features = ["grpc-tonic"] }
 opentelemetry_sdk = { version = "0.33.1", features = ["rt-tokio"] }

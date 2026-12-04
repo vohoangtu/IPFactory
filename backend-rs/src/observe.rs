@@ -1,6 +1,5 @@
 //! Log JSON khi production, và span OTLP qua gRPC khi có endpoint.
 
-use opentelemetry::trace::TracerProvider as _;
 use opentelemetry_otlp::WithExportConfig;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
