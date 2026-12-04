@@ -5741,6 +5741,14 @@ CREATE INDEX jobs_queue_index ON public.jobs USING btree (queue);
 
 
 --
+-- laravel-rust 0.2 polls jobs by (queue, id). The PHP columns stay integers
+-- (issue #424). This index is additive and does not replace jobs_queue_index.
+--
+
+CREATE INDEX jobs_queue_id_index ON public.jobs USING btree (queue, id);
+
+
+--
 -- Name: material_instances_universe_id_lifecycle_index; Type: INDEX; Schema: public; Owner: -
 --
 

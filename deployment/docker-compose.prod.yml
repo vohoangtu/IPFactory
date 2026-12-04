@@ -128,6 +128,8 @@ services:
       SERVER_PORT: 8088
       DB_CONNECTION: postgres
       DATABASE_URL: postgres://${DB_USERNAME:-worldos}:${DB_PASSWORD:?}@postgres:5432/${DB_DATABASE:-worldos}
+      DB_STICKY: "true"
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       ENGINE_GRPC_URL: http://engine:50051
       CENTRIFUGO_URL: http://centrifugo:8000
       CENTRIFUGO_API_KEY: ${CENTRIFUGO_KEY:?}
@@ -159,13 +161,14 @@ services:
       context: ..
       dockerfile: deployment/backend-rs.prod.Dockerfile
     restart: always
-    command: ["/app/worldos-orchestrator", "schedule:work"]
+      command: ["/app/worldos-orchestrator", "schedule:work"]
     environment:
       APP_ENV: production
       APP_DEBUG: "false"
       APP_KEY: ${ORCHESTRATOR_APP_KEY:?}
       DB_CONNECTION: postgres
       DATABASE_URL: postgres://${DB_USERNAME:-worldos}:${DB_PASSWORD:?}@postgres:5432/${DB_DATABASE:-worldos}
+      DB_STICKY: "true"
       ENGINE_GRPC_URL: http://engine:50051
       CENTRIFUGO_URL: http://centrifugo:8000
       CENTRIFUGO_API_KEY: ${CENTRIFUGO_KEY:?}
