@@ -161,7 +161,7 @@ services:
       context: ..
       dockerfile: deployment/backend-rs.prod.Dockerfile
     restart: always
-      command: ["/app/worldos-orchestrator", "schedule:work"]
+    command: ["/app/worldos-orchestrator", "schedule:work"]
     environment:
       APP_ENV: production
       APP_DEBUG: "false"
